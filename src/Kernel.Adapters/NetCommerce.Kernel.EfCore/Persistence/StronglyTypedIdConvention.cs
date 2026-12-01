@@ -39,6 +39,11 @@ public class StronglyTypedIdConvention : IModelFinalizingConvention
                     var converter = (ValueConverter)Activator.CreateInstance(converterType)!;
 
                     property.SetValueConverter(converter);
+
+                    // EF Core 11: the value-generator factory moved from ConverterMappingHints
+                    // to the property itself (IConventionProperty.SetValueGeneratorFactory).
+                    var generatorType = typeof(StronglyTypedIdValueGenerator<>).MakeGenericType(type);
+                    property.SetValueGeneratorFactory(generatorType, true);
                 }
             }
         }
@@ -61,10 +66,7 @@ public class StronglyTypedIdValueConverter<TId> : ValueConverter<TId, Guid>
             // To Database: simple lambda, supported natively
             id => id.Value,
             // From Database: Manual Expression Tree to call static abstract 'Create'
-            CreateConverterExpression(),
-            // Mapping Hints: For optimal parameterization
-            new ConverterMappingHints(valueGeneratorFactory: (p, t) => new StronglyTypedIdValueGenerator<TId>())
-        )
+            CreateConverterExpression())
     {
     }
 

@@ -16,7 +16,7 @@
   <ItemGroup>
     <PackageReference Include="WolverineFx"/>
     <PackageReference Include="WolverineFx.EntityFrameworkCore"/>
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
+    <!-- Microsoft.Extensions.Logging.Abstractions reference removed: NU1510 (automatically available on net11.0) -->
     <PackageReference Include="Npgsql"/>
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks"/>
   </ItemGroup>

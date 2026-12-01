@@ -1,5 +1,4 @@
 using Aspire.Hosting.ApplicationModel;
-using Projects;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -103,7 +102,8 @@ var meilisearch = builder.AddMeilisearch("meilisearch", masterKey: meilisearchMa
 // =============================================================================
 // NetCommerce API
 // =============================================================================
-var api = builder.AddProject<NetCommerce_Api>("netcommerce-api")
+// Aspire 17: generic AddProject<TProject> is obsolete; AddDotnetProject takes the project path.
+var api = builder.AddDotnetProject("netcommerce-api", "../Api/NetCommerce.Api.csproj")
     // Database references
     .WithReference(catalogDb).WaitFor(catalogDb)
     .WithReference(orderingDb).WaitFor(orderingDb)
@@ -139,9 +139,9 @@ var api = builder.AddProject<NetCommerce_Api>("netcommerce-api")
 // =============================================================================
 // NetCommerce Web (Next.js 16 storefront / BFF layer)
 // =============================================================================
-// Aspire 13.5.4 ships NO JavaScript/Node application resource: AddNpmApp,
+// Aspire ships NO JavaScript/Node application resource: AddNpmApp,
 // AddViteApp and AddNodeApp do not exist in Aspire.Hosting.dll (verified by
-// reflecting over the pinned 13.5.4 assembly, 108 distinct Add* methods, no
+// reflecting over the pinned assembly - re-verified on Aspire 17.0.1: no
 // Npm/Vite/Node/JavaScript member), and no Aspire Node package is available in
 // the NuGet cache. `builder.AddNpmApp(...)` therefore does not compile.
 //
@@ -195,7 +195,7 @@ var web = builder.AddExecutable("netcommerce-web", npmExecutable, "run", "dev")
         // frontend reads a plain REDIS_URL, so it is configured from the same
         // resource — via the IResourceWithConnectionString interface, which is the
         // only public accessor (BuildConnectionString on RedisResource is private;
-        // verified by reflecting over Aspire.Hosting.Redis 13.5.3).
+        // verified by reflecting over the pinned Aspire.Hosting.Redis assembly).
         //
         // Without it the BFF falls back to a process-local Map: correct for one
         // replica, silently broken for two, because a session created on one replica
@@ -208,7 +208,7 @@ var web = builder.AddExecutable("netcommerce-web", npmExecutable, "run", "dev")
                 // runtime, so no connection is opened while the AppHost is still
                 // composing its model. BuildConnectionString/GetConnectionStringAsync are
                 // not usable here — the former is private on RedisResource (verified by
-                // reflection over Aspire.Hosting.Redis 13.5.3), the latter would resolve
+                // reflection over the pinned Aspire.Hosting.Redis assembly), the latter would resolve
                 // the endpoint during composition.
                 .WithEnvironment(
                     "REDIS_URL",

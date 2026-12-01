@@ -10,7 +10,7 @@ public static class OpenApiExtensions
 {
     public static IHostApplicationBuilder AddNetCommerceOpenApi(this IHostApplicationBuilder builder)
     {
-        // .NET 10 Native OpenAPI replacement for SwaggerGen
+        // .NET 11 Native OpenAPI replacement for SwaggerGen
         builder.Services.AddOpenApi(options =>
         {
             options.AddDocumentTransformer((document, context, cancellationToken) =>
@@ -31,7 +31,7 @@ public static class OpenApiExtensions
 
         if (app.Environment.IsDevelopment())
         {
-            // Scalar is the 2025 standard for .NET 10 compatibility
+            // Scalar is the 2025 standard for .NET 11 compatibility
             app.MapScalarApiReference(options =>
             {
                 options.WithTitle("NetCommerce API Explorer")

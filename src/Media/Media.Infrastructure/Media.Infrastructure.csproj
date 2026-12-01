@@ -9,8 +9,7 @@
     <PackageReference Include="AWSSDK.S3"/>
     <!-- Azure Blob Storage (for Aspire) -->
     <PackageReference Include="Azure.Storage.Blobs"/>
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions"/>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions"/>
+    <!-- Microsoft.Extensions.*.Abstractions references removed: NU1510 (automatically available on net11.0, supplied transitively via Azure.Storage.Blobs) -->
   </ItemGroup>
 
   <ItemGroup>

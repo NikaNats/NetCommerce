@@ -29,7 +29,7 @@ internal static class StockRowLocks
     ///     (a single global order, so multi-product lockers cannot deadlock each other).
     /// </summary>
     public static Task LockAsync(InventoryDbContext db, Guid[] productIds, CancellationToken ct) =>
-        db.Database.ExecuteSqlInterpolatedAsync(
+        db.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM inventory.stocks WHERE product_id = ANY({productIds}) ORDER BY product_id FOR UPDATE",
             ct);
 }

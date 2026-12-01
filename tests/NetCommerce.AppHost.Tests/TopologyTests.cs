@@ -52,8 +52,9 @@ public class TopologyTests
         // =====================================================================
         // Assert 2: Verify API Dependencies (References)
         // =====================================================================
-        var projectResource = (ProjectResource)api;
-        var dependencies = projectResource.Annotations
+        // Aspire 17: AddDotnetProject yields DotnetProjectResource, not the old
+        // ProjectResource type; annotations live on IResource, so no cast is needed.
+        var dependencies = api.Annotations
             .OfType<ResourceRelationshipAnnotation>()
             .Select(a => a.Resource)
             .ToList();

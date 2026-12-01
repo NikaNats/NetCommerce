@@ -22,9 +22,9 @@
   <PropertyGroup>
     <!--
       SECTION 3: SDK & LANGUAGE STANDARDS
-      Targeting the latest .NET 10 ecosystem while maintaining strict type safety.
+      Targeting the latest .NET 11 ecosystem while maintaining strict type safety.
     -->
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -54,7 +54,7 @@
     <!-- MINIMAL COMPILER NOISE ONLY (cannot be configured via Roslyn):
          CS1591 (Missing XML Docs on public APIs),
          NETSDK1210 (Artifacts output notification),
-         NU1608/NU1107 (Transitive dependency pinning mismatches - EF Core 10 + WolverineFx / Oakton Host constraints).
+         NU1608/NU1107 (Transitive dependency pinning mismatches - EF Core 11 + WolverineFx / Oakton Host constraints).
          All CA/IL severities are managed via .globalconfig + path-scoped .editorconfig, NOT NoWarn. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;NETSDK1210;NU1608;NU1107</NoWarn>

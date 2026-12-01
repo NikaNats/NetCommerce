@@ -43,7 +43,7 @@ public sealed class DomainEventDispatchInterceptor : SaveChangesInterceptor
     {
         var aggregates = context.ChangeTracker
             .Entries<IAggregateRoot>()
-            .Where(e => e.Entity.DomainEvents.Any())
+            .Where(e => e.Entity.DomainEvents.Count > 0)
             .Select(e => e.Entity)
             .ToList();
 

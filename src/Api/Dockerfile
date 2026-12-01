@@ -1,7 +1,7 @@
 # ==============================================================================
 # 1. BUILD STAGE - Native AOT Compilation
 # ==============================================================================
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # AOT Prerequisites: Native Linker Dependencies
@@ -80,7 +80,7 @@ RUN dotnet publish -c Release -o /app/publish \
 # ICU libraries the app needs for non-English formatting (GEL/Georgian Lari;
 # see InvariantGlobalization=false in NetCommerce.Api.csproj). Verified: -extra
 # still ships zero shells - only ICU/data files on top of plain chiseled.
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled-extra
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled-extra
 WORKDIR /app
 
 # Copy the compiled native executable and config

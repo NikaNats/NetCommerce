@@ -10,10 +10,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions"/>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions"/>
+    <!-- Microsoft.Extensions.*.Abstractions references removed: NU1510 (automatically available on net11.0, supplied transitively via Http.Resilience/Wolverine stack) -->
     <PackageReference Include="Microsoft.Extensions.Http.Resilience"/>
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
     <PackageReference Include="Stripe.net"/>
   </ItemGroup>
 
