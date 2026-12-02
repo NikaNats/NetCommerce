@@ -15,17 +15,17 @@ namespace Internal.Generated.WolverineHandlers
             _loggerOfOrderFulfillmentSaga = loggerOfOrderFulfillmentSaga;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             // The actual message body
             var gracePeriodTimeout = (NetCommerce.Domain.Shared.Events.GracePeriodTimeout)context.Envelope.Message;
 
             // Application-specific Open Telemetry auditing
-            System.Diagnostics.Activity.Current?.SetTag("Id", gracePeriodTimeout.Id);
-            await using var sagaStorageOfGuidAndOrderFulfillmentSaga = await Wolverine.Persistence.Sagas.SagaSupport<System.Guid, NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga>.EnrollAndFetchSagaStorage(context);
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("Id", gracePeriodTimeout.Id);
+            await using var sagaStorageOfGuidAndOrderFulfillmentSaga = await Wolverine.RDBMS.Sagas.RelationalSagaStorage.EnrollAndFetchSagaStorage<System.Guid, NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga>(context, static (definition, settings) => new Wolverine.Postgresql.Internals.DatabaseSagaSchema<NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga, System.Guid>(definition, settings));
             var sagaStorageOfGuidAndOrderFulfillmentSaga_Slim = sagaStorageOfGuidAndOrderFulfillmentSaga;
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
             System.Guid sagaId = gracePeriodTimeout.Id;
             if (sagaId == default && !System.Guid.TryParse(context.Envelope.SagaId, out sagaId)) sagaId = gracePeriodTimeout.Id;
             if (sagaId == System.Guid.Empty) throw new Wolverine.Persistence.Sagas.IndeterminateSagaStateIdException(context.Envelope, typeof(NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga), "Id");
@@ -34,12 +34,11 @@ namespace Internal.Generated.WolverineHandlers
             {
                 return;
             }
-
             else
             {
                 context.SetSagaId(sagaId);
-                System.Diagnostics.Activity.Current?.SetTag("wolverine.saga.id", sagaId.ToString());
-                System.Diagnostics.Activity.Current?.SetTag("wolverine.saga.type", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
+                Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("wolverine.saga.id", sagaId.ToString());
+                Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("wolverine.saga.type", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
                 
                 // The actual message execution
                 (var outgoing1, var outgoing2) = orderFulfillmentSaga.Handle(gracePeriodTimeout, _loggerOfOrderFulfillmentSaga);
@@ -57,7 +56,6 @@ namespace Internal.Generated.WolverineHandlers
                 {
                     await sagaStorageOfGuidAndOrderFulfillmentSaga_Slim.DeleteAsync(orderFulfillmentSaga, cancellation);
                 }
-
                 else
                 {
                     await sagaStorageOfGuidAndOrderFulfillmentSaga_Slim.UpdateAsync(orderFulfillmentSaga, cancellation);
@@ -68,11 +66,9 @@ namespace Internal.Generated.WolverineHandlers
 
             await sagaStorageOfGuidAndOrderFulfillmentSaga.SaveChangesAsync(cancellation);
         }
-
     }
 
     // END: GracePeriodTimeoutHandler541110140
     
     
 }
-

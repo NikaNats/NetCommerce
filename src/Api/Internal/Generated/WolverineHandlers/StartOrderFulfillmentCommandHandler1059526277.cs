@@ -15,15 +15,15 @@ namespace Internal.Generated.WolverineHandlers
             _loggerOfOrderFulfillmentSaga = loggerOfOrderFulfillmentSaga;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             // The actual message body
             var startOrderFulfillmentCommand = (NetCommerce.Domain.Shared.Events.StartOrderFulfillmentCommand)context.Envelope.Message;
 
-            await using var sagaStorageOfGuidAndOrderFulfillmentSaga = await Wolverine.Persistence.Sagas.SagaSupport<System.Guid, NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga>.EnrollAndFetchSagaStorage(context);
+            await using var sagaStorageOfGuidAndOrderFulfillmentSaga = await Wolverine.RDBMS.Sagas.RelationalSagaStorage.EnrollAndFetchSagaStorage<System.Guid, NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga>(context, static (definition, settings) => new Wolverine.Postgresql.Internals.DatabaseSagaSchema<NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga, System.Guid>(definition, settings));
             var sagaStorageOfGuidAndOrderFulfillmentSaga_Slim = sagaStorageOfGuidAndOrderFulfillmentSaga;
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
             
             // The actual message execution
             (var outgoing1, var outgoing2, var outgoing3) = NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga.Start(startOrderFulfillmentCommand, _loggerOfOrderFulfillmentSaga);
@@ -44,11 +44,9 @@ namespace Internal.Generated.WolverineHandlers
             // No additional Unit of Work necessary
             await sagaStorageOfGuidAndOrderFulfillmentSaga.SaveChangesAsync(cancellation);
         }
-
     }
 
     // END: StartOrderFulfillmentCommandHandler1059526277
     
     
 }
-

@@ -15,15 +15,13 @@ namespace Internal.Generated.WolverineHandlers
             _loggerForMessage = loggerForMessage;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             // The actual message body
             var orderInventoryConfirmationFailedIntegrationEvent = (NetCommerce.Domain.Shared.Events.OrderInventoryConfirmationFailedIntegrationEvent)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "NetCommerce.Payments.Application.EventHandlers.OrderInventoryConfirmationFailedHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "NetCommerce.Payments.Application.EventHandlers.OrderInventoryConfirmationFailedHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Payments.Application.EventHandlers.OrderInventoryConfirmationFailedHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Payments.Application.EventHandlers.OrderInventoryConfirmationFailedHandler");
             
             // The actual message execution
             var outgoing1 = NetCommerce.Payments.Application.EventHandlers.OrderInventoryConfirmationFailedHandler.Handle(orderInventoryConfirmationFailedIntegrationEvent, _loggerForMessage);
@@ -31,13 +29,10 @@ namespace Internal.Generated.WolverineHandlers
             
             // Outgoing, cascaded message
             await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
-
         }
-
     }
 
     // END: OrderInventoryConfirmationFailedIntegrationEventHandler2144327038
     
     
 }
-

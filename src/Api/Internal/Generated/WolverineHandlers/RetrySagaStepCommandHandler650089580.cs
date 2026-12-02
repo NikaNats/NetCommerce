@@ -15,25 +15,20 @@ namespace Internal.Generated.WolverineHandlers
             _loggerForMessage = loggerForMessage;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             // The actual message body
             var retrySagaStepCommand = (NetCommerce.Api.Endpoints.Admin.RetrySagaStepCommand)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "NetCommerce.Api.Handlers.AdminRecoveryCommandHandlers");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "NetCommerce.Api.Handlers.AdminRecoveryCommandHandlers");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Api.Handlers.AdminRecoveryCommandHandlers");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Api.Handlers.AdminRecoveryCommandHandlers");
             
             // The actual message execution
             await NetCommerce.Api.Handlers.AdminRecoveryCommandHandlers.Handle(retrySagaStepCommand, context, _loggerForMessage, cancellation).ConfigureAwait(false);
-
         }
-
     }
 
     // END: RetrySagaStepCommandHandler650089580
     
     
 }
-

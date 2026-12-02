@@ -20,26 +20,21 @@ namespace Internal.Generated.WolverineHandlers
             _templateEngine = templateEngine;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             // The actual message body
             var orderPlacedIntegrationEvent = (NetCommerce.Domain.Shared.Events.OrderPlacedIntegrationEvent)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "NetCommerce.Ordering.Infrastructure.Notifications.OrderNotificationHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "NetCommerce.Ordering.Infrastructure.Notifications.OrderNotificationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Infrastructure.Notifications.OrderNotificationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Infrastructure.Notifications.OrderNotificationHandler");
             var orderNotificationHandler = new NetCommerce.Ordering.Infrastructure.Notifications.OrderNotificationHandler(_emailProvider, _templateEngine, _loggerOfOrderNotificationHandler);
             
             // The actual message execution
             await orderNotificationHandler.Handle(orderPlacedIntegrationEvent, cancellation).ConfigureAwait(false);
-
         }
-
     }
 
     // END: OrderPlacedIntegrationEventHandler98247657
     
     
 }
-

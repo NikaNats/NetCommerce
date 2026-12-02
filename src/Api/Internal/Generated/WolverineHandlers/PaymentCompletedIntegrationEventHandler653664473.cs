@@ -15,15 +15,13 @@ namespace Internal.Generated.WolverineHandlers
             _loggerForMessage = loggerForMessage;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             // The actual message body
             var paymentCompletedIntegrationEvent = (NetCommerce.Domain.Shared.Events.PaymentCompletedIntegrationEvent)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "NetCommerce.Ordering.Application.EventHandlers.PaymentCompletedHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "NetCommerce.Ordering.Application.EventHandlers.PaymentCompletedHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Application.EventHandlers.PaymentCompletedHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Application.EventHandlers.PaymentCompletedHandler");
             
             // The actual message execution
             var outgoing1 = NetCommerce.Ordering.Application.EventHandlers.PaymentCompletedHandler.Handle(paymentCompletedIntegrationEvent, _loggerForMessage);
@@ -31,13 +29,10 @@ namespace Internal.Generated.WolverineHandlers
             
             // Outgoing, cascaded message
             await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
-
         }
-
     }
 
     // END: PaymentCompletedIntegrationEventHandler653664473
     
     
 }
-

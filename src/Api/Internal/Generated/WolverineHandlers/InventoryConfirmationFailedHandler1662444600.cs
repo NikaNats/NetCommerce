@@ -15,17 +15,17 @@ namespace Internal.Generated.WolverineHandlers
             _loggerOfOrderFulfillmentSaga = loggerOfOrderFulfillmentSaga;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             // The actual message body
             var inventoryConfirmationFailed = (NetCommerce.Domain.Shared.Events.InventoryConfirmationFailed)context.Envelope.Message;
 
             // Application-specific Open Telemetry auditing
-            System.Diagnostics.Activity.Current?.SetTag("OrderId", inventoryConfirmationFailed.OrderId);
-            await using var sagaStorageOfGuidAndOrderFulfillmentSaga = await Wolverine.Persistence.Sagas.SagaSupport<System.Guid, NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga>.EnrollAndFetchSagaStorage(context);
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("OrderId", inventoryConfirmationFailed.OrderId);
+            await using var sagaStorageOfGuidAndOrderFulfillmentSaga = await Wolverine.RDBMS.Sagas.RelationalSagaStorage.EnrollAndFetchSagaStorage<System.Guid, NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga>(context, static (definition, settings) => new Wolverine.Postgresql.Internals.DatabaseSagaSchema<NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga, System.Guid>(definition, settings));
             var sagaStorageOfGuidAndOrderFulfillmentSaga_Slim = sagaStorageOfGuidAndOrderFulfillmentSaga;
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
             System.Guid sagaId = inventoryConfirmationFailed.OrderId;
             if (sagaId == default && !System.Guid.TryParse(context.Envelope.SagaId, out sagaId)) sagaId = inventoryConfirmationFailed.OrderId;
             if (sagaId == System.Guid.Empty) throw new Wolverine.Persistence.Sagas.IndeterminateSagaStateIdException(context.Envelope, typeof(NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga), "OrderId");
@@ -35,14 +35,12 @@ namespace Internal.Generated.WolverineHandlers
                 
                 // The actual message execution
                 NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga.NotFound(inventoryConfirmationFailed, _loggerOfOrderFulfillmentSaga);
-
             }
-
             else
             {
                 context.SetSagaId(sagaId);
-                System.Diagnostics.Activity.Current?.SetTag("wolverine.saga.id", sagaId.ToString());
-                System.Diagnostics.Activity.Current?.SetTag("wolverine.saga.type", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
+                Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("wolverine.saga.id", sagaId.ToString());
+                Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("wolverine.saga.type", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
                 
                 // The actual message execution
                 (var outgoing1, var outgoing2, var outgoing3, var outgoing4, var outgoing5) = orderFulfillmentSaga.Handle(inventoryConfirmationFailed, _loggerOfOrderFulfillmentSaga);
@@ -72,7 +70,6 @@ namespace Internal.Generated.WolverineHandlers
                 {
                     await sagaStorageOfGuidAndOrderFulfillmentSaga_Slim.DeleteAsync(orderFulfillmentSaga, cancellation);
                 }
-
                 else
                 {
                     await sagaStorageOfGuidAndOrderFulfillmentSaga_Slim.UpdateAsync(orderFulfillmentSaga, cancellation);
@@ -83,11 +80,9 @@ namespace Internal.Generated.WolverineHandlers
 
             await sagaStorageOfGuidAndOrderFulfillmentSaga.SaveChangesAsync(cancellation);
         }
-
     }
 
     // END: InventoryConfirmationFailedHandler1662444600
     
     
 }
-

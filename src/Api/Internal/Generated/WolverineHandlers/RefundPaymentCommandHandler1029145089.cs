@@ -23,16 +23,14 @@ namespace Internal.Generated.WolverineHandlers
             _resiliencePipeline = resiliencePipeline;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             var stripePaymentGateway = new NetCommerce.Payments.Infrastructure.Gateways.StripePaymentGateway(_optionsOfStripeOptions, _loggerOfStripePaymentGateway, _resiliencePipeline);
             // The actual message body
             var refundPaymentCommand = (NetCommerce.Domain.Shared.Events.RefundPaymentCommand)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
             
             // The actual message execution
             var outgoing1 = await NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers.Handle(refundPaymentCommand, stripePaymentGateway, _loggerForMessage).ConfigureAwait(false);
@@ -40,13 +38,10 @@ namespace Internal.Generated.WolverineHandlers
             
             // Outgoing, cascaded message
             await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
-
         }
-
     }
 
     // END: RefundPaymentCommandHandler1029145089
     
     
 }
-

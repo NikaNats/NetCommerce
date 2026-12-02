@@ -18,8 +18,6 @@ namespace Internal.Generated.WolverineHandlers
             _loggerForMessage = loggerForMessage;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
@@ -48,8 +46,8 @@ namespace Internal.Generated.WolverineHandlers
             // and flush AFTER SaveChangesAsync commits. No explicit transaction is started (Lightweight mode).
             var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(paymentsDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
             
             // The actual message execution
             var outgoing1 = await NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers.Handle(requestPaymentCommand, paymentGateway, paymentTransactionRepository, context.Envelope, _loggerForMessage).ConfigureAwait(false);
@@ -58,30 +56,25 @@ namespace Internal.Generated.WolverineHandlers
             // Outgoing, cascaded message
             await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
 
-            
-            // Added by EF Core Transaction Middleware
-            var result_of_SaveChangesAsync = await paymentsDbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
-
-            // GH-4630: scrape any domain events out of the DbContext (mirrors EfCoreEnvelopeTransaction.CommitAsync)
+            // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
             foreach (var scraper in domainEventScraperIEnumerable)
             {
                 await scraper.ScrapeEvents(paymentsDbContext, context).ConfigureAwait(false);
             }
 
-            // GH-3744: persist any envelopes the scrape just tracked
-            await paymentsDbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
+            
+            // Added by EF Core Transaction Middleware
+            var result_of_SaveChangesAsync = await paymentsDbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
+
             // An unmapped DbContext writes envelopes with raw ADO inside a transaction it opens itself
             if (paymentsDbContext.Database.CurrentTransaction != null)
             {
                 await paymentsDbContext.Database.CommitTransactionAsync(cancellation).ConfigureAwait(false);
             }
-
         }
-
     }
 
     // END: RequestPaymentCommandHandler1930163266
     
     
 }
-

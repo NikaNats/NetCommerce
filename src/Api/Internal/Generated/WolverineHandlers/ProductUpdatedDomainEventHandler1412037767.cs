@@ -18,25 +18,20 @@ namespace Internal.Generated.WolverineHandlers
             _loggerForMessage = loggerForMessage;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             // The actual message body
             var productUpdatedDomainEvent = (NetCommerce.Catalog.Domain.Products.ProductUpdatedDomainEvent)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler");
             
             // The actual message execution
             await NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler.Handle(productUpdatedDomainEvent, _hybridCache, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
-
         }
-
     }
 
     // END: ProductUpdatedDomainEventHandler1412037767
     
     
 }
-

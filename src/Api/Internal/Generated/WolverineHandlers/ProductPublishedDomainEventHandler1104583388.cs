@@ -21,8 +21,6 @@ namespace Internal.Generated.WolverineHandlers
             _loggerForMessage = loggerForMessage;
         }
 
-
-
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
@@ -64,6 +62,8 @@ namespace Internal.Generated.WolverineHandlers
             // The actual message body
             var productPublishedDomainEvent = (NetCommerce.Catalog.Domain.Products.ProductPublishedDomainEvent)context.Envelope.Message;
 
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler, NetCommerce.Catalog.Infrastructure.Handlers.ProductSearchProjectionHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler, NetCommerce.Catalog.Infrastructure.Handlers.ProductSearchProjectionHandler");
             
             // The actual message execution
             await NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler.Handle(productPublishedDomainEvent, _hybridCache, productRepository1, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
@@ -71,13 +71,10 @@ namespace Internal.Generated.WolverineHandlers
             
             // The actual message execution
             await NetCommerce.Catalog.Infrastructure.Handlers.ProductSearchProjectionHandler.Handle(productPublishedDomainEvent, productRepository2, stockQueryService, meilisearchClient, _loggerForMessage, cancellation).ConfigureAwait(false);
-
         }
-
     }
 
     // END: ProductPublishedDomainEventHandler1104583388
     
     
 }
-
