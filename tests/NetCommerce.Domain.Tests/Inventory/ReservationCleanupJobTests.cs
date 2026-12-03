@@ -127,7 +127,18 @@ public class ReservationCleanupJobTests : IDisposable
 
         // Act
         await job.StartAsync(cts.Token);
-        await Task.Delay(500);
+
+        // Poll for convergence instead of a fixed delay: on loaded CI agents
+        // the background task may need longer than any fixed sleep to run.
+        // Times out (and fails) after 10s if the job never processes the row.
+        await WaitUntilAsync(async () =>
+        {
+            using var pollScope = provider.CreateScope();
+            var pollCtx = pollScope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+            var pollStock = await pollCtx.Stocks.Include(s => s.Reservations).FirstAsync();
+            return pollStock.Reservations.First().Status == ReservationStatus.Released;
+        }, TimeSpan.FromSeconds(10), "the expired reservation to be released");
+
         await job.StopAsync(CancellationToken.None);
 
         // Assert

@@ -243,12 +243,22 @@ public class FinancialHardeningTests
     ///
     ///     The Fix: Store LineDiscountTotal and LineTaxTotal directly.
     /// </summary>
+    // MemberData with exact decimal values: decimal is not a valid attribute-argument
+    // type, and double InlineData literals converted to the decimal parameters now
+    // preserve the exact binary value (33.33 -> 33.329999999999998294697434176m on
+    // .NET 11), which made the expected totals below unrounded garbage instead of
+    // the intended cent-exact inputs.
+    public static TheoryData<decimal, int, decimal, decimal, string> TriplePassCases => new()
+    {
+        { 33.33m, 3, 0.10m, 0.18m, "GEL" }, // Classic penny trap
+        { 19.99m, 7, 0.15m, 0.18m, "GEL" }, // Primes cause havoc
+        { 9.99m, 11, 0.20m, 0.18m, "GEL" }, // More primes
+        { 99.99m, 1, 0.0m, 0.18m, "GEL" },  // No discount
+        { 0.99m, 100, 0.05m, 0.18m, "GEL" }, // Sub-dollar items
+    };
+
     [Theory]
-    [InlineData(33.33, 3, 0.10, 0.18, "GEL")] // Classic penny trap
-    [InlineData(19.99, 7, 0.15, 0.18, "GEL")] // Primes cause havoc
-    [InlineData(9.99, 11, 0.20, 0.18, "GEL")] // More primes
-    [InlineData(99.99, 1, 0.0, 0.18, "GEL")]  // No discount
-    [InlineData(0.99, 100, 0.05, 0.18, "GEL")] // Sub-dollar items
+    [MemberData(nameof(TriplePassCases))]
     public void PriceBreakdown_WithTriplePassPattern_ShouldNeverHavePennyVariance(
         decimal basePrice,
         int quantity,
