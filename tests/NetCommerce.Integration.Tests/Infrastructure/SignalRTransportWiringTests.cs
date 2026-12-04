@@ -35,9 +35,16 @@ public sealed class SignalRTransportWiringTests
             })
             .Build();
 
+    // isTestOrDev: false -> the enterprise wiring selects TypeLoadMode.Static for this
+    // host. Routing explanation needs the routing graph, not runtime-compiled handlers,
+    // and letting this host runtime-compile handlers poisons JasperFx's process-wide
+    // compiled-assembly cache: its reference set lacks Wolverine.Postgresql, so every
+    // later saga handler compilation in the process (e.g. the shared fixture host's)
+    // fails CS0234 on DatabaseSagaSchema. That made the full suite fail while subsets
+    // that never ran this host first passed.
     private static IHost BuildHost() =>
         new HostBuilder()
-            .AddEnterpriseWolverine(TestConfig(), isTestOrDev: true)
+            .AddEnterpriseWolverine(TestConfig(), isTestOrDev: false)
             .Build();
 
     [Fact]

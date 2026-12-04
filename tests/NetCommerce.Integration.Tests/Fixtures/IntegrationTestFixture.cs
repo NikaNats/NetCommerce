@@ -163,9 +163,22 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 // CRITICAL FOR WOLVERINE 6.0: Allow service location for factory-registered dependencies
                 opts.ServiceLocationPolicy = ServiceLocationPolicy.AllowedButWarn;
 
-                // Enable Roslyn runtime compilation for integration tests (Fixes missing IAssemblyGenerator exception)
+                // Static codegen (production mode): handlers come from Api's checked-in
+                // generated registry instead of Roslyn runtime compilation. Runtime
+                // compilation here is order-dependent: if SignalRTransportWiringTests'
+                // enterprise host builds first in the process, JasperFx's shared
+                // compiled-assembly cache is primed without the Wolverine.Postgresql
+                // reference and every saga handler compilation in this host then fails
+                // CS0234 on DatabaseSagaSchema (full-suite-only failure). Static mode
+                // sidesteps dynamic compilation entirely and also exercises the exact
+                // generated code production ships (catching generated-code drift).
                 opts.UseRuntimeCompilation();
-                opts.CodeGeneration.TypeLoadMode = JasperFx.CodeGeneration.TypeLoadMode.Auto;
+                opts.CodeGeneration.TypeLoadMode = JasperFx.CodeGeneration.TypeLoadMode.Static;
+
+                // Static registry lives in the Api assembly (Internal.Generated); pin the
+                // application assembly there exactly as production does
+                // (MessagingExtensions), instead of defaulting to the testhost/test entry.
+                opts.ApplicationAssembly = typeof(NetCommerce.Api.Extensions.Hosting.MessagingExtensions).Assembly;
 
                 // Register Saga for PostgreSQL storage (Fixes InvalidSagaException)
                 opts.AddSagaType<NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga>();

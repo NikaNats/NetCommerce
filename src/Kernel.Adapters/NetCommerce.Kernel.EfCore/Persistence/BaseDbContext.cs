@@ -66,6 +66,17 @@ public abstract class BaseDbContext : DbContext, IUnitOfWork
     {
         base.OnModelCreating(modelBuilder);
 
+        // Map the immutable audit ledger in EVERY module context. AuditRepository
+        // (backed by whichever module DbContext DI resolves last) previously threw
+        // "Cannot create a DbSet for 'AuditEntry'" because AuditLogConfiguration was
+        // never applied by any context - a latent production bug masked in
+        // Development/Auto mode (Wolverine dynamic codegen skips the conditional
+        // AuditMiddleware) but live in production Static mode for CancelOrderCommand,
+        // the only IAuditableCommand. NOTE: EF migrations for the new audit_logs
+        // tables must be generated per context before deploying this mapping to an
+        // existing database (tests create schema from the model, prod does not).
+        modelBuilder.ApplyConfiguration(new AuditLogConfiguration());
+
         // Apply Soft Delete & Multi-Tenancy Filters
         modelBuilder.ApplyKernelGlobalFilters(this);
 
