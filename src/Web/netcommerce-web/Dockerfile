@@ -22,7 +22,7 @@
 # ==============================================================================
 # 1. Dependencies — cached until package-lock.json changes
 # ==============================================================================
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -30,7 +30,7 @@ RUN npm ci --no-audit --no-fund
 # ==============================================================================
 # 2. Build — needs the *production* origins (see header)
 # ==============================================================================
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -57,7 +57,7 @@ RUN npm run build
 # ==============================================================================
 # 3. Runtime — standalone server plus its static assets, nothing else
 # ==============================================================================
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production \

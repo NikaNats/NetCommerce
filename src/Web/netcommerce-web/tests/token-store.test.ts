@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { createTokenStore, type TokenResponse } from '@/lib/auth/token-store';
 
@@ -21,10 +21,10 @@ const tokenResponse = (over: Partial<TokenResponse> = {}): TokenResponse => ({
 });
 
 describe('token store', () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: Mock<typeof fetch>;
 
   beforeEach(() => {
-    fetchMock = vi.fn();
+    fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);
   });
 
