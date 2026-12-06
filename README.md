@@ -36,23 +36,23 @@ A production-grade **Modular Monolith** e-commerce platform built with .NET 10, 
 
 | Layer | Technology | Version |
 |---|---|---|
-| Runtime | .NET | 10.0.100 |
-| Orchestration | .NET Aspire | 13.1.0 |
-| Messaging | Wolverine | 5.13.0 |
-| ORM | EF Core + Npgsql | 10.0.2 |
+| Runtime | .NET | 11.0.100 |
+| Orchestration | .NET Aspire | 17.0.1 |
+| Messaging | Wolverine | 6.68.2 |
+| ORM | EF Core + Npgsql | 11.0.1 / 11.0.0 |
 | Database | PostgreSQL | 17 |
 | Cache | Redis (HybridCache L2) | 8 |
-| Search | MeiliSearch | 0.18.0 |
-| Payments | Stripe.net | 50.4.0-beta.1 |
+| Search | MeiliSearch | 0.20.0 |
+| Payments | Stripe.net | 53.2.1 |
 | Auth | Keycloak | OIDC + RBAC |
-| Blob Storage | Azure Blob / Azurite | 12.26.0 |
-| API Docs | Scalar (OpenAPI) | 2.12.30 |
+| Blob Storage | Azure Blob / Azurite | 12.30.2 |
+| API Docs | Scalar (OpenAPI) | 3.5.0 |
 
 ## Quick Start
 
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download) (10.0.100+)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download) (11.0.100+)
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for Aspire-managed infrastructure)
 
 ### Run with Aspire

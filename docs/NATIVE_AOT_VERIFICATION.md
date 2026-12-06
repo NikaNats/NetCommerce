@@ -10,7 +10,7 @@ The verification protocol validates five critical aspects of an AOT build before
 
 ## Prerequisites
 
-- .NET 10 SDK
+- .NET 11 SDK
 - Docker Desktop
 - PowerShell 7+
 - Running PostgreSQL and Redis instances (or Aspire)
@@ -103,11 +103,11 @@ opts.CodeGeneration.TypeLoadMode = TypeLoadMode.Static;
 
 ```dockerfile
 # Stage 1: Build with AOT
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 # ... restore, build, publish with -p:PublishAot=true
 
 # Stage 2: Chiseled runtime (no shell, no root)
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled
 USER 1654
 COPY --from=build /app/publish .
 ENTRYPOINT ["./NetCommerce.Api"]

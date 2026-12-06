@@ -42,12 +42,12 @@ Aspire injects these automatically in development:
 ### Standard JIT Build
 
 ```dockerfile
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY . .
 RUN dotnet publish src/Api/NetCommerce.Api.csproj -c Release -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=build /app .
 ENTRYPOINT ["dotnet", "NetCommerce.Api.dll"]
@@ -215,7 +215,7 @@ Key build settings applied to all projects:
 
 | Setting | Value | Purpose |
 |---|---|---|
-| `TargetFramework` | `net10.0` | .NET 10 |
+| `TargetFramework` | `net11.0` | .NET 11 |
 | `TreatWarningsAsErrors` | `true` (Release/CI) | Zero-warning policy |
 | `IsAotCompatible` | `true` (non-test) | AOT compatibility |
 | `EnableTrimAnalyzer` | `true` | Trim analysis |

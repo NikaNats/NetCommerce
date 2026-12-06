@@ -7,7 +7,7 @@ I reviewed the codebase as a Principal Engineer would. Here's the exact path to 
 
 | Requirement | Version | Why |
 |---|---|---|
-| .NET SDK | **10.0.400** (`global.json` pins it, `rollForward: latestFeature`) | Runtime + build |
+| .NET SDK | **11.0.100** (`global.json` pins it, `rollForward: latestFeature`) | Runtime + build |
 | Docker Desktop | 4.30+ **running** | Aspire containers + Testcontainers + AOT build |
 | PowerShell 7+ | any | Verification scripts |
 | Git | 2.40+ | clone |
@@ -15,7 +15,7 @@ I reviewed the codebase as a Principal Engineer would. Here's the exact path to 
 Verify:
 
 ```powershell
-dotnet --version     # must print 10.0.x (≥ 10.0.400)
+dotnet --version     # must print 11.0.x (≥ 11.0.100)
 docker --version
 docker info          # engine must be RUNNING
 ```
@@ -100,7 +100,7 @@ Leave the Aspire AppHost up (it owns the Postgres/Redis/Keycloak containers with
 docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
 ```
 
-This does: restore → `dotnet run -- codegen write` (pre-generates Wolverine handlers — required for `TypeLoadMode.Static`) → `dotnet publish -p:PublishAot=true -p:StripSymbols=true` → copies the native binary into `runtime-deps:10.0-noble-chiseled-extra` (includes ICU for `InvariantGlobalization=false` / GEL currency).
+This does: restore → `dotnet run -- codegen write` (pre-generates Wolverine handlers — required for `TypeLoadMode.Static`) → `dotnet publish -p:PublishAot=true -p:StripSymbols=true` → copies the native binary into `runtime-deps:11.0-resolute-chiseled-extra` (includes ICU for `InvariantGlobalization=false` / GEL currency).
 
 ### Step 3 — Run the container with prod-style env vars
 
@@ -330,7 +330,7 @@ Local `docker run` above proves the artifact; this is how it ships:
 | Elevated admin 403 | `Auth__AdminElevated__ApiKey` not set or < 32 chars (Strict mode fails closed) |
 | AOT build slow first time | Normal — ILC compile takes 3–5 min; layer cache makes rebuilds ~30 s |
 | AOT `IndexOutOfRangeException` at startup | Chiseled AOT binary's stripped `id`/`sh` throw that — confirms native binary, not an error of the API itself |
-| `dotnet test` VSTest error on .NET 10 | `IsTestingPlatformApplication=false` + `UseMicrosoftTestingPlatformRunner=false` keeps VSTest; for MTP use `dotnet run --project tests/...` |
+| `dotnet test` VSTest error on .NET 11 | `IsTestingPlatformApplication=false` + `UseMicrosoftTestingPlatformRunner=false` keeps VSTest; for MTP use `dotnet run --project tests/...` |
 
 ---
 
@@ -338,7 +338,7 @@ Local `docker run` above proves the artifact; this is how it ships:
 
 ```powershell
 dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj   # 1. full local system
-docker build -t netcommerce-api-aot -f src/Api/Dockerfile .                # 2. prod artifact (10.0-noble, chiseled-extra)
+docker build -t netcommerce-api-aot -f src/Api/Dockerfile .                # 2. prod artifact (11.0-resolute, chiseled-extra)
 powershell -ExecutionPolicy Bypass -File .\scripts\Verify-NativeAOT.ps1    # 3. prod verification (use Bypass on Windows)
 dotnet test NetCommerce.slnx -v minimal --nologo                           # 4. full test battery (534 Domain + 37 Arch green)
 ```

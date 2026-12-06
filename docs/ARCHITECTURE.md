@@ -1,6 +1,6 @@
 # Architecture
 
-NetCommerce is a **Modular Monolith** built with .NET 10. Each bounded context is a self-contained module with its own domain, application, and infrastructure layers. Modules communicate exclusively through Wolverine messaging with transactional outbox guarantees.
+NetCommerce is a **Modular Monolith** built with .NET 11. Each bounded context is a self-contained module with its own domain, application, and infrastructure layers. Modules communicate exclusively through Wolverine messaging with transactional outbox guarantees.
 
 ## Design Principles
 

@@ -6,14 +6,14 @@ This guide walks through setting up a local NetCommerce development environment 
 
 | Requirement | Minimum Version | Purpose |
 |---|---|---|
-| .NET SDK | 10.0.100 | Runtime and build toolchain |
+| .NET SDK | 11.0.100 | Runtime and build toolchain |
 | Docker Desktop | 4.30+ | Aspire-managed infrastructure containers |
 | Git | 2.40+ | Source control |
 
 Verify installations:
 
 ```powershell
-dotnet --version    # 10.0.100
+dotnet --version    # 11.0.100
 docker --version    # Docker version 27.x
 git --version       # git version 2.x
 ```

@@ -22,7 +22,7 @@ documentation predates it.
 
 | README claim | Verified |
 |---|---|
-| ".NET 10" | `TargetFramework` = `net10.0` — `Directory.Build.props:28` |
+| ".NET 11" | `TargetFramework` = `net11.0` — `Directory.Build.props:27` |
 | "10-state saga" | 10 values in `OrderFulfillmentState` — `OrderFulfillmentSaga.State.cs:169-181` |
 | "PostgreSQL 17" | `postgres:17-alpine` in CI services — `native-aot-verification.yml:161` |
 | "Redis 8" | `redis:8-alpine` — `native-aot-verification.yml:176` |
