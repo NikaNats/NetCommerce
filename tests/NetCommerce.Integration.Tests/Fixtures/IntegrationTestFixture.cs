@@ -212,17 +212,31 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 // Use PostgreSQL persistence with outbox
                 opts.PersistMessagesWithPostgresql(PostgresConnectionString, "wolverine");
 
-                // Enable EF Core integration for transactional outbox.
-                // MUST mirror production (WolverineKernelExtensions.ConfigureKernelDefaults):
-                // Lightweight mode. Eager mode emits explicit BeginTransactionAsync,
-                // which Npgsql's EnableRetryOnFailure execution strategy forbids
-                // (Wolverine 6.41+ fails codegen for that combination), and routes
-                // envelope bookkeeping through Wolverine's own store instead of
-                // per-schema EF-mapped tables that EF migrations exclude.
-                opts.UseEntityFrameworkCoreTransactions(
-                TransactionMiddlewareMode.Lightweight);
+                // Mirror production defaults (WolverineKernelExtensions.ConfigureKernelDefaults)
+                // WITHOUT calling it directly: the fixture configures Wolverine independently
+                // (its own discovery/persistence below), so the individual policies are
+                // applied here instead. Verified empirically during the fidelity pass:
+                // serialization (camelCase), MessageIdentity.IdAndDestination, and
+                // UseDurableInboxOnAllListeners are all compatible; the one divergence is
+                // UseDurableLocalQueues - combined with an explicit LocalQueue("local")
+                // it silently stops local delivery in this host, so the explicit
+                // LocalQueue("local").UseDurableInbox() below covers the local queue
+                // durably in tests while prod relies on the global policy.
+                opts.UseEntityFrameworkCoreTransactions(TransactionMiddlewareMode.Lightweight);
+                opts.UseSystemTextJsonForSerialization(o =>
+                {
+                    o.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+                    o.WriteIndented = false;
+                });
+                opts.Durability.MessageIdentity = global::Wolverine.MessageIdentity.IdAndDestination;
+                opts.Policies.UseDurableInboxOnAllListeners();
+                opts.Durability.DeadLetterQueueExpirationEnabled = true;
+                opts.Durability.DeadLetterQueueExpiration = TimeSpan.FromDays(30);
+                opts.Policies.AddMiddleware(
+                    typeof(NetCommerce.Kernel.Wolverine.Middleware.AuditMiddleware),
+                    chain => typeof(NetCommerce.Kernel.Compliance.Audit.IAuditableCommand).IsAssignableFrom(chain.MessageType));
 
-                // Auto-apply transactions for handlers
+                // Auto-apply transactions for handlers (production calls this separately)
                 opts.Policies.AutoApplyTransactions();
 
                 // Use durable local queue for reliability
@@ -247,12 +261,12 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 });
 
                 // Register DbContexts using KERNEL EXTENSIONS (Wires up Interceptors)
-                services.AddKernelEfCore<CatalogDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
-                services.AddKernelEfCore<InventoryDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
-                services.AddKernelEfCore<OrderingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
-                services.AddKernelEfCore<PaymentsDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
-                services.AddKernelEfCore<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
-                services.AddKernelEfCore<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
+                services.AddKernelEfCore<CatalogDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
+                services.AddKernelEfCore<InventoryDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
+                services.AddKernelEfCore<OrderingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
+                services.AddKernelEfCore<PaymentsDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
+                services.AddKernelEfCore<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
+                services.AddKernelEfCore<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
 
                 // Domain Services & Repositories
                 services.AddScoped<IPriceLookupService, OrderingPriceLookup>();
