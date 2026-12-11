@@ -187,6 +187,25 @@ public class BffAuthEndpointTests
     }
 
     // ========================================================================
+    // ClientSecretValidator — gate in front of the client_credentials branch
+    // in TokenHandlers.ExchangeToken (anonymous minting must be impossible)
+    // ========================================================================
+
+    [Theory]
+    [InlineData("test-secret", "test-secret", true)]
+    [InlineData("wrong-secret", "test-secret", false)]
+    [InlineData("test-secret-longer", "test-secret", false)]
+    [InlineData("test", "test-secret", false)]
+    [InlineData("", "test-secret", false)]
+    [InlineData(null, "test-secret", false)]
+    [InlineData("test-secret", "", false)]
+    [InlineData("test-secret", null, false)]
+    public void ClientSecretValidator_MatchesOnlyExactSecret(string? provided, string? expected, bool valid)
+    {
+        ClientSecretValidator.IsValid(provided, expected).ShouldBe(valid);
+    }
+
+    // ========================================================================
     // Unknown Grant Type
     // ========================================================================
 

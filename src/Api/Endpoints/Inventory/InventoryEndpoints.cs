@@ -36,20 +36,27 @@ public class InventoryEndpoints : IEndpointGroup
             .WithSummary("Update stock quantity")
             .RequireAuthorization("VendorOnly");
 
+        // SECURITY: reserve/confirm/release mutate stock (confirm permanently deducts).
+        // The customer checkout flow never calls these over HTTP (the saga invokes the
+        // inventory handlers in-process); they exist for ops/load tooling. Bare
+        // RequireAuthorization() let ANY authenticated principal (incl. a minted
+        // client_credentials token) drain stock or release others' reservations.
+        // VendorOnly matches CreateStock/UpdateQuantity above; load suites authenticate
+        // via their all-roles test handler, so they are unaffected.
         group.MapPost("/reserve", ReserveStock)
             .WithName("ReserveStock")
             .WithSummary("Reserve stock for an order (15-minute hold)")
-            .RequireAuthorization();
+            .RequireAuthorization("VendorOnly");
 
         group.MapPost("/products/{productId:guid}/reservations/{reservationId:guid}/confirm", ConfirmReservation)
             .WithName("ConfirmStockReservation")
             .WithSummary("Confirm a stock reservation")
-            .RequireAuthorization();
+            .RequireAuthorization("VendorOnly");
 
         group.MapPost("/products/{productId:guid}/reservations/{reservationId:guid}/release", ReleaseReservation)
             .WithName("ReleaseStockReservation")
             .WithSummary("Release a stock reservation")
-            .RequireAuthorization();
+            .RequireAuthorization("VendorOnly");
     }
 
     private static async Task<IResult> GetByProductId(

@@ -22,9 +22,12 @@ public static class GetProductByIdHandler
         IProductMapper mapper,
         CancellationToken cancellationToken)
     {
+        // Public catalog: unpublished (Draft/Archived) products are indistinguishable
+        // from nonexistent (same contract BasketEndpoints applies). Vendor reads go
+        // through command handlers, not these public queries.
         var product = await db.Products
             .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == query.ProductId, cancellationToken);
+            .FirstOrDefaultAsync(p => p.Id == query.ProductId && p.Status == ProductStatus.Published, cancellationToken);
 
         if (product is null)
             return Result.Failure<ProductDto>(
@@ -59,7 +62,7 @@ public static class GetProductBySlugHandler
     {
         var product = await db.Products
             .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Slug == query.Slug, cancellationToken);
+            .FirstOrDefaultAsync(p => p.Slug == query.Slug && p.Status == ProductStatus.Published, cancellationToken);
 
         if (product is null)
             return Result.Failure<ProductDto>(
@@ -93,7 +96,10 @@ public static class SearchProductsHandler
         var pageNumber = query.PageNumber < 1 ? 1 : query.PageNumber;
         var pageSize = query.PageSize is < 1 or > 100 ? 20 : query.PageSize;
 
-        var filtered = db.Products.AsNoTracking().AsQueryable();
+        // Public listing: Published only (see GetProductByIdHandler rationale above).
+        var filtered = db.Products.AsNoTracking()
+            .Where(p => p.Status == ProductStatus.Published)
+            .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {

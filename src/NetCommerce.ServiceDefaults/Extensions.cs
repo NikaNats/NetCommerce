@@ -149,6 +149,13 @@ public static class Extensions
             }
         }
 
+        // SECURITY: descriptions, exception messages and tags disclose internal
+        // topology (connection targets, dependency names) to anonymous callers.
+        // Show full detail only to authenticated users (operator probes with a
+        // token); anonymous callers (default k8s/docker probes) get just the
+        // per-check status needed for liveness/readiness decisions.
+        var includeDetails = context.User.Identity?.IsAuthenticated == true;
+
         var response = new HealthResponse(
             result.Status.ToString(),
             result.TotalDuration.TotalMilliseconds,
@@ -156,9 +163,9 @@ public static class Extensions
                 e.Key,
                 e.Value.Status.ToString(),
                 e.Value.Duration.TotalMilliseconds,
-                e.Value.Description,
-                e.Value.Exception?.Message,
-                e.Value.Tags
+                includeDetails ? e.Value.Description : null,
+                includeDetails ? e.Value.Exception?.Message : null,
+                includeDetails ? e.Value.Tags : []
             )).ToArray()
         );
 

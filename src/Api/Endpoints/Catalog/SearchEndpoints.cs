@@ -33,7 +33,8 @@ public sealed class SearchEndpoints : IEndpointGroup
         group.MapGet("/", SearchProducts)
             .WithName("SearchProducts")
             .WithSummary("Search products with instant sub-50ms latency")
-            .WithDescription("Meilisearch-powered search with typo tolerance, faceting, and highlighting");
+            .WithDescription("Meilisearch-powered search with typo tolerance, faceting, and highlighting")
+            .AllowAnonymous();
     }
 
     /// <summary>
@@ -41,7 +42,9 @@ public sealed class SearchEndpoints : IEndpointGroup
     ///     Returns results in &lt;50ms for excellent UX.
     /// </summary>
     /// <param name="query">Search query (supports typos, e.g., "laptpo" finds "laptop")</param>
-    /// <param name="filter">Meilisearch filter expression (e.g., "Price > 100 AND IsPublished = true")</param>
+    /// <param name="minPrice">Minimum price (optional, inclusive)</param>
+    /// <param name="maxPrice">Maximum price (optional, inclusive)</param>
+    /// <param name="category">Category name to restrict to (optional)</param>
     /// <param name="limit">Max results to return (default: 20, max: 100)</param>
     /// <param name="offset">Pagination offset (default: 0)</param>
     /// <param name="meilisearchClient">Injected Meilisearch client</param>
@@ -49,7 +52,9 @@ public sealed class SearchEndpoints : IEndpointGroup
     private static async Task<Ok<SearchResponse>> SearchProducts(
         [FromServices] MeilisearchClient meilisearchClient,
         [FromQuery] string? query = null,
-        [FromQuery] string? filter = null,
+        [FromQuery] decimal? minPrice = null,
+        [FromQuery] decimal? maxPrice = null,
+        [FromQuery] string? category = null,
         [FromQuery] int limit = 20,
         [FromQuery] int offset = 0,
         CancellationToken cancellationToken = default)
@@ -64,11 +69,27 @@ public sealed class SearchEndpoints : IEndpointGroup
         // Get Meilisearch index
         Index? index = meilisearchClient.Index(ProductsIndexName);
 
+        // SECURITY: filters are built server-side from TYPED parameters only. The
+        // previous free-form `filter` query string was interpolated verbatim into
+        // the Meilisearch filter expression, letting callers inject operators
+        // (e.g. `Price >= 0) OR (IsPublished = false`) and bypass the publication
+        // gate. Category text is quoted+escaped as a single string literal.
+        var filterParts = new List<string> { "IsPublished = true" };
+        if (minPrice.HasValue)
+            filterParts.Add($"Price >= {minPrice.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        if (maxPrice.HasValue)
+            filterParts.Add($"Price <= {maxPrice.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            var escaped = category.Replace("\\", "\\\\").Replace("\"", "\\\"");
+            filterParts.Add($"Categories = \"{escaped}\"");
+        }
+
         // Build search query with highlighting and faceting
         var searchQuery = new SearchQuery
         {
             Q = query ?? string.Empty,
-            Filter = string.IsNullOrEmpty(filter) ? "IsPublished = true" : $"IsPublished = true AND ({filter})",
+            Filter = string.Join(" AND ", filterParts),
             Limit = limit,
             Offset = offset,
             AttributesToHighlight = ["Name", "Description"],

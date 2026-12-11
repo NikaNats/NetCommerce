@@ -171,7 +171,7 @@ public class TokenIntrospectionMiddlewareTests
     }
 
     [Fact]
-    public async Task InvokeAsync_WhenIntrospectionEndpointUnavailable_FailsOpen()
+    public async Task InvokeAsync_WhenIntrospectionEndpointUnavailable_FailsClosed()
     {
         // Arrange
         DefaultHttpContext context = CreateHttpContextWithServices("some-token");
@@ -186,13 +186,14 @@ public class TokenIntrospectionMiddlewareTests
         // Act
         await _middleware.InvokeAsync(context, _clientFactory, _options, _cache);
 
-        // Assert
-        // Fail-open behavior: allow request through when introspection is unavailable
-        _nextWasCalled.ShouldBeTrue();
+        // Assert: fail-CLOSED. The middleware's purpose is revocation enforcement;
+        // an IdP outage must not silently re-accept revoked tokens.
+        _nextWasCalled.ShouldBeFalse();
+        context.Response.StatusCode.ShouldBe(401);
     }
 
     [Fact]
-    public async Task InvokeAsync_WhenExceptionDuringIntrospection_FailsOpen()
+    public async Task InvokeAsync_WhenExceptionDuringIntrospection_FailsClosed()
     {
         // Arrange
         DefaultHttpContext context = CreateHttpContextWithServices("some-token");
@@ -206,9 +207,9 @@ public class TokenIntrospectionMiddlewareTests
         // Act
         await _middleware.InvokeAsync(context, _clientFactory, _options, _cache);
 
-        // Assert
-        // Fail-open on exception
-        _nextWasCalled.ShouldBeTrue();
+        // Assert: fail-CLOSED on exception (see unavailable case above).
+        _nextWasCalled.ShouldBeFalse();
+        context.Response.StatusCode.ShouldBe(401);
     }
 
     [Fact]

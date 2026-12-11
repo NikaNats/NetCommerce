@@ -1,4 +1,5 @@
 #nullable enable
+using Microsoft.Extensions.Options;
 using NetCommerce.Kernel.Security.Authentication;
 
 namespace NetCommerce.Api.Endpoints.Auth;
@@ -15,6 +16,7 @@ public static class TokenHandlers
     public static async Task<IResult> ExchangeToken(
         TokenRequest request,
         KeycloakTokenProxy proxy,
+        IOptions<ZeroTrustAuthOptions> authOptions,
         ILogger<AuthEndpoints> logger)
     {
         // Explicitly reject ROPC (deprecated in OAuth 2.1)
@@ -80,6 +82,37 @@ public static class TokenHandlers
                 break;
 
             case "client_credentials":
+                // SECURITY: this branch mints tokens with the SERVER-SIDE confidential
+                // client credentials, so the caller must prove possession of the same
+                // secret. Without this check anyone on the internet could mint a valid
+                // service-account token with one anonymous POST. Fails closed when the
+                // secret is not configured or does not match (see ClientSecretValidator).
+                if (string.IsNullOrEmpty(authOptions.Value.ClientSecret))
+                {
+                    logger.LogError("client_credentials grant requested but Auth:ClientSecret is not configured; refusing (fail-closed).");
+                    return Results.Json(
+                        new AuthErrorResponse
+                        {
+                            Error = "server_error",
+                            ErrorDescription = "Client credentials grant is not configured on this server."
+                        },
+                        NetCommerce.Api.Serialization.ApiJsonContext.Default.AuthErrorResponse,
+                        statusCode: 500);
+                }
+
+                if (!ClientSecretValidator.IsValid(request.ClientSecret, authOptions.Value.ClientSecret))
+                {
+                    logger.LogWarning("Rejected client_credentials exchange with missing/invalid client_secret");
+                    return Results.Json(
+                        new AuthErrorResponse
+                        {
+                            Error = "invalid_client",
+                            ErrorDescription = "Invalid client credentials."
+                        },
+                        NetCommerce.Api.Serialization.ApiJsonContext.Default.AuthErrorResponse,
+                        statusCode: 401);
+                }
+
                 result = await proxy.ExchangeClientCredentialsAsync();
                 break;
 

@@ -79,6 +79,12 @@ public sealed class AzureBlobStorageService : IStorageService
     {
         try
         {
+            // SECURITY: clamp caller-supplied expiry to [1min, 15min] (mirrors the S3
+            // implementation) so vendors cannot mint long-lived upload SAS URLs.
+            var effectiveExpiry = expiry < TimeSpan.FromMinutes(1)
+                ? TimeSpan.FromMinutes(1)
+                : expiry > TimeSpan.FromMinutes(15) ? TimeSpan.FromMinutes(15) : expiry;
+
             var containerClient = _blobServiceClient.GetBlobContainerClient(_options.ContainerName);
             var sanitizedName = SanitizeFileName(fileName);
             var key = GenerateSafeKey(folder, $"{Guid.NewGuid():N}_{sanitizedName}");
@@ -89,7 +95,7 @@ public sealed class AzureBlobStorageService : IStorageService
                 BlobContainerName = _options.ContainerName,
                 BlobName = key,
                 Resource = "b",
-                ExpiresOn = DateTimeOffset.UtcNow.Add(expiry)
+                ExpiresOn = DateTimeOffset.UtcNow.Add(effectiveExpiry)
             };
             sasBuilder.SetPermissions(BlobSasPermissions.Write | BlobSasPermissions.Create);
 
@@ -98,7 +104,7 @@ public sealed class AzureBlobStorageService : IStorageService
             return Result.Success(new PresignedUploadUrl(
                 sasUri.ToString(),
                 key,
-                DateTime.UtcNow.Add(expiry)));
+                DateTime.UtcNow.Add(effectiveExpiry)));
         }
         catch (Exception ex)
         {

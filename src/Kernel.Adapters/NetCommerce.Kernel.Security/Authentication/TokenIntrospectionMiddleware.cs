@@ -137,9 +137,13 @@ public sealed class TokenIntrospectionMiddleware
 
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogWarning("Introspection request failed with status {StatusCode}", response.StatusCode);
-                // Fail-open in case of identity provider unavailability (configurable)
-                return new IntrospectionResult(true, "Introspection endpoint unavailable - fail-open");
+                _logger.LogError("Introspection request failed with status {StatusCode}", response.StatusCode);
+                // Fail-CLOSED: this middleware exists to enforce revocation (kill
+                // switch). Failing open would silently accept revoked tokens whenever
+                // the IdP errors - the opposite of its purpose. JWT signature/lifetime
+                // validation still bounds the blast radius to the token's lifetime,
+                // but revocation must not depend on IdP availability.
+                return new IntrospectionResult(false, "Introspection endpoint unavailable - fail-closed");
             }
 
             var responseContent = await response.Content.ReadAsStringAsync();
@@ -154,8 +158,8 @@ public sealed class TokenIntrospectionMiddleware
         catch (Exception ex)
         {
             _logger.LogError(ex, "Introspection request failed with exception");
-            // Fail-open on exception (configurable - consider fail-closed for high-security environments)
-            return new IntrospectionResult(true, "Introspection failed - fail-open");
+            // Fail-CLOSED on exception (see non-success branch above).
+            return new IntrospectionResult(false, "Introspection failed - fail-closed");
         }
     }
 

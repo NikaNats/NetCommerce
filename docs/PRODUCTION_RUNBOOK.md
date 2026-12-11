@@ -216,10 +216,11 @@ curl http://localhost:8080/health/ready
 # public catalog
 curl http://localhost:8080/api/v1/products
 
-# get a token (client_credentials, M2M)
+# get a token (client_credentials, M2M) — requires the confidential client secret
+# (Auth:ClientSecret); anonymous minting is rejected with 401 invalid_client.
 curl -X POST http://localhost:8080/api/v1/auth/token `
   -H "Content-Type: application/json" `
-  -d '{"grant_type":"client_credentials"}'
+  -d '{"grant_type":"client_credentials","client_secret":"<Auth__ClientSecret value from secret store>"}'
 
 # order creation requires idempotency key + customer role
 curl -X POST http://localhost:8080/api/v1/orders `

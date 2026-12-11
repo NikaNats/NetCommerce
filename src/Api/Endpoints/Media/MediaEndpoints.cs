@@ -102,10 +102,13 @@ public class MediaEndpoints : IEndpointGroup
         int expiryMinutes = 15,
         CancellationToken cancellationToken = default)
     {
+        // NOTE: argument order is (fileName, contentType, folder) per IStorageService;
+        // this previously passed (folder, fileName, contentType), so presigned keys
+        // were generated from the wrong values and the content type was the file name.
         var result = await storageService.GetPresignedUploadUrlAsync(
-            folder,
             fileName,
             contentType,
+            folder,
             TimeSpan.FromMinutes(expiryMinutes),
             cancellationToken);
 

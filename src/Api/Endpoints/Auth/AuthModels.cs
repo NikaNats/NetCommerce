@@ -35,6 +35,15 @@ public sealed class TokenRequest
     /// </summary>
     [JsonPropertyName("client_id")]
     public string? ClientId { get; init; }
+
+    /// <summary>
+    ///     Confidential client secret. REQUIRED for the client_credentials grant:
+    ///     the endpoint mints tokens with the server-side confidential client, so
+    ///     callers must prove they hold the same secret (constant-time compared
+    ///     server-side). Ignored for authorization_code (PKCE verifier is the proof).
+    /// </summary>
+    [JsonPropertyName("client_secret")]
+    public string? ClientSecret { get; init; }
 }
 
 /// <summary>
