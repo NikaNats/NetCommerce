@@ -55,6 +55,15 @@ public record CancelOrderCommand(
 public record ConfirmOrderCommand(Guid OrderId, string PaymentTransactionId) : ICommand;
 
 /// <summary>
+///     Command to confirm grace-period expiry for an order. Published by
+///     GracePeriodManagerService for each Submitted order past the grace window;
+///     handled transactionally (status transition + integration event in one
+///     Wolverine outbox transaction), which starts the fulfilment saga. Idempotent:
+///     redelivery after a successful confirm is a no-op.
+/// </summary>
+public record ConfirmGracePeriodCommand(Guid OrderId) : ICommand;
+
+/// <summary>
 ///     Command to ship an order.
 /// </summary>
 public record ShipOrderCommand(

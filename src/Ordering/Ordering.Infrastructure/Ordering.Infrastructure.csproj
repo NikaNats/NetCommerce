@@ -6,4 +6,8 @@
     <ProjectReference Include="..\Ordering.Application\Ordering.Application.csproj"/>
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetCommerce.Integration.Tests"/>
+  </ItemGroup>
+
 </Project>

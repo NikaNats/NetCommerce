@@ -3,8 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Domain.Orders;
 using NetCommerce.Ordering.Infrastructure.Persistence;
+using Wolverine;
 
 namespace NetCommerce.Ordering.Infrastructure.BackgroundJobs;
 
@@ -76,10 +78,20 @@ public sealed class GracePeriodManagerService : BackgroundService
         _logger.LogInformation("GracePeriodManagerService stopped.");
     }
 
-    private async Task ProcessGracePeriodOrdersAsync(CancellationToken cancellationToken)
+    // Internal (not private) so integration tests can drive one tick directly
+    // instead of waiting on the PeriodicTimer + initial delay.
+    internal async Task ProcessGracePeriodOrdersAsync(CancellationToken cancellationToken)
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+        // The confirmation itself runs in Wolverine (ConfirmGracePeriodCommand →
+        // GracePeriodConfirmationHandler): status transition + integration event in
+        // ONE outbox transaction, which cascades into GracePeriodConfirmedSagaInitiator.
+        // The previous implementation called ConfirmGracePeriod() + a bare
+        // SaveChangesAsync here: the raised domain event was never dispatched (no
+        // scraper/interceptor runs on a background SaveChanges) and the integration
+        // event was constructed nowhere, so NO order ever started fulfilment.
+        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
 
         var graceThreshold = DateTime.UtcNow.AddMinutes(-_options.GracePeriodMinutes);
 
@@ -89,6 +101,7 @@ public sealed class GracePeriodManagerService : BackgroundService
             .Where(o => o.Status == OrderStatus.Submitted && o.CreatedAt < graceThreshold)
             .OrderBy(o => o.CreatedAt) // Process oldest first (FIFO)
             .Take(_options.BatchSize)
+            .Select(o => new { o.Id, o.OrderNumber })
             .ToListAsync(cancellationToken);
 
         if (ordersToProcess.Count == 0)
@@ -101,17 +114,17 @@ public sealed class GracePeriodManagerService : BackgroundService
             "Found {Count} orders ready for grace period confirmation.",
             ordersToProcess.Count);
 
-        var processedCount = 0;
+        var publishedCount = 0;
         var errorCount = 0;
 
         foreach (var order in ordersToProcess)
             try
             {
-                order.ConfirmGracePeriod();
-                processedCount++;
+                await bus.PublishAsync(new ConfirmGracePeriodCommand(order.Id));
+                publishedCount++;
 
                 _logger.LogInformation(
-                    "Grace period confirmed for Order {OrderId} (OrderNumber: {OrderNumber}). Status changed to AwaitingValidation.",
+                    "Grace period confirmation published for Order {OrderId} (OrderNumber: {OrderNumber}).",
                     order.Id,
                     order.OrderNumber);
             }
@@ -120,19 +133,15 @@ public sealed class GracePeriodManagerService : BackgroundService
                 errorCount++;
                 _logger.LogError(
                     ex,
-                    "Failed to confirm grace period for Order {OrderId}.",
+                    "Failed to publish grace period confirmation for Order {OrderId}.",
                     order.Id);
             }
 
-        // Save all changes in a single transaction
-        // This also dispatches domain events via the outbox pattern
-        if (processedCount > 0)
+        if (publishedCount > 0 || errorCount > 0)
         {
-            await context.SaveChangesAsync(cancellationToken);
-
             _logger.LogInformation(
-                "Grace period batch completed. Processed: {ProcessedCount}, Errors: {ErrorCount}",
-                processedCount,
+                "Grace period batch completed. Published: {PublishedCount}, Errors: {ErrorCount}",
+                publishedCount,
                 errorCount);
         }
     }

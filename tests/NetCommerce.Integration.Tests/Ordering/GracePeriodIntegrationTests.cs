@@ -1,6 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NetCommerce.Integration.Tests.Fixtures;
+using NetCommerce.Inventory.Domain.Stock;
 using NetCommerce.Ordering.Domain.Orders;
+using NetCommerce.Ordering.Infrastructure.BackgroundJobs;
+using NetCommerce.Ordering.Infrastructure.Persistence;
 using NetCommerce.Domain.Shared;
 using Shouldly;
 
@@ -196,6 +202,80 @@ public class GracePeriodIntegrationTests : IntegrationTestBase
 
         processedOrders.Count.ShouldBe(10);
         processedOrders.ShouldAllBe(o => o.Status == OrderStatus.AwaitingValidation);
+    }
+
+    /// <summary>
+    ///     Regression test for the broken grace-period chain: the background manager
+    ///     previously transitioned status with a bare SaveChanges whose domain event
+    ///     was never dispatched, and the integration event that starts the saga was
+    ///     constructed nowhere — orders sat in AwaitingValidation forever and
+    ///     fulfilment never started. The manager must now publish
+    ///     ConfirmGracePeriodCommand, whose transactional handler cascades into
+    ///     GracePeriodConfirmedSagaInitiator and starts OrderFulfillmentSaga.
+    /// </summary>
+    [Fact]
+    public async Task GracePeriodManagerTick_ShouldStartFulfilmentSagaEndToEnd()
+    {
+        // Arrange: an order aged past the grace window + stock for its item.
+        var order = CreateTestOrder();
+        await using (var context = Fixture.CreateOrderingDbContext())
+        {
+            context.Orders.Add(order);
+            await context.SaveChangesAsync();
+        }
+
+        var item = order.Items.First();
+        await using (var inventoryContext = Fixture.CreateInventoryDbContext())
+        {
+            inventoryContext.Stocks.Add(Stock.Create(item.ProductId, item.Sku ?? "GRACE-TEST-SKU", 100));
+            await inventoryContext.SaveChangesAsync();
+        }
+
+        // Backdate CreatedAt past the 5-minute grace threshold.
+        await using (var context = Fixture.CreateOrderingDbContext())
+        {
+            await context.Orders
+                .Where(o => o.Id == order.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.CreatedAt, DateTime.UtcNow.AddHours(-1)));
+        }
+
+        // Act: one manager tick (the exact code path the background loop runs).
+        var manager = new GracePeriodManagerService(
+            Fixture.Host.Services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<GracePeriodManagerService>.Instance,
+            Options.Create(new GracePeriodOptions
+            {
+                Enabled = true,
+                GracePeriodMinutes = 5,
+                BatchSize = 100,
+                CheckIntervalSeconds = 60,
+            }));
+        await manager.ProcessGracePeriodOrdersAsync(CancellationToken.None);
+
+        // Assert: order transitioned AND the saga started (its row exists in
+        // Wolverine's saga store). Poll: bus delivery + saga start are async -
+        // the manager only PUBLISHES the command, the handler runs afterwards.
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var sagaStarted = false;
+        var transitioned = false;
+        while (DateTime.UtcNow < deadline && !(transitioned && sagaStarted))
+        {
+            await using var assertContext = Fixture.CreateOrderingDbContext();
+            transitioned = await assertContext.Orders.AsNoTracking()
+                .Where(o => o.Id == order.Id && o.Status == OrderStatus.AwaitingValidation)
+                .AnyAsync();
+
+            var sagas = await WolverineSagaStateReader.QuerySagasAsync(assertContext);
+            sagaStarted = sagas.Any(s => s.OrderId == order.Id);
+            if (!(transitioned && sagaStarted))
+                await Task.Delay(250);
+        }
+
+        transitioned.ShouldBeTrue(
+            "GracePeriodManagerService tick must cascade ConfirmGracePeriodCommand -> handler transition to AwaitingValidation.");
+        sagaStarted.ShouldBeTrue(
+            "GracePeriodManagerService tick must cascade ConfirmGracePeriodCommand -> " +
+            "OrderGracePeriodConfirmedIntegrationEvent -> OrderFulfillmentSaga start.");
     }
 
     private static Order CreateTestOrder()
