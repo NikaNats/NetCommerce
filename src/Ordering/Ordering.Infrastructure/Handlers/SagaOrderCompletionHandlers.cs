@@ -37,37 +37,28 @@ public static class SagaOrderCompletionHandlers
             return;
         }
 
-        // Update order status to reflect successful payment and inventory confirmation
-        try
+        // Update order status to reflect successful payment and inventory confirmation.
+        // Deliberately NO catch-and-swallow: the previous log-and-return persisted
+        // partial transitions (e.g. StockConfirmed without Paid) via the pipeline
+        // SaveChanges and acked the message as permanently finalized. Letting the
+        // exception propagate rolls the transaction back and lets Wolverine retry /
+        // dead-letter visibly; the status guards below keep redelivery idempotent.
+        if (order.Status == OrderStatus.AwaitingValidation)
         {
-            // First confirm stock if not already done
-            if (order.Status == OrderStatus.AwaitingValidation)
-            {
-                order.ConfirmStock();
-            }
-
-            // Then mark as paid
-            if (order.Status == OrderStatus.StockConfirmed)
-            {
-                order.MarkAsPaid(command.PaymentTransactionId);
-            }
-
-            // Note: Wolverine handles SaveChangesAsync automatically via AutoApplyTransactions
-
-            logger.LogInformation(
-                "Order {OrderId} finalized successfully. Status: {Status}",
-                command.OrderId,
-                order.Status);
+            order.ConfirmStock();
         }
-        catch (InvalidOperationException ex)
+
+        if (order.Status == OrderStatus.StockConfirmed)
         {
-            // Order may already be in correct state (idempotency)
-            logger.LogWarning(
-                "Could not transition order {OrderId} state: {Error}. Current status: {Status}",
-                command.OrderId,
-                ex.Message,
-                order.Status);
+            order.MarkAsPaid(command.PaymentTransactionId);
         }
+
+        // Note: Wolverine handles SaveChangesAsync automatically via AutoApplyTransactions
+
+        logger.LogInformation(
+            "Order {OrderId} finalized successfully. Status: {Status}",
+            command.OrderId,
+            order.Status);
     }
 
     /// <summary>
@@ -94,34 +85,24 @@ public static class SagaOrderCompletionHandlers
             return;
         }
 
-        try
+        // No catch-and-swallow (see FinalizeOrderCommand above): a failed transition
+        // must roll back and surface to Wolverine retry/DLQ, not ack as handled.
+        if (order.Status != OrderStatus.Cancelled)
         {
-            // Cancel the order with the failure reason
-            if (order.Status != OrderStatus.Cancelled)
-            {
-                order.Cancel(command.FailureReason);
+            order.Cancel(command.FailureReason);
 
-                // Note: Wolverine handles SaveChangesAsync automatically via AutoApplyTransactions
+            // Note: Wolverine handles SaveChangesAsync automatically via AutoApplyTransactions
 
-                logger.LogInformation(
-                    "Order {OrderId} cancelled due to saga failure. Reason: {Reason}",
-                    command.OrderId,
-                    command.FailureReason);
-            }
-            else
-            {
-                logger.LogInformation(
-                    "Order {OrderId} already cancelled. Skipping.",
-                    command.OrderId);
-            }
-        }
-        catch (InvalidOperationException ex)
-        {
-            logger.LogWarning(
-                "Could not cancel order {OrderId}: {Error}. Current status: {Status}",
+            logger.LogInformation(
+                "Order {OrderId} cancelled due to saga failure. Reason: {Reason}",
                 command.OrderId,
-                ex.Message,
-                order.Status);
+                command.FailureReason);
+        }
+        else
+        {
+            logger.LogInformation(
+                "Order {OrderId} already cancelled. Skipping.",
+                command.OrderId);
         }
     }
 }

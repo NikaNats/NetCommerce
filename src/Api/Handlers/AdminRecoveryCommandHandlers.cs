@@ -32,10 +32,18 @@ public static class AdminRecoveryCommandHandlers
             command.ProcessedByUserId, command.OrderId, command.Reason);
 
         var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == command.OrderId, ct);
-        if (order is not null)
+        if (order is null)
         {
-            AdvanceOrderToDelivered(order, logger, command.OrderId);
+            // Previously this still deleted the saga row and published "Success" for
+            // a nonexistent order. Fail visibly (DLQ) instead of fabricating success.
+            logger.LogError(
+                "Force-complete requested for unknown order {OrderId} by {User}; refusing.",
+                command.OrderId,
+                command.ProcessedByUserId);
+            throw new InvalidOperationException($"Order {command.OrderId} not found for force-complete.");
         }
+
+        AdvanceOrderToDelivered(order, logger, command.OrderId);
 
         // Saga state lives in Wolverine's own store table, not in the EF model
         // (see WolverineSagaStateReader): delete the saga row directly. Late
@@ -179,24 +187,21 @@ public static class AdminRecoveryCommandHandlers
         }
     }
 
+    // NOTE: no catch-and-swallow in these helpers. They previously logged a warning
+    // and returned normally, after which callers published success events
+    // (PaymentSucceeded / OrderStatusChanged "Success") and deleted saga state even
+    // when the transition had failed. Exceptions now propagate: the transactional
+    // handler rolls back and Wolverine retries/dead-letters visibly, and success
+    // events are published only after the advance actually applied.
     private static void AdvanceOrderToPaid(
         Order order,
         string transactionId,
         ILogger logger)
     {
-        try
-        {
-            if (order.Status == OrderStatus.AwaitingValidation)
-                order.ConfirmStock();
-            if (order.Status == OrderStatus.StockConfirmed)
-                order.MarkAsPaid(transactionId);
-        }
-        catch (InvalidOperationException ex)
-        {
-            logger.LogWarning(
-                "Could not transition order {OrderId} to Paid: {Error}. Current status: {Status}",
-                order.Id, ex.Message, order.Status);
-        }
+        if (order.Status == OrderStatus.AwaitingValidation)
+            order.ConfirmStock();
+        if (order.Status == OrderStatus.StockConfirmed)
+            order.MarkAsPaid(transactionId);
     }
 
     private static void AdvanceOrderToDelivered(
@@ -204,37 +209,19 @@ public static class AdminRecoveryCommandHandlers
         ILogger logger,
         Guid orderId)
     {
-        try
-        {
-            if (order.Status == OrderStatus.AwaitingValidation)
-                order.ConfirmStock();
-            if (order.Status == OrderStatus.StockConfirmed)
-                order.MarkAsPaid("MANUAL_ADMIN_OVERRIDE");
-            if (order.Status == OrderStatus.Paid)
-                order.MarkAsShipped("MANUAL_ADMIN_OVERRIDE");
-            if (order.Status == OrderStatus.Shipped)
-                order.MarkAsDelivered();
-        }
-        catch (InvalidOperationException ex)
-        {
-            logger.LogWarning(
-                "Could not force-complete order {OrderId}: {Error}. Current status: {Status}",
-                orderId, ex.Message, order.Status);
-        }
+        if (order.Status == OrderStatus.AwaitingValidation)
+            order.ConfirmStock();
+        if (order.Status == OrderStatus.StockConfirmed)
+            order.MarkAsPaid("MANUAL_ADMIN_OVERRIDE");
+        if (order.Status == OrderStatus.Paid)
+            order.MarkAsShipped("MANUAL_ADMIN_OVERRIDE");
+        if (order.Status == OrderStatus.Shipped)
+            order.MarkAsDelivered();
     }
 
     private static void TryCancel(Order order, string reason, ILogger logger)
     {
-        try
-        {
-            if (order.Status != OrderStatus.Cancelled)
-                order.Cancel(reason);
-        }
-        catch (InvalidOperationException ex)
-        {
-            logger.LogWarning(
-                "Could not cancel order {OrderId}: {Error}. Current status: {Status}",
-                order.Id, ex.Message, order.Status);
-        }
+        if (order.Status != OrderStatus.Cancelled)
+            order.Cancel(reason);
     }
 }

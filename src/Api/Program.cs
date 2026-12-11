@@ -4,6 +4,7 @@ using NetCommerce.Api.Middleware;
 using NetCommerce.Kernel.AspNetCore;
 using NetCommerce.Kernel.EfCore.Persistence;
 using NetCommerce.Kernel.Wolverine;
+using NetCommerce.Kernel.Wolverine.DeadLetters;
 using Wolverine;
 using Wolverine.Http;
 
@@ -34,6 +35,10 @@ builder.AddEnterpriseStorage();
 builder.Services.AddSignalR();
 builder.Host.AddEnterpriseWolverine(builder.Configuration, isTestOrDev);
 builder.Services.Configure<WolverineOptions>(opts => opts.ConfigureKernelDefaults<BaseDbContext>());
+// Dead-letter monitoring + admin repository (previously never registered: the
+// Admin DLQ endpoints' repository could not be resolved in production and the
+// monitor/health check never ran, while dead letters auto-expired after 30 days).
+builder.Services.AddDeadLetterQueueMonitor(builder.Configuration);
 builder.Services.AddWolverineHttp();
 
 // 3. Problem Details for consistent error responses (RFC 9457)
