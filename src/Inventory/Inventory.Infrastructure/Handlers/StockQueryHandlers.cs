@@ -19,8 +19,13 @@ public static class GetStockByProductIdHandler
         IStockMapper mapper,
         CancellationToken cancellationToken)
     {
+        // Filtered Include: AvailableQuantity/ReservedQuantity are computed from the
+        // Reservations navigation, which AsNoTracking leaves empty without it.
         var stock = await db.Stocks
             .AsNoTracking()
+            .Include(s => s.Reservations.Where(r =>
+                r.Status == Domain.Stock.ReservationStatus.Active ||
+                r.Status == Domain.Stock.ReservationStatus.PendingPayment))
             .FirstOrDefaultAsync(s => s.ProductId == query.ProductId, cancellationToken);
 
         if (stock is null)
@@ -42,12 +47,19 @@ public static class GetLowStockItemsHandler
         IStockMapper mapper,
         CancellationToken cancellationToken)
     {
+        // Low-stock is about AVAILABLE quantity (total minus holding reservations),
+        // which needs the filtered Reservations navigation loaded; filtering in
+        // memory keeps the domain's expiry-aware computation authoritative.
         var stocks = await db.Stocks
             .AsNoTracking()
-            .Where(s => s.Quantity <= s.LowStockThreshold)
+            .Include(s => s.Reservations.Where(r =>
+                r.Status == Domain.Stock.ReservationStatus.Active ||
+                r.Status == Domain.Stock.ReservationStatus.PendingPayment))
             .ToListAsync(cancellationToken);
 
-        return Result.Success(mapper.MapToDto(stocks));
+        var lowStock = stocks.Where(s => s.AvailableQuantity <= s.LowStockThreshold).ToList();
+
+        return Result.Success(mapper.MapToDto(lowStock));
     }
 }
 
@@ -65,6 +77,9 @@ public static class GetStockBySkuHandler
     {
         var stock = await db.Stocks
             .AsNoTracking()
+            .Include(s => s.Reservations.Where(r =>
+                r.Status == Domain.Stock.ReservationStatus.Active ||
+                r.Status == Domain.Stock.ReservationStatus.PendingPayment))
             .FirstOrDefaultAsync(s => s.Sku == query.Sku, cancellationToken);
 
         if (stock is null)

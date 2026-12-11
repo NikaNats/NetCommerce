@@ -447,6 +447,12 @@ public static class CreateShadowOrderHandler
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
+            // CRITICAL: detach the failed Added entity before returning. Leaving it
+            // tracked makes the Wolverine pipeline's post-handler SaveChanges retry
+            // the insert, throw again, and poison the message (redelivery loop) even
+            // though this path intends to recover by returning the existing order.
+            db.Entry(order).State = EntityState.Detached;
+
             var duplicate = await db.Orders.AsNoTracking()
                 .FirstOrDefaultAsync(
                     o => o.IdempotencyKey == IdempotencyKeys.ForShadowOrder(command.ExternalTransactionId),

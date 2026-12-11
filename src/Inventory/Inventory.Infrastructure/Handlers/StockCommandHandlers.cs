@@ -72,7 +72,9 @@ public static class ReserveStockHandler
             // failed attempt's reservation, and the retry would persist two.
             db.ChangeTracker.Clear();
 
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            // Not `await using`: the Wolverine pipeline commits this transaction after
+            // writing outgoing envelopes (disposing here would roll it back).
+            var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // Lock first, load second: see StockRowLocks for why one statement oversells.
             await StockRowLocks.LockAsync(db, [command.ProductId], cancellationToken);
@@ -107,11 +109,12 @@ public static class ReserveStockHandler
                 "Reserved {Quantity} units for order {OrderId}, reservation {ReservationId}",
                 command.Quantity, command.OrderId, reservation.Id);
 
-            // Save and commit inside the handler: the lock must be held until the write
-            // lands. The Wolverine postprocessor SaveChanges afterwards is a no-op, and
-            // its CurrentTransaction commit is skipped because ours is already complete.
+            // Flush inside the transaction, but do NOT commit here: the Wolverine
+            // pipeline commits this transaction (its CurrentTransaction check) after
+            // writing any outgoing envelopes, keeping business write + events atomic.
+            // (This handler returns a Result with no cascading messages today, but the
+            // pattern must stay uniform with the partitioned handlers.)
             await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
 
             return Result.Success(reservation.Id);
         });
@@ -156,7 +159,10 @@ public static class ConfirmReservationHandler
         CancellationToken cancellationToken)
     {
         var stock = await db.Stocks
-            .Include(s => s.Reservations)
+            // Only the target reservation: loading full history per call is unbounded
+            // for popular products. A terminal/missing reservation surfaces as the
+            // domain Conflict below via ConfirmReservation's guard.
+            .Include(s => s.Reservations.Where(r => r.Id == command.ReservationId))
             .FirstOrDefaultAsync(s => s.ProductId == command.ProductId, cancellationToken);
 
         if (stock is null)
@@ -192,7 +198,7 @@ public static class ReleaseReservationHandler
         CancellationToken cancellationToken)
     {
         var stock = await db.Stocks
-            .Include(s => s.Reservations)
+            .Include(s => s.Reservations.Where(r => r.Id == command.ReservationId))
             .FirstOrDefaultAsync(s => s.ProductId == command.ProductId, cancellationToken);
 
         if (stock is null)

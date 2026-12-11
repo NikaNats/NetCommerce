@@ -54,12 +54,22 @@ public class ReserveInventoryHandler
 
         return await strategy.ExecuteAsync(async () =>
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            // Retry safety: a transient-fault retry re-runs this lambda on the same
+            // context. Without clearing, tracked stocks carry the failed attempt's
+            // reservations and the retry would persist a duplicate.
+            db.ChangeTracker.Clear();
+
+            // Deliberately NOT `await using` and NO CommitAsync here: the Wolverine
+            // pipeline writes the outgoing envelope in THIS transaction and commits
+            // it (its CurrentTransaction check). Committing here persisted the stock
+            // mutation before the saga event was durably queued - a crash in between
+            // lost InventoryReserved with stock already reserved. The transaction is
+            // disposed with the scoped context at message end.
+            var transaction = await db.Database.BeginTransactionAsync(ct);
             try
             {
                 var result = await ReserveAsync(command, db, logger, ct);
                 await db.SaveChangesAsync(ct);
-                await transaction.CommitAsync(ct);
                 return result;
             }
             catch
@@ -231,20 +241,26 @@ public class LockInventoryForPaymentHandler
 
         return await strategy.ExecuteAsync(async () =>
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            // Retry safety (see ReserveInventoryHandler): clear tracked state first.
+            db.ChangeTracker.Clear();
+
+            // No CommitAsync here (see ReserveInventoryHandler): the Wolverine
+            // pipeline writes the outgoing envelope in this transaction and commits.
+            // On the failure path we roll back explicitly so no half-locked state
+            // survives - and detach everything so the pipeline's SaveChanges cannot
+            // flush the partial in-memory locks alongside the failure event.
+            var transaction = await db.Database.BeginTransactionAsync(ct);
             try
             {
                 var result = await LockAsync(command, db, logger, ct);
 
-                // Commit only when every reservation locked; otherwise roll back
-                // the partial work so no half-locked state survives.
                 if (result is InventoryLocked)
                 {
                     await db.SaveChangesAsync(ct);
-                    await transaction.CommitAsync(ct);
                 }
                 else
                 {
+                    db.ChangeTracker.Clear();
                     await transaction.RollbackAsync(ct);
                 }
 
@@ -277,7 +293,11 @@ public class LockInventoryForPaymentHandler
             var stocks = await db.Stocks
                 .Where(s => productIds.Contains(s.ProductId))
                 .OrderBy(s => s.ProductId)
-                .Include(s => s.Reservations)
+                // Only holding reservations participate in locking; terminal history
+                // (never pruned) must not materialize under the row lock.
+                .Include(s => s.Reservations.Where(r =>
+                    r.Status == Domain.Stock.ReservationStatus.Active ||
+                    r.Status == Domain.Stock.ReservationStatus.PendingPayment))
                 .ToListAsync(ct);
 
             var missing = new List<Guid>();
@@ -384,12 +404,16 @@ public class PartitionedConfirmInventoryHandler
 
         return await strategy.ExecuteAsync(async () =>
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            // Retry safety (see ReserveInventoryHandler): clear tracked state first.
+            db.ChangeTracker.Clear();
+
+            // No CommitAsync here (see ReserveInventoryHandler): pipeline commits
+            // this transaction together with the outgoing InventoryConfirmed envelope.
+            var transaction = await db.Database.BeginTransactionAsync(ct);
             try
             {
                 var result = await ConfirmAsync(command, db, logger, ct);
                 await db.SaveChangesAsync(ct);
-                await transaction.CommitAsync(ct);
                 return result;
             }
             catch
@@ -432,7 +456,12 @@ public class PartitionedConfirmInventoryHandler
         var stocks = await db.Stocks
             .Where(s => productIds.Contains(s.ProductId))
             .OrderBy(s => s.ProductId)
-            .Include(s => s.Reservations)
+            // Only this order's holding reservations are confirmable; terminal
+            // history must not materialize under the row lock.
+            .Include(s => s.Reservations.Where(r =>
+                r.OrderId == command.OrderId &&
+                (r.Status == Domain.Stock.ReservationStatus.Active ||
+                 r.Status == Domain.Stock.ReservationStatus.PendingPayment)))
             .ToListAsync(ct);
 
         // Declared outside try: the catch path below must know whether a
@@ -531,58 +560,81 @@ public class PartitionedReleaseInventoryHandler
             command.OrderId,
             command.Reason);
 
-        try
+        // Execution-strategy transaction + row locks, mirroring Reserve/Lock/Confirm:
+        // without them a concurrent confirm can race this release (the old code had
+        // neither, swallowed every exception, and released only Active reservations -
+        // so PendingPayment holds from saga compensation were skipped here and only
+        // freed hours later by the cleanup job's stuck-payment rule). Exceptions now
+        // propagate to Wolverine retry/DLQ instead of being acked away after partial
+        // in-memory releases were persisted by the pipeline SaveChanges.
+        var strategy = db.Database.CreateExecutionStrategy();
+
+        await strategy.ExecuteAsync(async () =>
         {
-            // Find all reservations for this order
-            var stocks = await db.Stocks
-                .Include(s => s.Reservations)
-                .Where(s => s.Reservations.Any(r => r.OrderId == command.OrderId))
-                .ToListAsync(ct);
+            // Retry safety (see ReserveInventoryHandler): clear tracked state first.
+            db.ChangeTracker.Clear();
 
-            if (stocks.Count == 0)
+            // No CommitAsync here: the Wolverine pipeline commits this transaction
+            // (see ReserveInventoryHandler rationale).
+            var transaction = await db.Database.BeginTransactionAsync(ct);
+            try
             {
-                logger.LogInformation(
-                    "No reservations found to release for Order {OrderId}",
-                    command.OrderId);
-                return;
-            }
+                var productIds = await db.Stocks
+                    .AsNoTracking()
+                    .Where(s => s.Reservations.Any(r => r.OrderId == command.OrderId))
+                    .Select(s => s.ProductId)
+                    .OrderBy(id => id)
+                    .ToArrayAsync(ct);
 
-            var releasedCount = 0;
-
-            foreach (var stock in stocks)
-            {
-                var reservation = stock.Reservations
-                    .FirstOrDefault(r => r.OrderId == command.OrderId &&
-                                         r.Status == Domain.Stock.ReservationStatus.Active);
-
-                if (reservation is not null)
+                if (productIds.Length == 0)
                 {
-                    stock.ReleaseReservation(reservation.Id);
-                    releasedCount++;
-
-                    logger.LogDebug(
-                        "Released reservation {ReservationId} for Product {ProductId}, Order {OrderId}",
-                        reservation.Id,
-                        stock.ProductId,
+                    logger.LogInformation(
+                        "No reservations found to release for Order {OrderId}",
                         command.OrderId);
+                    await transaction.RollbackAsync(ct);
+                    return;
                 }
-            }
 
-            logger.LogInformation(
-                "Inventory reservation released for Order {OrderId}. Released {Count} reservations. " +
-                "Stock is now available again.",
-                command.OrderId,
-                releasedCount);
-        }
-        catch (Exception ex)
-        {
-            // Log but don't throw - this is a compensating action
-            // Manual intervention may be needed
-            logger.LogCritical(ex,
-                "CRITICAL: Failed to release inventory reservation for Order {OrderId}. " +
-                "Manual intervention required to prevent stock discrepancy! Reason: {Reason}",
-                command.OrderId,
-                command.Reason);
-        }
+                // Lock first, load second (see StockRowLocks).
+                await StockRowLocks.LockAsync(db, productIds, ct);
+
+                var stocks = await db.Stocks
+                    .Where(s => productIds.Contains(s.ProductId))
+                    .OrderBy(s => s.ProductId)
+                    .Include(s => s.Reservations.Where(r =>
+                        r.OrderId == command.OrderId &&
+                        (r.Status == Domain.Stock.ReservationStatus.Active ||
+                         r.Status == Domain.Stock.ReservationStatus.PendingPayment)))
+                    .ToListAsync(ct);
+
+                var releasedCount = 0;
+
+                foreach (var stock in stocks)
+                {
+                    foreach (var reservation in stock.Reservations.ToList())
+                    {
+                        stock.ReleaseReservation(reservation.Id);
+                        releasedCount++;
+
+                        logger.LogDebug(
+                            "Released reservation {ReservationId} for Product {ProductId}, Order {OrderId}",
+                            reservation.Id,
+                            stock.ProductId,
+                            command.OrderId);
+                    }
+                }
+
+                logger.LogInformation(
+                    "Inventory reservation released for Order {OrderId}. Released {Count} reservations. " +
+                    "Stock is now available again.",
+                    command.OrderId,
+                    releasedCount);
+            }
+            catch
+            {
+                await transaction.RollbackAsync(ct);
+                throw;
+            }
+        });
     }
 }
