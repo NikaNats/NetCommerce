@@ -252,6 +252,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 services.AddKernelEfCore<OrderingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
                 services.AddKernelEfCore<PaymentsDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
                 services.AddKernelEfCore<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
+                services.AddKernelEfCore<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
 
                 // Domain Services & Repositories
                 services.AddScoped<IPriceLookupService, OrderingPriceLookup>();
@@ -261,7 +262,11 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 services.AddScoped<NetCommerce.Payments.Domain.Transactions.IPaymentTransactionRepository, NetCommerce.Payments.Infrastructure.Persistence.Repositories.PaymentTransactionRepository>();
                 services.AddScoped<IPaymentTransactionReadService, NetCommerce.Payments.Infrastructure.Services.PaymentTransactionReadService>();
                 services.AddScoped<NetCommerce.Ordering.Domain.Orders.IOrderRepository, NetCommerce.Ordering.Infrastructure.Persistence.Repositories.OrderRepository>();
-                services.AddScoped<NetCommerce.Kernel.Application.IUnitOfWork>(sp => sp.GetRequiredService<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>());
+                // IAuditRepository: single Finance-backed registration (mirrors the Api
+                // composition root). IUnitOfWork is keyed per context (see
+                // AddKernelEfCore) - ReconciliationEngine declares the Finance key.
+                services.AddScoped<NetCommerce.Kernel.Compliance.Audit.IAuditRepository>(sp =>
+                    new NetCommerce.Kernel.EfCore.Persistence.AuditRepository(sp.GetRequiredService<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>()));
                 services.AddScoped<ReconciliationEngine>();
                 services.AddSingleton<IPaymentGateway, TestPaymentGateway>();
 
@@ -330,6 +335,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
             CREATE SCHEMA IF NOT EXISTS ordering;
             CREATE SCHEMA IF NOT EXISTS payments;
             CREATE SCHEMA IF NOT EXISTS finance;
+            CREATE SCHEMA IF NOT EXISTS shipping;
             CREATE SCHEMA IF NOT EXISTS wolverine;";
         await cmd.ExecuteNonQueryAsync();
 
@@ -339,6 +345,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
         await CreateTablesFor<OrderingDbContext>();
         await CreateTablesFor<PaymentsDbContext>();
         await CreateTablesFor<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>();
+        await CreateTablesFor<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>();
     }
 
     private async Task CreateTablesFor<T>() where T : DbContext

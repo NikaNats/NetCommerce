@@ -1,0 +1,25 @@
+#nullable enable
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using NetCommerce.Kernel.EfCore.Persistence;
+
+namespace NetCommerce.Finance.Infrastructure.Persistence;
+
+/// <summary>
+///     Design-time factory for <see cref="FinanceDbContext" /> (dotnet ef migrations).
+///     Reads the connection string from <c>ConnectionStrings__FinanceDb</c>,
+///     falling back to a local-dev default that is never contacted by
+///     <c>migrations add</c> (model/snapshot generation only).
+/// </summary>
+public sealed class FinanceDbContextFactory : IDesignTimeDbContextFactory<FinanceDbContext>
+{
+    public FinanceDbContext CreateDbContext(string[] args)
+    {
+        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__FinanceDb")
+            ?? "Host=localhost;Database=netcommerce;Username=postgres;Password=postgres";
+        var options = new DbContextOptionsBuilder<FinanceDbContext>()
+            .UseNpgsql(connectionString)
+            .Options;
+        return new FinanceDbContext(options, new DesignTimeTenantContext());
+    }
+}

@@ -59,7 +59,7 @@ public sealed class ReconciliationEngine
         IPaymentTransactionReadService internalRepo,
         IPaymentGateway pspGateway,
         IReconciliationSessionRepository sessionRepo,
-        IUnitOfWork unitOfWork,
+        [Microsoft.Extensions.DependencyInjection.FromKeyedServices("FinanceDbContext")] IUnitOfWork unitOfWork,
         IMessageBus bus,
         IOptions<AlertingOptions> alertingOptions,
         ILogger<ReconciliationEngine> logger)

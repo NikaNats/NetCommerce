@@ -22,9 +22,11 @@ public class InventoryDbContext : BaseDbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        base.OnModelCreating(modelBuilder);
-
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventoryDbContext).Assembly);
+
+        // MUST stay last (see CatalogDbContext): kernel conventions in the base
+        // class operate on entities that must already be in the model.
+        base.OnModelCreating(modelBuilder);
     }
 }

@@ -28,8 +28,11 @@ public sealed class CatalogDbContext : BaseDbContext
     {
         modelBuilder.HasDefaultSchema(Schema);
 
-        base.OnModelCreating(modelBuilder);
-
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CatalogDbContext).Assembly);
+
+        // MUST stay last: BaseDbContext.OnModelCreating applies kernel conventions
+        // (global filters, envelope storage, Version rowversion loop, audit mapping)
+        // to entities that must already be in the model.
+        base.OnModelCreating(modelBuilder);
     }
 }

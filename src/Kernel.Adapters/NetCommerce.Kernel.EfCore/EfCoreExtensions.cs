@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NetCommerce.Kernel.Application;
-using NetCommerce.Kernel.Compliance.Audit;
 using NetCommerce.Kernel.EfCore.Persistence;
 
 namespace NetCommerce.Kernel.EfCore;
@@ -20,12 +19,15 @@ public static class EfCoreExtensions
         where TContext : BaseDbContext
     {
         // 1. Core Services
-        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<TContext>());
-        // AuditRepository demands a DbContext; only concrete bounded contexts are registered, never
-        // the base type. Resolve the module's context via factory so DI validation (e.g. Wolverine
-        // 'codegen write' container scan) can construct the descriptor.
-        services.AddScoped<IAuditRepository>(sp => new AuditRepository(sp.GetRequiredService<TContext>()));
-        services.AddScoped<AuditService>();
+        // IUnitOfWork is KEYED by context type name: registering it unkeyed per module
+        // made single-service resolution return the LAST module's context (Shipping in
+        // prod), silently saving other modules' changes through the wrong context.
+        // Consumers declare [FromKeyedServices("FinanceDbContext")] etc.
+        // IAuditRepository/AuditService are intentionally NOT registered here: audit
+        // writes go through one explicit registration in the composition root
+        // (FinanceDbContext - Finance is the internal auditor), not per-module
+        // last-wins. AuditMiddleware constructs AuditService directly.
+        services.AddKeyedScoped<IUnitOfWork>(typeof(TContext).Name, (sp, _) => sp.GetRequiredService<TContext>());
 
         // 2. Domain Event Dispatcher (Wolverine bridge) - not needed with outbox
         // services.AddScoped<IDomainEventDispatcher, WolverineEventDispatcher>();
@@ -46,36 +48,6 @@ public static class EfCoreExtensions
             options.AddInterceptors(tenantInterceptor, auditInterceptor);
 
             // Apply specific provider config (Npgsql, Sqlite, etc.)
-            configureOptions(options);
-        });
-
-        return services;
-    }
-
-    /// <summary>
-    ///     Overload for custom Audit Repository.
-    /// </summary>
-    public static IServiceCollection AddKernelEfCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] TContext, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TAuditRepository>(
-        this IServiceCollection services,
-        Action<DbContextOptionsBuilder> configureOptions)
-        where TContext : BaseDbContext
-        where TAuditRepository : class, IAuditRepository
-    {
-        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<TContext>());
-        services.AddScoped<IAuditRepository, TAuditRepository>();
-        services.AddScoped<AuditService>();
-
-        services.AddScoped<TenantSaveInterceptor>();
-        services.AddScoped<AuditInterceptor>();
-        // services.AddScoped<DomainEventDispatchInterceptor>();
-
-        services.AddDbContext<TContext>((sp, options) =>
-        {
-            var tenantInterceptor = sp.GetRequiredService<TenantSaveInterceptor>();
-            var auditInterceptor = sp.GetRequiredService<AuditInterceptor>();
-            // var domainInterceptor = sp.GetRequiredService<DomainEventDispatchInterceptor>();
-
-            options.AddInterceptors(tenantInterceptor, auditInterceptor);
             configureOptions(options);
         });
 

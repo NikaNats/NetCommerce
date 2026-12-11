@@ -26,7 +26,7 @@ public sealed class ShippingService : IShippingService
     public ShippingService(
         IEnumerable<ICourierAdapter> courierAdapters,
         IShipmentRepository shipmentRepository,
-        IUnitOfWork unitOfWork,
+        [Microsoft.Extensions.DependencyInjection.FromKeyedServices("ShippingDbContext")] IUnitOfWork unitOfWork,
         ILogger<ShippingService> logger)
     {
         _courierAdapters = courierAdapters.ToDictionary(a => a.CourierName, StringComparer.OrdinalIgnoreCase);

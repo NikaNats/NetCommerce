@@ -67,14 +67,13 @@ public abstract class BaseDbContext : DbContext, IUnitOfWork
         base.OnModelCreating(modelBuilder);
 
         // Map the immutable audit ledger in EVERY module context. AuditRepository
-        // (backed by whichever module DbContext DI resolves last) previously threw
-        // "Cannot create a DbSet for 'AuditEntry'" because AuditLogConfiguration was
-        // never applied by any context - a latent production bug masked in
-        // Development/Auto mode (Wolverine dynamic codegen skips the conditional
-        // AuditMiddleware) but live in production Static mode for CancelOrderCommand,
-        // the only IAuditableCommand. NOTE: EF migrations for the new audit_logs
-        // tables must be generated per context before deploying this mapping to an
-        // existing database (tests create schema from the model, prod does not).
+        // previously threw "Cannot create a DbSet for 'AuditEntry'" because
+        // AuditLogConfiguration was never applied by any context - a latent
+        // production bug masked in Development/Auto mode (Wolverine dynamic codegen
+        // skips the conditional AuditMiddleware) but live in production Static mode
+        // for CancelOrderCommand, the only IAuditableCommand. EF migrations creating
+        // audit_logs exist per context (AddAuditLogs); IAuditRepository itself is
+        // registered once against FinanceDbContext in the composition root.
         modelBuilder.ApplyConfiguration(new AuditLogConfiguration());
 
         // Apply Soft Delete & Multi-Tenancy Filters
@@ -85,11 +84,27 @@ public abstract class BaseDbContext : DbContext, IUnitOfWork
         // Enables reliable at-least-once delivery for cross-module integration events
         modelBuilder.MapWolverineEnvelopeStorage();
 
-        // Configure rowversion for all aggregate roots (optimistic concurrency)
+        // Configure rowversion for all aggregate roots (optimistic concurrency).
+        // NOTE: this loop was previously dead code - `IsAssignableTo(typeof(AggregateRoot<>))`
+        // returns FALSE for closed derived types (open-generic assignability check), so
+        // no aggregate ever received a concurrency token from here. Walk the base-type
+        // chain instead. Subclasses must call base.OnModelCreating LAST (after their
+        // configurations) for their entities to be visible to this loop.
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
-            if (entityType.ClrType.IsAssignableTo(typeof(AggregateRoot<>)))
+            if (IsAggregateRoot(entityType.ClrType))
                 modelBuilder.Entity(entityType.ClrType)
                     .Property<uint>("Version")
                     .IsRowVersion();
+    }
+
+    private static bool IsAggregateRoot(Type type)
+    {
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(AggregateRoot<>))
+                return true;
+        }
+
+        return false;
     }
 }

@@ -5,7 +5,10 @@ using NetCommerce.Basket.Infrastructure;
 using NetCommerce.Catalog.Application.Products.Validators;
 using NetCommerce.Catalog.Infrastructure;
 using NetCommerce.Finance.Infrastructure;
+using NetCommerce.Finance.Infrastructure.Persistence;
 using NetCommerce.Inventory.Infrastructure;
+using NetCommerce.Kernel.Compliance.Audit;
+using NetCommerce.Kernel.EfCore.Persistence;
 using NetCommerce.Media.Infrastructure;
 using NetCommerce.Ordering.Infrastructure;
 using NetCommerce.Payments.Infrastructure;
@@ -198,6 +201,14 @@ public static partial class ServiceCollectionExtensions
         services.AddMediaModule(configuration);
         services.AddFinanceModule(configuration);
         services.AddShippingModule(configuration);
+
+        // Immutable audit ledger: ONE registration, backed by FinanceDbContext
+        // (Finance is the internal auditor; audit_logs exists in every schema via
+        // BaseDbContext mapping, but writes/reads funnel through Finance). Previously
+        // every module registered IAuditRepository via AddKernelEfCore and single
+        // resolution silently returned the LAST module's context (Shipping).
+        services.AddScoped<IAuditRepository>(sp =>
+            new AuditRepository(sp.GetRequiredService<FinanceDbContext>()));
 
         // Basket -> Catalog pricing seam.
         //
