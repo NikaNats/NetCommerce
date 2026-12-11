@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Kernel.Adapters\NetCommerce.Kernel.EfCore\NetCommerce.Kernel.EfCore.csproj"/>
+    <ProjectReference Include="..\..\Kernel.Adapters\NetCommerce.Kernel.AspNetCore\NetCommerce.Kernel.AspNetCore.csproj"/>
     <ProjectReference Include="..\Ordering.Application\Ordering.Application.csproj"/>
   </ItemGroup>
 

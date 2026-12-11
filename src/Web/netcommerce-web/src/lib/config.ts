@@ -22,6 +22,11 @@ export interface AppConfig {
   keycloakBaseUrl: string;
   keycloakRealm: string;
   keycloakClientId: string;
+  /**
+   * Shared HMAC secret for BFF-minted realtime-hub tokens. Must match the API's
+   * RealtimeHub:SigningKey. Required outside development (see required()).
+   */
+  realtimeHubSigningKey: string;
   callbackPath: string;
   /**
    * The operator-declared public origin, when set.
@@ -40,6 +45,8 @@ export const CALLBACK_PATH = '/callback';
 
 const DEV_API_FALLBACK = 'http://localhost:5000';
 const DEV_KEYCLOAK_FALLBACK = 'http://localhost:8080';
+/** Must match RealtimeHub:SigningKey in src/Api/appsettings.Development.json. */
+const DEV_HUB_KEY_FALLBACK = 'dev-only-hub-signing-key-change-me-please-1234567890';
 
 export class ConfigError extends Error {
   constructor(
@@ -86,6 +93,19 @@ function required(
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const isDev = env.NODE_ENV !== 'production';
 
+  const realtimeHubSigningKey = required(
+    env,
+    'REALTIME_HUB_SIGNING_KEY',
+    DEV_HUB_KEY_FALLBACK,
+    isDev,
+  );
+  if (realtimeHubSigningKey.length < 32) {
+    throw new ConfigError(
+      'REALTIME_HUB_SIGNING_KEY',
+      'must be at least 32 characters (256-bit HMAC secret matching the API RealtimeHub:SigningKey)',
+    );
+  }
+
   return {
     apiBaseUrl: required(env, 'API_BASE_URL', DEV_API_FALLBACK, isDev, { requireUrl: true }),
     keycloakBaseUrl: required(env, 'KEYCLOAK_BASE_URL', DEV_KEYCLOAK_FALLBACK, isDev, {
@@ -93,6 +113,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }),
     keycloakRealm: required(env, 'KEYCLOAK_REALM', 'netcommerce', isDev),
     keycloakClientId: required(env, 'KEYCLOAK_CLIENT_ID', 'netcommerce-web', isDev),
+    realtimeHubSigningKey,
     callbackPath: CALLBACK_PATH,
     // Optional everywhere: development runs fine off the Host header. Outside
     // development it is required, because that is exactly where a proxy makes

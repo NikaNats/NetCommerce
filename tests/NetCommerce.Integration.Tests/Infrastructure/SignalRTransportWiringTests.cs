@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 
 using NetCommerce.Api.Extensions.Hosting;
 using NetCommerce.Domain.Shared.Events;
+using NetCommerce.Ordering.Infrastructure.Notifications;
 
 using Shouldly;
 
@@ -13,16 +14,17 @@ using Wolverine.Runtime;
 namespace NetCommerce.Integration.Tests.Infrastructure;
 
 /// <summary>
-///     Pins that Wolverine's SignalR transport is actually WIRED.
+///     Pins the realtime notification wiring AFTER the hub security redesign.
 ///
-///     The saga returns <see cref="OrderStatusChanged" /> from its handlers and the API maps
-///     <c>MapWolverineSignalRHub("/api/messages")</c>, but neither fact guarantees a route exists
-///     between them. Without an explicit transport registration and publish rule the message is
-///     unroutable: it lands in the local queue and is dropped, so a browser client connects and
-///     receives nothing at all.
-///
-///     <c>OrderFulfillmentSagaTests</c> already asserts the saga BUILDS a notification. The gap
-///     that let this defect survive is that nothing asserted the message was ROUTED.
+///     Previously this asserted the Wolverine SignalR transport was registered and
+///     routed <see cref="OrderStatusChanged" /> to it. That transport was the
+///     vulnerability: its hub required no authorization, broadcast every order
+///     notification to all connected clients, and exposed inbound dispatch to any
+///     handler via crafted envelopes. Delivery now goes through the authenticated,
+///     outbound-only <c>OrderNotificationHub</c> via
+///     <see cref="OrderStatusChangedRelayHandler" /> (per-user groups), proven live
+///     by <c>SignalRHubSecurityTests</c>. These tests pin the negative space: no
+///     Wolverine SignalR transport may be registered by production wiring.
 /// </summary>
 public sealed class SignalRTransportWiringTests
 {
@@ -35,69 +37,55 @@ public sealed class SignalRTransportWiringTests
             })
             .Build();
 
-    // isTestOrDev: false -> the enterprise wiring selects TypeLoadMode.Static for this
-    // host. Routing explanation needs the routing graph, not runtime-compiled handlers,
-    // and letting this host runtime-compile handlers poisons JasperFx's process-wide
-    // compiled-assembly cache: its reference set lacks Wolverine.Postgresql, so every
-    // later saga handler compilation in the process (e.g. the shared fixture host's)
-    // fails CS0234 on DatabaseSagaSchema. That made the full suite fail while subsets
-    // that never ran this host first passed.
     private static IHost BuildHost() =>
         new HostBuilder()
             .AddEnterpriseWolverine(TestConfig(), isTestOrDev: false)
             .Build();
 
     [Fact]
-    public void The_signalr_transport_should_be_registered()
+    public void The_wolverine_signalr_transport_should_not_be_registered()
     {
         using var host = BuildHost();
 
         var options = host.Services.GetRequiredService<WolverineOptions>();
 
-        // UseSignalR() registers a transport. Its absence is precisely what made
-        // MapWolverineSignalRHub("/api/messages") a dead endpoint.
+        // The Wolverine SignalR transport (unauthenticated broadcast + inbound
+        // dispatch) must never be registered by production wiring again.
         options.Transports
             .Select(t => t.Name)
             .Any(name => name.Contains("signalr", StringComparison.OrdinalIgnoreCase))
-            .ShouldBeTrue("the SignalR transport must be registered by UseSignalR()");
+            .ShouldBeFalse("production wiring must not register the Wolverine SignalR transport");
     }
 
     [Fact]
-    public void OrderStatusChanged_should_route_to_the_signalr_transport()
+    public void OrderStatusChanged_should_not_route_to_a_signalr_endpoint()
     {
         using var host = BuildHost();
 
-        // ExplainRoutingFor is the runtime's own routing introspection — the
-        // authoritative answer to "where does this message actually go".
         var explanation = host.Services.GetRequiredService<IWolverineRuntime>()
             .ExplainRoutingFor(typeof(OrderStatusChanged));
 
-        // Unroutable messages go to the local queue and are dropped, so reaching
-        // the signalr transport is the assertion that actually matters.
-        // FinalRoutes yields MessageSubscriptionDescriptor; its Endpoint carries the
-        // transport, and ToString() renders the route for diagnostics.
         var routes = explanation.FinalRoutes
-            .Select(d => d.Endpoint)
-            .Where(e => e != null)
-            .Select(e => e.ToString() ?? string.Empty)
+            .Select(d => d.Endpoint?.ToString() ?? string.Empty)
             .ToList();
 
-        routes.ShouldNotBeEmpty(
-            "the saga's notification needs at least one route; unroutable messages are dropped");
-
+        // Locally-handled messages (the relay handler) legitimately have NO endpoint
+        // routes - routes only appear for transport-bound messages. The invariant
+        // that matters: no route targets a SignalR transport endpoint.
         routes.Any(uri => uri.Contains("signalr", StringComparison.OrdinalIgnoreCase))
-            .ShouldBeTrue(
-                $"IOrderNotification messages must reach the SignalR transport. Actual routes: {string.Join(", ", routes)}");
+            .ShouldBeFalse(
+                $"IOrderNotification must not route to a SignalR transport endpoint. Actual routes: {string.Join(", ", routes)}");
     }
 
     [Fact]
-    public void The_publish_rule_should_be_declared_against_the_interface()
+    public void The_order_notification_relay_handler_should_exist()
     {
-        // Guards the rule's SHAPE, not just its presence: declaring it against
-        // OrderStatusChanged alone would leave the next notification type
-        // unrouted. MessagesImplementing<IOrderNotification>() covers new types.
-        typeof(IOrderNotification).IsAssignableFrom(typeof(OrderStatusChanged))
-            .ShouldBeTrue(
-                "OrderStatusChanged must implement IOrderNotification, the marker the publish rule binds to");
+        // Guard the delivery path's existence: OrderStatusChangedRelayHandler is the
+        // [WolverineHandler] that scopes delivery to the owning customer's group.
+        // (Live delivery + auth are proven by SignalRHubSecurityTests.)
+        typeof(OrderStatusChangedRelayHandler).ShouldNotBeNull();
+        typeof(OrderStatusChangedRelayHandler).GetCustomAttributes(
+            typeof(global::Wolverine.Attributes.WolverineHandlerAttribute), inherit: false)
+            .ShouldNotBeEmpty();
     }
 }

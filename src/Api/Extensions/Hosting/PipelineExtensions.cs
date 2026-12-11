@@ -146,11 +146,18 @@ public static class PipelineExtensions
         app.MapNetCommerceEndpoints(versionSet);
 
         // SignalR Hub for Real-Time Order Notifications.
-        // Wolverine's built-in WolverineHub provides WebSocket messaging to browsers.
-        // Frontend connects to this endpoint to receive order status updates.
+        // Custom AUTHENTICATED, outbound-only hub (Kernel.AspNetCore): the previous
+        // WolverineHub mapping required no authorization, broadcast every order
+        // notification to all connected clients, and exposed Wolverine's inbound
+        // ReceiveMessage dispatch (any client could invoke handlers by sending a
+        // crafted envelope). This hub has no client-callable methods, requires a
+        // BFF-minted hub token (RealtimeHub scheme), and delivery is scoped to the
+        // ordering customer's group by OrderStatusChangedRelayHandler.
         // Request timeouts are DISABLED here: this is a long-lived connection,
         // and the 90s default policy would sever every socket and long-poll.
-        app.MapWolverineSignalRHub("/api/messages").DisableRequestTimeout();
+        app.MapHub<NetCommerce.Kernel.AspNetCore.RealTime.OrderNotificationHub>("/api/messages")
+            .RequireAuthorization(NetCommerce.Kernel.Security.Authentication.RealtimeHubOptions.PolicyName)
+            .DisableRequestTimeout();
 
         // Wolverine.Http Endpoints (Zero-Ceremony, Attribute-Based).
         // Maps endpoints decorated with [WolverineGet], [WolverinePost], etc.

@@ -20,14 +20,15 @@ import {
 import { mapOrderStatus, type OrderStatusName } from '@/lib/orders/order-status';
 
 /**
- * Wolverine's CloudEvents hub transport.
+ * Authenticated custom hub (`OrderNotificationHub` in Kernel.AspNetCore).
  *
  * ## Server side is wired
  *
- * `MessagingExtensions.cs` registers `opts.UseSignalR()` plus a publish rule
- * `x.MessagesImplementing<IOrderNotification>().ToSignalR()`. `IntegrationTestFixture`
- * mirrors both. `SignalRTransportWiringTests` pins that routing by asking
- * Wolverine's own runtime where the message actually goes.
+ * `OrderStatusChangedRelayHandler` (Ordering.Infrastructure) receives every
+ * `OrderStatusChanged` and sends it only to the ordering customer's SignalR
+ * group, after the hub authenticated the connection with a short-lived
+ * BFF-minted token (see /api/realtime/hub-token). `SignalRHubSecurityTests`
+ * pins anonymous rejection and per-user delivery scoping end to end.
  *
  * ## Delivery is PROVEN, not assumed
  *
@@ -183,12 +184,23 @@ export function useOrderSaga(
       // origin is a 404 and SignalR dies during JSON negotiation. There is no
       // rewrites() entry that would change that.
       //
-      // The socket carries the httpOnly session cookie and NO bearer token, so
-      // cross-origin here grants nothing the page did not already have. `connect-src`
-      // in next.config.ts allowlists this origin for exactly this reason.
+      // Authentication: the hub requires a short-lived BFF-minted hub token
+      // (aud=netcommerce-realtime). Tokens stay out of the browser's persistent
+      // storage: accessTokenFactory fetches a fresh one from the same-origin BFF
+      // route on every negotiate (including automatic reconnects), scoped to the
+      // signed-in user server-side. withCredentials remains for same-site cookie
+      // flows but carries no authority at the hub by itself.
       .withUrl(`${hubOrigin()}/api/messages`, {
         skipNegotiation: false,
         withCredentials: true,
+        accessTokenFactory: async () => {
+          const response = await fetch('/api/realtime/hub-token', { cache: 'no-store' });
+          if (!response.ok) {
+            throw new Error(`Hub token request failed (${response.status})`);
+          }
+          const body = (await response.json()) as { token: string };
+          return body.token;
+        },
       })
       .withAutomaticReconnect([0, 2_000, 5_000, 10_000, 30_000])
       .configureLogging(LogLevel.Warning)

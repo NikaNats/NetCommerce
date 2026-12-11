@@ -20,6 +20,7 @@ const FULL_ENV = env({
   KEYCLOAK_BASE_URL: 'http://keycloak:8080',
   KEYCLOAK_REALM: 'netcommerce',
   KEYCLOAK_CLIENT_ID: 'netcommerce-web',
+  REALTIME_HUB_SIGNING_KEY: 'test-hub-signing-key-0123456789abcdef',
 });
 
 /** Hoisted so tests outside the nested describe blocks can use it too. */
@@ -96,6 +97,28 @@ describe('readConfig', () => {
       expect(() =>
         readConfig({ ...prodEnv, ...FULL_ENV, PUBLIC_ORIGIN: 'https://shop.example' }),
       ).not.toThrow();
+    });
+
+    it('throws when REALTIME_HUB_SIGNING_KEY is missing outside development', () => {
+      expect(() =>
+        readConfig({
+          ...prodEnv,
+          ...FULL_ENV,
+          PUBLIC_ORIGIN: 'https://shop.example',
+          REALTIME_HUB_SIGNING_KEY: undefined,
+        }),
+      ).toThrow(/REALTIME_HUB_SIGNING_KEY/);
+    });
+
+    it('rejects a too-short REALTIME_HUB_SIGNING_KEY', () => {
+      expect(() =>
+        readConfig({
+          ...prodEnv,
+          ...FULL_ENV,
+          PUBLIC_ORIGIN: 'https://shop.example',
+          REALTIME_HUB_SIGNING_KEY: 'too-short',
+        }),
+      ).toThrow(/REALTIME_HUB_SIGNING_KEY/);
     });
   });
 

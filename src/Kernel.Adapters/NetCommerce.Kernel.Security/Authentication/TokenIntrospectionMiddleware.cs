@@ -52,6 +52,18 @@ public sealed class TokenIntrospectionMiddleware
             return;
         }
 
+        // The realtime hub authenticates with short-lived BFF-minted HS256 tokens
+        // (RealtimeHub scheme), NOT Keycloak tokens. Introspecting them against
+        // Keycloak would always report "inactive" and reject every hub connection,
+        // so the hub path bypasses introspection entirely - its own scheme
+        // validation (issuer/audience/lifetime/signature) is the gate, and the
+        // tokens live for minutes, bounding revocation lag by design.
+        if (context.Request.Path.StartsWithSegments("/api/messages"))
+        {
+            await _next(context);
+            return;
+        }
+
         // Skip if no token present (let standard AuthN handle 401 later)
         var token = await context.GetTokenAsync("access_token");
         if (string.IsNullOrEmpty(token))

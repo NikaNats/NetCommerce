@@ -125,6 +125,10 @@ var api = builder.AddDotnetProject("netcommerce-api", "../Api/NetCommerce.Api.cs
     // Zero-Trust Identity Configuration
     .WithEnvironment("Auth__Audience", "netcommerce-api")
     .WithEnvironment("Auth__ApiScope", "netcommerce.api")
+    // Realtime hub signing key (dev orchestrator only; matches the BFF value set
+    // on the web resource below and appsettings.Development.json). Production
+    // supplies RealtimeHub__SigningKey from the secret store.
+    .WithEnvironment("RealtimeHub__SigningKey", "dev-only-hub-signing-key-change-me-please-1234567890")
     // Service-to-Service Identity (Client Credentials)
     .WithEnvironment("Auth__ClientId", "netcommerce-api")
     .WithEnvironment("Auth__ClientSecret", "netcommerce-api-secret") // In prod, use Secret Store
@@ -185,6 +189,8 @@ var web = builder.AddExecutable("netcommerce-web", npmExecutable, "run", "dev")
     .WithEnvironment("KEYCLOAK_BASE_URL", keycloak.GetEndpoint("http"))
     .WithEnvironment("KEYCLOAK_REALM", "netcommerce")
     .WithEnvironment("KEYCLOAK_CLIENT_ID", "netcommerce-web")
+    // Must match the API's RealtimeHub__SigningKey above (dev orchestrator only).
+    .WithEnvironment("REALTIME_HUB_SIGNING_KEY", "dev-only-hub-signing-key-change-me-please-1234567890")
     // Pins the origin used to build the OAuth redirect_uri. Both /login and
     // /callback must derive the SAME value or Keycloak rejects the exchange;
     // reading it from the Host header is ambiguous behind any proxy. In dev the

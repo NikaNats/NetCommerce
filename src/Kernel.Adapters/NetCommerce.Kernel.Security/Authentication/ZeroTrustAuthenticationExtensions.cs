@@ -1,4 +1,5 @@
 #nullable enable
+using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using NetCommerce.Kernel.Application;
@@ -159,6 +161,23 @@ public static class ZeroTrustAuthenticationExtensions
         services.AddSingleton<IAuthorizationHandler, ResourceOwnerAuthorizationHandler>();
         services.AddSingleton<IAuthorizationHandler, AdminElevatedAuthorizationHandler>();
 
+        // 13. Realtime hub authentication: dedicated JwtBearer scheme validating
+        // short-lived HS256 tokens minted by the BFF (the browser never holds a
+        // Keycloak token, so it cannot authenticate to the hub directly). The hub
+        // endpoint requires the RealtimeHubOnly policy; delivery is per-user via
+        // SignalR groups (see OrderNotificationHub in Kernel.AspNetCore).
+        services.AddOptions<RealtimeHubOptions>()
+            .Bind(configuration.GetSection(RealtimeHubOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<RealtimeHubOptions>, RealtimeHubOptionsValidator>();
+        services.AddAuthentication()
+            .AddJwtBearer(RealtimeHubOptions.SchemeName, _ => { });
+        services.ConfigureOptions<RealtimeHubJwtBearerOptionsSetup>();
+        services.AddAuthorizationBuilder()
+            .AddPolicy(RealtimeHubOptions.PolicyName, policy =>
+                policy.AddAuthenticationSchemes(RealtimeHubOptions.SchemeName)
+                      .RequireAuthenticatedUser());
+
         return builder;
     }
 
@@ -190,6 +209,83 @@ public static class ZeroTrustAuthenticationExtensions
             return factory.CreateHandler(targetAudience);
         });
     }
+}
+
+/// <summary>
+///     Configures the dedicated realtime-hub JwtBearer scheme: HS256 tokens minted
+///     by the BFF (issuer/audience from <see cref="RealtimeHubOptions" />), with the
+///     standard SignalR <c>access_token</c> query-string fallback scoped strictly to
+///     the hub path (WebSocket transports cannot send Authorization headers).
+///     When no signing key is configured this only runs outside Production/Staging
+///     (the validator fails startup there); an ephemeral per-process key is used so
+///     unrelated hosts (e.g. WAF suites that never touch the hub) still boot, while
+///     no externally-minted token can validate against the unknown key.
+/// </summary>
+internal sealed class RealtimeHubJwtBearerOptionsSetup(
+    IOptions<RealtimeHubOptions> hubOptions,
+    IHostEnvironment environment,
+    ILogger<RealtimeHubJwtBearerOptionsSetup> logger)
+    : IConfigureNamedOptions<JwtBearerOptions>
+{
+    private static readonly string EphemeralKey = Convert.ToBase64String(
+        System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+
+    public void Configure(string? name, JwtBearerOptions options)
+    {
+        if (name != RealtimeHubOptions.SchemeName)
+            return;
+
+        var hub = hubOptions.Value;
+        var key = hub.SigningKey;
+        if (string.IsNullOrWhiteSpace(key) || key.Length < RealtimeHubOptionsValidator.MinimumKeyLength)
+        {
+            if (environment.IsProduction() || environment.IsStaging())
+            {
+                // Unreachable in practice (validator fails startup first); fail loudly anyway.
+                throw new InvalidOperationException(
+                    "RealtimeHub:SigningKey must be configured (minimum 32 characters) in Production/Staging.");
+            }
+
+            logger.LogWarning(
+                "RealtimeHub:SigningKey not configured in {Environment}; using an ephemeral per-process key (hub tokens minted by the BFF will not validate).",
+                environment.EnvironmentName);
+            key = EphemeralKey;
+        }
+
+        options.MapInboundClaims = false;
+        options.RequireHttpsMetadata = !environment.IsDevelopment();
+        options.SaveToken = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = hub.Issuer,
+            ValidateAudience = true,
+            ValidAudience = hub.Audience,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(key)),
+            ClockSkew = TimeSpan.FromSeconds(30),
+            NameClaimType = "sub"
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                // SignalR WebSocket transport cannot send Authorization headers; the
+                // JS client presents the hub token via ?access_token=. Scoped to the
+                // hub path ONLY - never honor query tokens anywhere else.
+                if (context.Request.Path.StartsWithSegments("/api/messages")
+                    && context.Request.Query.TryGetValue("access_token", out var token))
+                {
+                    context.Token = token.ToString();
+                }
+
+                return Task.CompletedTask;
+            }
+        };
+    }
+
+    public void Configure(JwtBearerOptions options) => Configure(RealtimeHubOptions.SchemeName, options);
 }
 
 /// <summary>

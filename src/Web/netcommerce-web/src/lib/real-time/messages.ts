@@ -78,9 +78,10 @@ export interface OrderStatusChangedData {
  *
  * ## Why the client subscribes to `ReceiveMessage`, not `OrderStatusChanged`
  *
- * The hub at /api/messages is `Wolverine.SignalR.WolverineHub`, which exposes
- * exactly ONE public method: `ReceiveMessage(String json)`. It is not a
- * conventional hub with per-event methods, so
+ * The hub at /api/messages is the authenticated `OrderNotificationHub`, which
+ * exposes no client-callable methods; the server pushes each notification as a
+ * `ReceiveMessage(String json)` invocation. It is not a conventional hub with
+ * per-event methods, so
  *
  *   connection.on('OrderStatusChanged', ...)   // WRONG — never fires
  *   connection.on('ReceiveMessage', ...)       // RIGHT
@@ -96,10 +97,9 @@ export interface OrderStatusChangedData {
  *
  * ## Server side is wired
  *
- * `MessagingExtensions.cs` registers `opts.UseSignalR()` and a publish rule
- * `x.MessagesImplementing<IOrderNotification>().ToSignalR()`;
- * `IntegrationTestFixture` mirrors both, and `SignalRTransportWiringTests` pins
- * the routing by asking Wolverine's runtime where the message actually goes.
+ * `OrderStatusChangedRelayHandler` sends each notification only to the owning
+ * customer's hub group over the authenticated `OrderNotificationHub`, using the
+ * same CloudEvents envelope shape documented here.
  */
 export interface WolverineCloudEvent<T> {
   type: string;
