@@ -75,7 +75,6 @@
 
     <!-- OpenAPI -->
     <PackageReference Include="Microsoft.AspNetCore.OpenApi"/>
-    <PackageReference Include="Oakton"/>
     <PackageReference Include="Scalar.AspNetCore"/>
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid"/>
 
@@ -100,7 +99,6 @@
     <PackageReference Include="Hellang.Middleware.ProblemDetails"/>
     <PackageReference Include="Asp.Versioning.Mvc"/>
     <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer"/>
-    <PackageReference Include="WolverineFx.SignalR"/>
   </ItemGroup>
 
   <!-- Wolverine Runtime Compilation (Debug/Dev mode only - Roslyn excluded from Native AOT Release builds) -->

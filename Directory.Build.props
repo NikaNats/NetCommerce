@@ -54,10 +54,18 @@
     <!-- MINIMAL COMPILER NOISE ONLY (cannot be configured via Roslyn):
          CS1591 (Missing XML Docs on public APIs),
          NETSDK1210 (Artifacts output notification),
-         NU1608/NU1107 (Transitive dependency pinning mismatches - EF Core 11 + WolverineFx / Oakton Host constraints).
+         NU1608 ONLY for the design-time Roslyn constraint mismatch: WolverineFx.EFCore ->
+         EF Design -> CodeAnalysis.Workspaces exact-pins older Roslyn (5.0.0/5.9.0) while
+         the whole graph is centrally pinned to the SDK's Roslyn 5.12. Workspaces is
+         design-time only (migrations/codegen tooling, loaded from the SDK-consistent
+         5.12 assemblies); no production runtime path depends on the exact-pinned older
+         assemblies.
+         All OTHER NuGet restore diagnostics (NU1107/NU1605 conflicts/downgrades, NU190x
+         audit findings) are deliberately NOT suppressed: with transitive pinning enabled
+         they indicate real graph problems that must be fixed, not hidden.
          All CA/IL severities are managed via .globalconfig + path-scoped .editorconfig, NOT NoWarn. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591;NETSDK1210;NU1608;NU1107</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;NETSDK1210;NU1608</NoWarn>
   </PropertyGroup>
 
   <!--
