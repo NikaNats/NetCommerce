@@ -209,7 +209,7 @@ public class GhostChargeRecoveryTests : IntegrationTestBase
             services.GetRequiredService<IPaymentTransactionReadService>(),
             mockGateway,
             services.GetRequiredService<IReconciliationSessionRepository>(),
-            services.GetRequiredService<IUnitOfWork>(),
+            services.GetRequiredKeyedService<IUnitOfWork>("FinanceDbContext"),
             services.GetRequiredService<IMessageBus>(),
             services.GetRequiredService<IOptions<AlertingOptions>>(),
             services.GetRequiredService<ILogger<ReconciliationEngine>>());

@@ -64,10 +64,17 @@ public static class NpgsqlPoolingExtensions
                 }
                 catch { /* fallback to default schema */ }
 
-                npgsqlOptions.EnableRetryOnFailure(
-                    maxRetryCount: 5,
-                    maxRetryDelay: TimeSpan.FromSeconds(30),
-                    errorCodesToAdd: null);
+                // NOTE: deliberately NO EnableRetryOnFailure here. Wolverine 6.68's
+                // saga/EF transaction handling begins user-initiated transactions, which
+                // a retrying execution strategy rejects outright ("does not support
+                // user-initiated transactions") - verified by making the integration
+                // fixture mirror prod pooling: saga handlers failed en masse. Transient
+                // faults are retried at the MESSAGE level by Wolverine (handler
+                // redelivery with backoff, then DLQ), which is the correct granularity:
+                // the whole handler re-runs idempotently instead of EF retrying a
+                // half-applied unit. Handlers that need row locks still wrap their work
+                // in CreateExecutionStrategy().ExecuteAsync (a no-op wrapper without a
+                // retrying strategy, kept for the lock/transaction shape).
             }));
     }
 }

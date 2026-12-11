@@ -95,7 +95,7 @@ public sealed class PitrAndSagaResyncDrillTests : IntegrationTestBase
             scope.ServiceProvider.GetRequiredService<IPaymentTransactionReadService>(),
             mockPspGateway,
             scope.ServiceProvider.GetRequiredService<IReconciliationSessionRepository>(),
-            scope.ServiceProvider.GetRequiredService<IUnitOfWork>(),
+            scope.ServiceProvider.GetRequiredKeyedService<IUnitOfWork>("FinanceDbContext"),
             scope.ServiceProvider.GetRequiredService<IMessageBus>(),
             scope.ServiceProvider.GetRequiredService<IOptions<AlertingOptions>>(),
             scope.ServiceProvider.GetRequiredService<ILogger<ReconciliationEngine>>());
@@ -164,7 +164,7 @@ public sealed class PitrAndSagaResyncDrillTests : IntegrationTestBase
             NullLogger.Instance,
             CancellationToken.None);
 
-        await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync();
+        await scope.ServiceProvider.GetRequiredKeyedService<IUnitOfWork>("FinanceDbContext").SaveChangesAsync();
 
         // ═══════════════════════════════════════════════════════════════════════
         // PHASE 6: Assert Post-Recovery Invariants

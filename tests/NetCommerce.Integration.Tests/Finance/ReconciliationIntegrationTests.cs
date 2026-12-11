@@ -262,7 +262,7 @@ public class ReconciliationIntegrationTests : IntegrationTestBase
             services.GetRequiredService<IPaymentTransactionReadService>(),
             mockGateway,
             services.GetRequiredService<IReconciliationSessionRepository>(),
-            services.GetRequiredService<NetCommerce.Kernel.Application.IUnitOfWork>(),
+            services.GetRequiredKeyedService<NetCommerce.Kernel.Application.IUnitOfWork>("FinanceDbContext"),
             services.GetRequiredService<IMessageBus>(),
             services.GetRequiredService<IOptions<AlertingOptions>>(),
             services.GetRequiredService<ILogger<ReconciliationEngine>>());

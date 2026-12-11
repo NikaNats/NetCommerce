@@ -261,12 +261,12 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 });
 
                 // Register DbContexts using KERNEL EXTENSIONS (Wires up Interceptors)
-                services.AddKernelEfCore<CatalogDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
-                services.AddKernelEfCore<InventoryDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
-                services.AddKernelEfCore<OrderingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
-                services.AddKernelEfCore<PaymentsDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
-                services.AddKernelEfCore<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
-                services.AddKernelEfCore<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString, o => o.EnableRetryOnFailure(5)));
+                services.AddKernelEfCore<CatalogDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
+                services.AddKernelEfCore<InventoryDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
+                services.AddKernelEfCore<OrderingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
+                services.AddKernelEfCore<PaymentsDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
+                services.AddKernelEfCore<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
+                services.AddKernelEfCore<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
 
                 // Domain Services & Repositories
                 services.AddScoped<IPriceLookupService, OrderingPriceLookup>();
