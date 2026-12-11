@@ -15,6 +15,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Prune the design-time-only EF Design subtree (see Architecture.Tests csproj). -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Workspaces" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio">

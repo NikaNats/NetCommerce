@@ -9,7 +9,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Direct pin to resolve NU1107: WolverineFx 6.30.3 needs Host >=10.0.0 while Oakton 6.3.0 constrains <10.0.0 (see Directory.Build.props NoWarn NU1107) -->
+    <!-- Prune the design-time-only EF Design subtree (via Api -> WolverineFx.EFCore):
+         its Roslyn Workspaces graph (incl. VisualBasic.Workspaces) cannot resolve
+         under transitive pinning on a clean cache (NU1102 in Docker/CI restore),
+         and architecture tests never need EF Design assets. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Workspaces" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Shouldly" />
