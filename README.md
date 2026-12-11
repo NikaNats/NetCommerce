@@ -1,118 +1,235 @@
 # NetCommerce
 
-A production-grade **Modular Monolith** e-commerce platform built with .NET 10, Aspire 13.1, and Wolverine 5.13. Implements Domain-Driven Design with Clean Architecture, Native AOT compilation, and enterprise-grade financial workflows.
+[![PR Validation](https://github.com/NikaNats/NetCommerce/actions/workflows/pr-validation.yml/badge.svg)](https://github.com/NikaNats/NetCommerce/actions/workflows/pr-validation.yml)
+[![Native AOT & Production Verification](https://github.com/NikaNats/NetCommerce/actions/workflows/native-aot-verification.yml/badge.svg)](https://github.com/NikaNats/NetCommerce/actions/workflows/native-aot-verification.yml)
+[![Frontend](https://github.com/NikaNats/NetCommerce/actions/workflows/frontend.yml/badge.svg)](https://github.com/NikaNats/NetCommerce/actions/workflows/frontend.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## Architecture at a Glance
+A production-grade **modular monolith** e-commerce platform on **.NET 11**, **.NET Aspire 17**, and **Wolverine 6.68** — Domain-Driven Design with Clean Architecture, a transactional-outbox messaging backbone, a 10-state order-fulfilment saga, and an enterprise financial-integrity story (idempotent Stripe webhooks, T+1 reconciliation, immutable audit ledger). The storefront is a Next.js BFF that never exposes tokens to the browser.
 
+## Contents
+
+- [Architecture](#architecture)
+- [Key capabilities](#key-capabilities)
+- [Tech stack](#tech-stack)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [Project structure](#project-structure)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Documentation](#documentation)
+- [Build quality gates](#build-quality-gates)
+- [Contributing & security](#contributing--security)
+- [License](#license)
+
+## Architecture
+
+```mermaid
+flowchart TB
+    Browser["Browser (Next.js storefront)"]
+    BFF["Web BFF<br/>Next.js 16 · server-side sessions"]
+    API["NetCommerce.Api<br/>Minimal APIs · Wolverine.Http"]
+    Bus["Wolverine message bus<br/>transactional outbox · durable inbox · DLQ"]
+    Saga["OrderFulfillmentSaga<br/>10 states · compensation · timeouts"]
+    Hub["Realtime hub<br/>authenticated · per-user groups"]
+
+    subgraph Contexts["Bounded contexts"]
+        Catalog["Catalog"]
+        Basket["Basket (Redis)"]
+        Ordering["Ordering"]
+        Inventory["Inventory"]
+        Payments["Payments"]
+        Shipping["Shipping"]
+        Media["Media"]
+        Finance["Finance"]
+    end
+
+    PG[("PostgreSQL 17<br/>schema per context")]
+    Redis[("Redis 8")]
+    Meili[("MeiliSearch")]
+    Blob[("Azure Blob / S3")]
+    KC["Keycloak 26<br/>OIDC + introspection kill-switch"]
+
+    Browser --> BFF --> API
+    API --> Bus
+    Bus --> Saga
+    Saga --> Contexts
+    Contexts --> Bus
+    Bus --> Hub --> Browser
+    Contexts --> PG
+    Basket --> Redis
+    Catalog --> Meili
+    Media --> Blob
+    API --> KC
 ```
-┌─────────────────────────────────────────────────────────────┐
-│              API Gateway (Minimal APIs + Wolverine.Http)     │
-├──────┬──────┬──────┬──────┬──────┬──────┬──────┬───────────┤
-│Catalog│Basket│Order │Inven │Pay   │Ship  │Media │Finance    │
-│      │      │ing   │tory  │ments │ping  │      │           │
-├──────┴──────┴──────┴──────┴──────┴──────┴──────┴───────────┤
-│              Wolverine Message Bus (Transactional Outbox)    │
-├─────────────────────────────────────────────────────────────┤
-│    PostgreSQL 17    │   Redis 8   │  MeiliSearch  │ Azurite │
-└─────────────────────────────────────────────────────────────┘
-```
 
-**8 bounded contexts**, each with its own database schema, communicating via asynchronous messaging with guaranteed delivery.
+**8 bounded contexts**, each with its own PostgreSQL schema (Basket is Redis-only), communicating exclusively through asynchronous messaging with guaranteed delivery. Design highlights:
 
-## Key Capabilities
+- **Transactional outbox everywhere** — business writes and emitted integration events commit in one database transaction; nothing is published on a bare `SaveChanges`.
+- **Saga-driven fulfilment** — grace period → soft reservation → payment lock → payment → stock confirm, with timeouts and compensating releases/refunds at every step.
+- **Pessimistic inventory locking** — deterministic `SELECT … FOR UPDATE` ordering (lock first, load second) eliminates oversell under contention.
+- **Zero-trust auth** — Keycloak JWT validation everywhere, optional RFC 7662 introspection kill-switch, step-up `AdminElevated` policy (role + API key + fresh `auth_time`) for recovery operations.
+- **Authenticated realtime** — order notifications are relayed only to the owning customer's SignalR group using short-lived BFF-minted hub tokens; the hub exposes no client-callable methods.
+
+## Key capabilities
 
 | Capability | Implementation |
 |---|---|
-| **Order Fulfillment** | 10-state saga with compensation, timeouts, and manual intervention |
-| **Inventory** | Soft reservation → Lock → Confirm pattern with pessimistic locking |
-| **Payments** | Stripe webhook-first integration with idempotent processing |
-| **Financial Integrity** | T+1 reconciliation engine with ghost-charge detection |
-| **Search** | MeiliSearch with faceted search and CQRS read-model projection |
-| **Auth** | Keycloak OIDC with zero-trust token introspection and RBAC |
-| **Native AOT** | Source-generated JSON, ~80ms startup, ~65MB container image |
-| **Observability** | OpenTelemetry + Seq + Serilog structured logging |
+| **Order fulfilment** | 10-state saga with compensation, timeouts, and manual-intervention escalation |
+| **Inventory** | Soft reservation → payment lock → confirm, pessimistic locking, expiry cleanup job |
+| **Payments** | Stripe webhook-first integration, signature-verified and idempotent; manual payment overrides are audited |
+| **Financial integrity** | T+1 reconciliation engine with ghost-charge detection and a PII access-audit trail |
+| **Search** | MeiliSearch faceted search with typed, server-built filters and a CQRS read-model projection |
+| **Realtime** | Per-user authenticated order-status push (SignalR), REST reconciliation as source of truth |
+| **Auth** | Keycloak OIDC, RBAC policies, token introspection kill-switch, BFF-held sessions (no browser tokens) |
+| **Observability** | OpenTelemetry traces/metrics/logs, Serilog structured logging, Seq, health checks |
+| **Production image** | Self-contained JIT build on a chiseled (shell-less) runtime image — Native AOT is deferred until EF Core compiled models exist (see [Deployment](docs/DEPLOYMENT.md)) |
 
-## Tech Stack
+## Tech stack
 
 | Layer | Technology | Version |
 |---|---|---|
 | Runtime | .NET | 11.0.100 |
 | Orchestration | .NET Aspire | 17.0.1 |
-| Messaging | Wolverine | 6.68.2 |
+| Messaging | Wolverine (outbox, sagas, HTTP) | 6.68.2 |
+| Storefront | Next.js / React (BFF) | 16.5 / 19.3 |
 | ORM | EF Core + Npgsql | 11.0.1 / 11.0.0 |
 | Database | PostgreSQL | 17 |
-| Cache | Redis (HybridCache L2) | 8 |
+| Cache / basket / locks | Redis 8 | 8.x |
 | Search | MeiliSearch | 0.20.0 |
 | Payments | Stripe.net | 53.2.1 |
-| Auth | Keycloak | OIDC + RBAC |
-| Blob Storage | Azure Blob / Azurite | 12.30.2 |
-| API Docs | Scalar (OpenAPI) | 3.5.0 |
+| Identity | Keycloak 26 (OIDC + RBAC) | 26.x |
+| Blob storage | Azure Blob / S3-compatible | 12.30.2 |
+| API docs | Scalar (OpenAPI) | 3.5.0 |
 
-## Quick Start
+## Quick start
 
 ### Prerequisites
 
-- [.NET 11 SDK](https://dotnet.microsoft.com/download) (11.0.100+)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for Aspire-managed infrastructure)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download) (11.0.100+, pinned by `global.json`)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Aspire-managed infrastructure)
+- [Node.js 24+](https://nodejs.org/) (storefront only)
 
-### Run with Aspire
+### Run the platform (Aspire)
 
 ```powershell
 dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 ```
 
-Aspire automatically provisions:
-- **PostgreSQL 17** with PgAdmin (port 5050) — 6 isolated schemas
-- **Redis 8** with RedisInsight
-- **Keycloak** with pre-configured `netcommerce` realm
-- **Seq** for structured log aggregation
-- **MeiliSearch** for product search
-- **Azurite** for blob storage emulation
+Aspire prompts for (or reads from user-secrets) the secret parameters
+`PostgresPassword`, `KeycloakAdminUsername`, `KeycloakAdminPassword`,
+`ApiClientSecret`, and `meilisearch-masterkey`, then provisions PostgreSQL 17
+(PgAdmin on port 5050, one schema per context), Redis 8, Keycloak with the
+pre-imported `netcommerce` realm, Seq, MeiliSearch, and Azurite, and starts
+the API and web storefront. Use the **Aspire dashboard** for the assigned
+endpoint URLs.
 
-### Run Tests
+> ⚠️ The seeded realm users (`admin@` / `customer@` / `vendor@netcommerce.com`)
+> are a **development fixture only**. Never expose the AppHost or its Keycloak
+> beyond localhost; the production realm builder
+> (`tools/keycloak/build-prod-realm.mjs`) strips users and secrets.
+
+### Run the storefront
 
 ```powershell
-# All tests (608 tests across 5 projects)
-dotnet test NetCommerce.slnx -v minimal --nologo
-
-# Architecture boundary tests only
-dotnet test tests/NetCommerce.Architecture.Tests --nologo
-
-# Domain unit tests only
-dotnet test tests/NetCommerce.Domain.Tests --nologo
+cd src/Web/netcommerce-web
+npm ci
+npm run dev   # http://localhost:3000
 ```
 
-See [GETTING_STARTED.md](docs/GETTING_STARTED.md) for detailed setup and [TESTING.md](docs/TESTING.md) for the full test strategy.
+Verify locally:
 
-## Project Structure
+```powershell
+curl http://localhost:5000/health/ready   # or the API URL from the Aspire dashboard
+```
+
+In Development the API also serves interactive docs (Scalar) at `/scalar`.
+
+See [Getting Started](docs/GETTING_STARTED.md) for the detailed walkthrough.
+
+## Configuration
+
+Configuration is environment-driven; secrets come from user-secrets / your
+secret store, never from committed files. Key settings:
+
+| Variable | Purpose |
+|---|---|
+| `ConnectionStrings__CatalogDb` … `__ShippingDb` | Per-context PostgreSQL connection strings |
+| `ConnectionStrings__Redis` | Redis (basket, cache, locks, Data Protection keys) |
+| `Auth__Audience`, `Auth__ApiScope`, `Auth__ClientId`, `Auth__ClientSecret` | Keycloak OIDC validation + confidential client |
+| `Auth__IntrospectionEnabled` | RFC 7662 revocation kill-switch (fail-closed) |
+| `RealtimeHub__SigningKey` | Shared HMAC secret for BFF-minted hub tokens (min. 32 chars) |
+| `Stripe__SecretKey`, `Stripe__WebhookSecret` | Stripe integration (webhook secret verified on every call) |
+| `REALTIME_HUB_SIGNING_KEY` (web) | Must match `RealtimeHub__SigningKey` above |
+
+## Project structure
 
 ```
 src/
-├── Api/                          # Minimal API endpoints, middleware, JSON source generation
-│   └── Endpoints/                # Grouped by module (Catalog, Ordering, Basket, etc.)
-├── Catalog/                      # Product catalog bounded context
-│   ├── Catalog.Application/      # Commands, queries, handlers
-│   ├── Catalog.Domain/           # Product, Category aggregates
-│   └── Catalog.Infrastructure/   # EF Core, MeiliSearch sync
-├── Ordering/                     # Order management + saga orchestration
-├── Inventory/                    # Stock management with reservation pattern
-├── Payments/                     # Stripe webhook processing + reconciliation
-├── Shipping/                     # Shipment tracking with courier adapters
-├── Basket/                       # Redis-backed shopping basket
-├── Media/                        # Azure Blob media management
-├── Finance/                      # Financial audit, reconciliation engine
-├── Domain.Shared/                # Integration events, saga messages, Money VO
-├── Kernel/                       # Core primitives (Entity, AggregateRoot, Result, Guard)
-├── Kernel.Adapters/              # EF Core, ASP.NET Core, Compliance adapters
-├── NetCommerce.AppHost/          # Aspire orchestration
-└── NetCommerce.ServiceDefaults/  # OpenTelemetry, health checks, resilience
+├── Api/                          # Minimal API endpoints, middleware pipeline, JSON source generation
+├── Catalog/                      # Catalog context (Domain / Application / Infrastructure)
+├── Basket/                       # Redis-backed basket
+├── Ordering/                     # Orders + fulfilment saga orchestration
+├── Inventory/                    # Stock reservations and locking
+├── Payments/                     # Stripe webhooks, payment lifecycle
+├── Shipping/                     # Shipments and courier adapters
+├── Media/                        # Image upload (Azure Blob / S3) with validation
+├── Finance/                      # Reconciliation engine, PII vault, audit
+├── Domain.Shared/                # Integration events, shared kernel types
+├── Kernel/                       # Core primitives (Entity, AggregateRoot, Result)
+├── Kernel.Adapters/              # EF Core, ASP.NET Core, Wolverine, Security, Stripe adapters
+├── NetCommerce.AppHost/          # Aspire orchestration (dev topology)
+├── NetCommerce.ServiceDefaults/  # OpenTelemetry, health checks, resilience
+└── Web/netcommerce-web/          # Next.js storefront + BFF (App Router, Tailwind)
 tests/
-├── NetCommerce.Architecture.Tests/   # Clean Architecture boundary validation
-├── NetCommerce.Domain.Tests/         # Unit tests (536 tests)
-├── NetCommerce.Integration.Tests/    # Testcontainers-based integration tests
-├── NetCommerce.LoadTests/            # NBomber load/stress tests
-└── NetCommerce.AppHost.Tests/        # Aspire topology tests
+├── NetCommerce.Domain.Tests/        # Unit tests (domain, handlers, security)
+├── NetCommerce.Integration.Tests/   # Testcontainers integration (Postgres + Redis)
+├── NetCommerce.Architecture.Tests/  # Clean-Architecture boundary rules
+├── NetCommerce.AppHost.Tests/       # Aspire topology tests
+└── NetCommerce.LoadTests/           # NBomber load/stress scenarios (manual/CI-gated)
 ```
+
+## Testing
+
+Over **1,400 automated tests** (1,000+ .NET plus the web suite). Integration
+tests self-provision PostgreSQL/Redis via Testcontainers — Docker must be running.
+
+```powershell
+# Everything (solution-wide; integration tests included)
+dotnet test NetCommerce.slnx
+
+# Focused suites
+dotnet test tests/NetCommerce.Domain.Tests        # unit tests
+dotnet test tests/NetCommerce.Architecture.Tests  # boundary rules
+dotnet test tests/NetCommerce.Integration.Tests   # Testcontainers end-to-end
+
+# Web storefront
+cd src/Web/netcommerce-web
+npm test            # Vitest
+npm run typecheck   # tsc --noEmit
+npm run build       # production build
+```
+
+See [Testing](docs/TESTING.md) for strategy, fixtures, and categories.
+
+## Deployment
+
+```powershell
+# API (chiseled runtime image, non-root, self-contained)
+docker build -f src/Api/Dockerfile -t netcommerce-api .
+
+# Storefront (Next.js standalone output)
+docker build -f src/Web/netcommerce-web/Dockerfile `
+  --build-arg NEXT_PUBLIC_API_ORIGIN=https://api.example.com `
+  --build-arg PUBLIC_API_ORIGIN=https://api.example.com `
+  --build-arg STORAGE_ORIGIN=https://cdn.example.com `
+  -t netcommerce-web src/Web/netcommerce-web
+```
+
+Schema changes are applied with EF Core migrations (`--migrate-only` runner);
+the production runbook covers the full release flow, required environment
+variables, and container smoke checks. See [Deployment](docs/DEPLOYMENT.md)
+and the [Production Runbook](docs/PRODUCTION_RUNBOOK.md).
 
 ## Documentation
 
@@ -126,27 +243,40 @@ tests/
 | [API Reference](docs/API_REFERENCE.md) | All REST endpoints with parameters |
 | [Webhook Reference](docs/WEBHOOK_REFERENCE.md) | Stripe webhook processing |
 | [Testing](docs/TESTING.md) | Test strategy, fixtures, categories |
-| [Deployment](docs/DEPLOYMENT.md) | Docker, Native AOT, CI/CD |
+| [Deployment](docs/DEPLOYMENT.md) | Docker, CI/CD, production topology |
+| [Production Runbook](docs/PRODUCTION_RUNBOOK.md) | Day-2 operations, smoke checks, Level-2 container run |
 | [Operations](docs/OPERATIONS.md) | Health checks, monitoring, DLQ management |
 | [Security](docs/SECURITY.md) | Auth, PII isolation, rate limiting |
 | [Financial Integrity](docs/FINANCIAL_INTEGRITY_MATRIX.md) | Reconciliation, audit trail |
-| [Native AOT](docs/NATIVE_AOT_VERIFICATION.md) | AOT verification checkpoints |
+| [Native AOT Verification](docs/NATIVE_AOT_VERIFICATION.md) | AOT readiness checkpoints and blockers |
 | [Inventory Patterns](docs/INVENTORY_PATTERNS.md) | Reservation lifecycle, contention handling |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Common issues and resolution |
 | [Contributing](docs/CONTRIBUTING.md) | Development workflow, conventions |
 | [Changelog](docs/CHANGELOG.md) | Version history |
 
-## Build Configuration
+## Build quality gates
 
-The solution enforces strict quality standards:
+The solution enforces strict quality standards in CI:
 
-- **TreatWarningsAsErrors** in Release and CI builds
-- **Central Package Management** with transitive pinning
-- **NuGet Audit** at moderate level for vulnerability scanning
-- **Deterministic builds** with reproducible outputs
-- **Native AOT analyzers** (IL2026, IL3050) in non-test projects
-- **Control Flow Guard** for binary hardening
+- **TreatWarningsAsErrors** in Release/CI for production projects (test projects warn visibly but never fail the build on style)
+- **Central Package Management with transitive pinning** — one version per package, no silent downgrades
+- **NuGet Audit** (moderate) for vulnerability scanning; restore diagnostics are not suppressed
+- **Deterministic builds** with package lock files verified in locked-mode CI restores
+- **Native AOT / trim analyzers** (IL2026, IL3050) on executable projects; source-generated JSON throughout the API surface
+- **Control Flow Guard** binary hardening
+
+## Contributing & security
+
+Contributions follow the workflow and conventions in
+[Contributing](docs/CONTRIBUTING.md). Please keep the zero-error build green
+(`dotnet build -c Release`) and run the affected test suites before opening a PR.
+
+Security posture (auth model, token introspection, rate limiting, PII
+isolation, secrets handling) is documented in [Security](docs/SECURITY.md).
+Never commit real secrets — configuration is environment-injected and the
+production Keycloak realm is generated with secrets stripped
+(`tools/keycloak/build-prod-realm.mjs`).
 
 ## License
 
-See [LICENSE](LICENSE) for details.
+MIT — see [LICENSE](LICENSE) for details.
