@@ -8,6 +8,9 @@ metadata:
   namespace: netcommerce
 data:
   ASPNETCORE_ENVIRONMENT: "Production"
+  # Host header allowlist (must match the ingress hosts below; the app default in
+  # appsettings.json is localhost-only and would reject public traffic).
+  AllowedHosts: "api.example.com"
   # First origin is the primary storefront (StrictSameOrigin policy uses it).
   Cors__AllowedOrigins__0: "https://shop.example.com"
   # VPC CIDRs of the ingress path; the app trusts X-Forwarded-For/Proto from these only.

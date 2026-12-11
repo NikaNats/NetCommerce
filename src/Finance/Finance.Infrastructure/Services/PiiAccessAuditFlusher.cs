@@ -76,7 +76,22 @@ public sealed class PiiAccessAuditFlusher : BackgroundService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to flush PII access-audit batch of {Count} entries.", batch.Count);
+            // Requeue instead of dropping: the batch was already drained from the
+            // channel, so silently discarding it loses LastAccessedAt audit updates
+            // (the in-memory HashSet is the only copy). The channel is bounded with
+            // DropOldest, so requeue pressure degrades gracefully under sustained
+            // outage, and the next flush retries the merged set.
+            var requeued = 0;
+            foreach (var profileId in batch)
+            {
+                _channel.RecordAccess(profileId);
+                requeued++;
+            }
+
+            _logger.LogWarning(ex,
+                "Failed to flush PII access-audit batch of {Count} entries; requeued {Requeued}.",
+                batch.Count,
+                requeued);
         }
     }
 }

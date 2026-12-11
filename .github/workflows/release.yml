@@ -36,14 +36,17 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
+      # Full history is REQUIRED: the ancestry check below grafts at depth 1 by
+      # default, so merge-base can never prove a non-tip tag is on main (it failed
+      # every release not cut exactly at the main tip). fetch-depth: 0 is the fix.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
+          fetch-depth: 0
 
       # The tag must exist on main: no releasing from a side branch.
       - name: Tag ancestry check
         run: |
-          git fetch origin main --depth=1
           git merge-base --is-ancestor ${{ github.ref }} origin/main
 
       - name: Prod realm builds clean

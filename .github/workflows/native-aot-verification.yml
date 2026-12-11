@@ -104,8 +104,8 @@ jobs:
           echo "=== 3. Verifying Non-Root UID execution ==="
           USER_ID=$(docker inspect ${{ env.IMAGE_NAME }} --format='{{.Config.User}}')
           echo "Configured Container User: $USER_ID"
-          if [ "$USER_ID" = "0" ] || [ "$USER_ID" = "root" ]; then
-            echo "FAIL: Container configured to run as root!"
+          if [ -z "$USER_ID" ] || [ "$USER_ID" = "0" ] || [ "$USER_ID" = "root" ]; then
+            echo "FAIL: Container user is empty or root (empty means the runtime default, which is root)!"
             exit 1
           fi
 

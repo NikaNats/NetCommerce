@@ -105,15 +105,14 @@ jobs:
             -c Release \
             --no-restore \
             --no-incremental
-      - name: Execute Architecture & Boundary Tests
-        run: |
-          dotnet test tests/NetCommerce.Architecture.Tests/NetCommerce.Architecture.Tests.csproj \
-            -c Release \
-            --no-build \
-            --logger "console;verbosity=normal"
-      # AutomatedLoadTest runs in the dedicated load-tests workflow (needs Docker + minutes);
-      # keeping PR validation fast and hermetic.
-      - run: dotnet test --no-build -c Release --filter "Category!=Integration&Category!=AutomatedLoadTest"
+      # One solution-wide run covers Domain, Architecture, AppHost and Integration
+      # suites (Integration self-provisions Postgres/Redis via Testcontainers; the
+      # service containers above serve the WAF-booted hosts). AutomatedLoadTest is
+      # deferred to load-tests.yml (needs a deployed target + minutes); the
+      # LoadTest-category stress suites DO run here because no other workflow
+      # executes them. (The previous Category!=Integration clause excluded nothing:
+      # no test carries a Category=Integration trait.)
+      - run: dotnet test --no-build -c Release --filter "Category!=AutomatedLoadTest" --logger "console;verbosity=normal"
       - name: Deployment manifest consistency
         run: |
           # Cross-references every ConfigMap and Secret reference in infra/kubernetes

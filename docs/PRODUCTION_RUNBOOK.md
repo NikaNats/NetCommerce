@@ -46,7 +46,7 @@ dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 |---|---|---|
 | PostgreSQL 17 | 5 databases (catalog, ordering, inventory, payments, keycloak) | **PgAdmin → http://localhost:5050** |
 | Redis 8 | basket + cache + locks | RedisInsight (link in Aspire dashboard) |
-| Keycloak 26 | Identity provider, realm `netcommerce` pre-imported | Admin console: `admin` / `admin` |
+| Keycloak 26 | Identity provider, realm `netcommerce` pre-imported | Admin console: credentials from the `KeycloakAdminUsername`/`KeycloakAdminPassword` Aspire parameters (user-secrets) |
 | Seq | Structured logs | link in Aspire dashboard |
 | MeiliSearch | Product search engine | link in Aspire dashboard |
 | Azurite | Blob storage (ports 10000–10002) | — |
@@ -59,6 +59,12 @@ dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 4. Aspire dashboard opens: **https://localhost:17225** — traces, logs, metrics, connection strings.
 
 ### Seeded users (from the realm JSON)
+
+> ⚠️ **Development fixture only.** These accounts exist solely in the dev realm
+> imported by the AppHost. Never expose the AppHost/Keycloak beyond localhost,
+> and never reuse these credentials anywhere else — the production realm builder
+> (`tools/keycloak/build-prod-realm.mjs`) strips all users and replaces every
+> client secret.
 
 | Email | Password | Role |
 |---|---|---|
@@ -77,16 +83,17 @@ Open **https://localhost:5001/scalar** — interactive API docs (Scalar), try en
 
 ---
 
-## 3. Level 2 — Run it **like production** (Native AOT chiseled container)
+## 3. Level 2 — Run it **like production** (chiseled container, JIT self-contained)
 
-Production mode per `DEPLOYMENT.md`:
+Production mode per `DEPLOYMENT.md`. Note: the shipped image is currently a
+**self-contained JIT** build (`PublishAot=false` in `src/Api/Dockerfile`) —
+Native AOT is deferred until EF Core compiled models exist for all contexts
+(EF cannot build models under AOT switches today). Older revisions of this
+runbook advertised AOT startup/memory numbers; treat those as aspirational.
 
-| Metric | JIT (dev) | **Native AOT (prod)** |
+| Metric | JIT (dev) | **Container (prod)** |
 |---|---|---|
-| Startup | ~2.5 s | **~80 ms** |
-| Memory | ~180 MB | **~100 MB** |
-| Container | ~230 MB | **~468 MB** (with `noble-chiseled-extra` for ICU) |
-| Runtime | full .NET | **chiseled, no shell, non-root UID 1654, port 8080** |
+| Runtime | full .NET (framework-dependent) | **self-contained JIT on chiseled runtime-deps, no shell, non-root UID 1654, port 8080** |
 
 ### Step 1 — Keep infra from Level 1 running
 
@@ -94,13 +101,13 @@ Leave the Aspire AppHost up (it owns the Postgres/Redis/Keycloak containers with
 
 > ⚠️ Important: the AOT container runs in **Production** environment, so it does **not** auto-run EF migrations (by design — `MigrationExtensions` is marked `[RequiresDynamicCode]`). The dev run in Level 1 already created the schemas. For a real prod deploy you'd apply migration bundles separately.
 
-### Step 2 — Build the AOT image (first time: 5–7 min, then ~30 s cached)
+### Step 2 — Build the production image (first time: 5–7 min, then ~30 s cached)
 
 ```powershell
 docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
 ```
 
-This does: restore → `dotnet run -- codegen write` (pre-generates Wolverine handlers — required for `TypeLoadMode.Static`) → `dotnet publish -p:PublishAot=true -p:StripSymbols=true` → copies the native binary into `runtime-deps:11.0-resolute-chiseled-extra` (includes ICU for `InvariantGlobalization=false` / GEL currency).
+This does: restore → `dotnet run -- codegen write` (pre-generates Wolverine handlers — required for `TypeLoadMode.Static`) → `dotnet publish -c Release --self-contained -r linux-x64 /p:PublishAot=false` (JIT; see the AOT note above) → copies the output into `runtime-deps:11.0-resolute-chiseled-extra` (includes ICU for `InvariantGlobalization=false` / GEL currency). `appsettings.Development.json` is deleted from the publish output so dev credentials never ship in the image.
 
 ### Step 3 — Run the container with prod-style env vars
 
@@ -124,7 +131,7 @@ docker run -d --name netcommerce-prod `
   -e "Auth__Audience=netcommerce-api" `
   -e "Auth__ApiScope=netcommerce.api" `
   -e "Auth__ClientId=netcommerce-api" `
-  -e "Auth__ClientSecret=netcommerce-api-secret" `
+  -e "Auth__ClientSecret=<ApiClientSecret parameter value from Aspire/secret store>" `
   -e "Auth__AdminElevated__ApiKey=<generate-a-32+char-secret>" `
   -e "Auth__AdminElevated__SecurityMode=Strict" `
   -e "Stripe__SecretKey=sk_test_YOUR_KEY" `

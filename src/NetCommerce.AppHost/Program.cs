@@ -6,6 +6,11 @@ var builder = DistributedApplication.CreateBuilder(args);
 // Parameters
 // =============================================================================
 var postgresPassword = builder.AddParameter("PostgresPassword", true);
+// Secret parameters (no literals in code): supply via user-secrets / env
+// (Parameters__<Name>) or the Aspire dashboard prompt. Tests mock all of them.
+var keycloakAdminUsername = builder.AddParameter("KeycloakAdminUsername");
+var keycloakAdminPassword = builder.AddParameter("KeycloakAdminPassword", secret: true);
+var apiClientSecret = builder.AddParameter("ApiClientSecret", secret: true);
 
 // =============================================================================
 // PostgreSQL with per-module databases
@@ -43,8 +48,8 @@ var keycloak = builder.AddKeycloakContainer("keycloak")
     .WithLifetime(ContainerLifetime.Persistent)
     .WithImport("./realms/netcommerce-realm.json")
     // Keycloak 26 Standard: Use KC_BOOTSTRAP_ADMIN instead of deprecated KEYCLOAK_ADMIN
-    .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
-    .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin")
+    .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", keycloakAdminUsername)
+    .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", keycloakAdminPassword)
     // Enable critical features: Token Exchange (RFC 8693) + Fine-Grained Authorization
     .WithEnvironment("KC_FEATURES", "token-exchange,admin-fine-grained-authz")
     // PostgreSQL for persistent identity storage. NOTE: Keycloak is a JVM app
@@ -129,9 +134,11 @@ var api = builder.AddDotnetProject("netcommerce-api", "../Api/NetCommerce.Api.cs
     // on the web resource below and appsettings.Development.json). Production
     // supplies RealtimeHub__SigningKey from the secret store.
     .WithEnvironment("RealtimeHub__SigningKey", "dev-only-hub-signing-key-change-me-please-1234567890")
-    // Service-to-Service Identity (Client Credentials)
+    // Service-to-Service Identity (Client Credentials). Value must match the
+    // netcommerce-api client secret in realms/netcommerce-realm.json for local dev
+    // (that realm is a dev fixture; the prod realm builder strips/replaces secrets).
     .WithEnvironment("Auth__ClientId", "netcommerce-api")
-    .WithEnvironment("Auth__ClientSecret", "netcommerce-api-secret") // In prod, use Secret Store
+    .WithEnvironment("Auth__ClientSecret", apiClientSecret)
     // Token Introspection for instant revocation (Kill Switch)
     .WithEnvironment("Auth__IntrospectionEnabled", "true")
     .WithEnvironment("SWAGGERUI_CLIENTID", "netcommerce-swagger")

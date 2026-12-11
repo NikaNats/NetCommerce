@@ -66,7 +66,8 @@ RUN dotnet publish -c Release -o /app/publish \
     /p:PublishAot=false \
     /p:StripSymbols=true \
     /p:IlcOptimizationPreference=Speed \
-    /p:IlcGenerateStackTraceData=false
+    /p:IlcGenerateStackTraceData=false \
+    && rm -f /app/publish/appsettings.Development.json
 
 # ==============================================================================
 # 2. RUNTIME STAGE - Chiseled Container (Maximum Security)
@@ -82,6 +83,11 @@ RUN dotnet publish -c Release -o /app/publish \
 # still ships zero shells - only ICU/data files on top of plain chiseled.
 FROM mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled-extra
 WORKDIR /app
+
+# Copy the compiled executable and config. Explicit USER (the chiseled base defaults
+# to UID 1654 `app`, but pinning it here makes the non-root posture auditable and
+# immune to base-image default changes; CI gates on empty/root alike).
+USER 1654
 
 # Copy the compiled native executable and config
 COPY --from=build /app/publish .
