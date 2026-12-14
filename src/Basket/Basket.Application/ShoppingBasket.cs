@@ -25,9 +25,29 @@ public class ShoppingBasket
 
     public void AddItem(BasketItem item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+
+        // BasketItem is a plain persistence DTO (public setters for Redis
+        // serialization), so the invariants BasketPricer enforces for the
+        // API path must also hold here for any other caller: a zero/negative
+        // quantity or negative price would corrupt TotalPrice and flow into
+        // checkout. Merging uses checked arithmetic: repeated adds near
+        // int.MaxValue previously wrapped to a negative quantity.
+        if (item.Quantity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(item), "Quantity must be positive.");
+
+        if (item.Price < 0)
+            throw new ArgumentOutOfRangeException(nameof(item), "Price cannot be negative.");
+
         var existingItem = Items.FirstOrDefault(i => i.ProductId == item.ProductId);
         if (existingItem != null)
-            existingItem.Quantity += item.Quantity;
+        {
+            var combined = (long)existingItem.Quantity + item.Quantity;
+            if (combined > int.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(item), "Quantity is too large.");
+
+            existingItem.Quantity = (int)combined;
+        }
         else
             Items.Add(item);
         LastUpdatedAt = DateTime.UtcNow;
@@ -67,4 +87,13 @@ public class BasketItem
     public decimal Price { get; set; }
     public int Quantity { get; set; }
     public string? ImageUrl { get; set; }
+
+    /// <summary>
+    ///     ISO currency of <see cref="Price" /> from the catalog snapshot.
+    ///     Previously discarded (amount only), which made every basket price
+    ///     render without a currency and mixed-currency baskets sum raw
+    ///     amounts across currencies. Empty for baskets persisted before
+    ///     this field existed; those lines reprice on next add.
+    /// </summary>
+    public string Currency { get; set; } = string.Empty;
 }

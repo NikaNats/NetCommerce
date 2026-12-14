@@ -64,6 +64,7 @@ public static class BasketPricer
             // The catalog is the authority. Nothing from the request body reaches
             // this field.
             Price = pricing.Price.Amount,
+            Currency = pricing.Price.Currency,
             Quantity = quantity
         };
     }

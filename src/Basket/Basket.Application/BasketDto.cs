@@ -19,7 +19,11 @@ public sealed record BasketDto(
     IReadOnlyList<BasketItemDto> Items,
     DateTime CreatedAt,
     DateTime LastUpdatedAt,
-    decimal TotalPrice);
+    decimal TotalPrice,
+    // The basket's single currency, or null when items span currencies
+    // (TotalPrice is then a meaningless cross-currency sum and clients must
+    // price per line). Lets storefronts render real currency symbols.
+    string? Currency = null);
 
 /// <summary>
 ///     Single basket line across the remote boundary.
@@ -30,7 +34,8 @@ public sealed record BasketItemDto(
     string? Sku,
     decimal Price,
     int Quantity,
-    string? ImageUrl);
+    string? ImageUrl,
+    string? Currency = null);
 
 /// <summary>
 ///     Translates the domain/persistence model into the transport contract.
@@ -50,7 +55,14 @@ public static class BasketMapper
                 i.Sku,
                 i.Price,
                 i.Quantity,
-                i.ImageUrl))
+                i.ImageUrl,
+                string.IsNullOrWhiteSpace(i.Currency) ? null : i.Currency.ToUpperInvariant()))
+            .ToList();
+
+        var currencies = items
+            .Select(i => i.Currency)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         return new BasketDto(
@@ -58,6 +70,7 @@ public static class BasketMapper
             items,
             basket.CreatedAt,
             basket.LastUpdatedAt,
-            basket.TotalPrice);
+            basket.TotalPrice,
+            currencies.Count == 1 ? currencies[0] : null);
     }
 }
