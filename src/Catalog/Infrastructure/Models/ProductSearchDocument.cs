@@ -29,8 +29,18 @@ public sealed record ProductSearchDocument(
     /// </summary>
     public static ProductSearchDocument FromProduct(
         Product product,
-        int stockQuantity)
+        int stockQuantity,
+        string? categoryName = null)
     {
+        // Categories carries BOTH the id and the display name: the search
+        // endpoint's `category` parameter is documented (and passed by
+        // clients) as a name, while documents previously stored only the
+        // GUID — name filters could never match. Facets likewise exposed
+        // raw GUIDs as "categories".
+        string[] categories = string.IsNullOrWhiteSpace(categoryName)
+            ? [product.CategoryId.ToString()]
+            : [product.CategoryId.ToString(), categoryName];
+
         return new ProductSearchDocument(
             product.Id.ToString(),
             product.Sku,
@@ -38,7 +48,7 @@ public sealed record ProductSearchDocument(
             product.Name,
             product.Description,
             product.Price.Amount,
-            [product.CategoryId.ToString()],
+            categories,
             product.Attributes.Select(a => $"{a.Key}:{a.Value}").ToArray(),
             product.Status == ProductStatus.Published,
             stockQuantity,

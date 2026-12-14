@@ -2,6 +2,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NetCommerce.Catalog.Domain.Products;
 using NetCommerce.Catalog.Infrastructure.Persistence;
 using NetCommerce.Domain.Shared;
 
@@ -33,11 +34,19 @@ public sealed class OrderingPriceLookup : IPriceLookupService
         // category via ITaxProvider), so translate it here at the boundary:
         // a null Category silently disables every category tax rule.
         // Left join: a product whose category row is gone still prices.
+        //
+        // Published-only: this lookup is the sellability gate for checkout.
+        // Without the status filter any caller who knew a Draft/Archived
+        // product GUID could order it directly, bypassing the storefront
+        // (basket CatalogPriceSource and the public catalog queries both
+        // enforce Published; checkout must agree). Unpublished products
+        // simply do not resolve, surfacing as Product NotFound at order
+        // creation exactly as a nonexistent product does.
         return await (from p in db.Products.AsNoTracking()
                       join c in db.Categories.AsNoTracking()
                           on p.CategoryId equals c.Id into categories
                       from c in categories.DefaultIfEmpty()
-                      where requestedIds.Contains(p.Id)
+                      where requestedIds.Contains(p.Id) && p.Status == ProductStatus.Published
                       select new
                       {
                           p.Id,

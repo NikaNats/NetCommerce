@@ -74,6 +74,16 @@ public static class UpdateCategoryHandler
         if (category is null)
             return Result.Failure(Error.NotFound("Category", command.CategoryId));
 
+        // Category.Update regenerates the slug from the new name; create
+        // enforces slug uniqueness but update did not, so a rename collision
+        // surfaced as a database error (500) instead of a conflict.
+        var slug = SlugGenerator.Generate(command.Name);
+        var slugTaken = await db.Categories
+            .AnyAsync(c => c.Slug == slug && c.Id != command.CategoryId, cancellationToken);
+        if (slugTaken)
+            return Result.Failure(
+                Error.Conflict($"Category with name '{command.Name}' already exists."));
+
         category.Update(command.Name, command.Description, command.DisplayOrder);
 
         return Result.Success();
@@ -103,6 +113,16 @@ public static class DeleteCategoryHandler
         if (hasChildren)
             return Result.Failure(
                 Error.Conflict("Cannot delete category with child categories."));
+
+        // Products reference categories by id with no FK, so deleting a
+        // category that still has products would orphan them (sellable,
+        // category-less) instead of failing as the API contract promises.
+        var hasProducts = await db.Products
+            .AnyAsync(p => p.CategoryId == command.CategoryId, cancellationToken);
+
+        if (hasProducts)
+            return Result.Failure(
+                Error.Conflict("Cannot delete category with products."));
 
         db.Categories.Remove(category);
 

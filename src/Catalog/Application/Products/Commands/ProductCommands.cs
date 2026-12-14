@@ -12,7 +12,8 @@ public record CreateProductCommand(
     string Sku,
     decimal Price,
     string Currency,
-    Guid CategoryId) : ICommand<Guid>;
+    Guid CategoryId,
+    decimal WeightKg = 0) : ICommand<Guid>;
 
 /// <summary>
 ///     Command to update product details.
@@ -21,7 +22,8 @@ public record UpdateProductCommand(
     Guid ProductId,
     string Name,
     string Description,
-    string Sku) : ICommand;
+    string Sku,
+    decimal? WeightKg = null) : ICommand;
 
 /// <summary>
 ///     Command to update product price.

@@ -76,10 +76,18 @@ public sealed class SearchIndexRebuildService : ISearchIndexRebuilder
                 page.Select(p => p.Id),
                 cancellationToken);
 
+            var categoryIds = page.Select(p => p.CategoryId).Distinct().ToList();
+            var categoryNames = await _db.Categories
+                .AsNoTracking()
+                .Where(c => categoryIds.Contains(c.Id))
+                .Select(c => new { c.Id, c.Name })
+                .ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken);
+
             var documents = page
                 .Select(p => ProductSearchDocument.FromProduct(
                     p,
-                    quantities.TryGetValue(p.Id, out var quantity) ? quantity : 0))
+                    quantities.TryGetValue(p.Id, out var quantity) ? quantity : 0,
+                    categoryNames.TryGetValue(p.CategoryId, out var categoryName) ? categoryName : null))
                 .ToList();
 
             await index.AddDocumentsAsync(documents, "Id", cancellationToken);

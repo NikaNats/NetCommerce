@@ -69,4 +69,13 @@ public sealed class ProductRepository : BaseRepository<Product, Guid>, IProductR
     {
         return await DbSet.AnyAsync(p => p.Sku == sku, cancellationToken);
     }
+
+    public async Task<string?> GetCategoryNameAsync(Guid categoryId, CancellationToken cancellationToken = default)
+    {
+        return await Context.Set<NetCommerce.Catalog.Domain.Categories.Category>()
+            .AsNoTracking()
+            .Where(c => c.Id == categoryId)
+            .Select(c => c.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
 }

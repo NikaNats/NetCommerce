@@ -73,9 +73,12 @@ public static class ProductSearchProjectionHandler
                 product.Id,
                 cancellationToken);
 
+            var categoryName = await productRepository.GetCategoryNameAsync(
+                product.CategoryId, cancellationToken);
+
             // Document shape is owned by ProductSearchDocument.FromProduct so the
             // live projection and the full rebuild cannot drift apart.
-            var searchDocument = ProductSearchDocument.FromProduct(product, stockQuantity);
+            var searchDocument = ProductSearchDocument.FromProduct(product, stockQuantity, categoryName);
 
             // Get or create Meilisearch index
             Index? index = meilisearchClient.Index(ProductsIndexName);

@@ -121,10 +121,20 @@ public static class SearchProductsHandler
 
         var totalCount = await filtered.CountAsync(cancellationToken);
 
+        // Guard the skip arithmetic: (page-1)*pageSize overflows int for
+        // large page values (page ≈ int.MaxValue via ?page=), producing a
+        // negative OFFSET error instead of an empty page.
+        var skip = (long)(pageNumber - 1) * pageSize;
+        if (skip > int.MaxValue)
+        {
+            return Result.Success(PagedResult<ProductListItemDto>.Create(
+                [], totalCount, pageNumber, pageSize));
+        }
+
         var products = await filtered
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
-            .Skip((pageNumber - 1) * pageSize)
+            .Skip((int)skip)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 
