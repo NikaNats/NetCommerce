@@ -6,7 +6,19 @@ namespace NetCommerce.Kernel.Application;
 /// </summary>
 public record PagedRequest(int PageNumber = 1, int PageSize = 20)
 {
-    public int Skip => (PageNumber - 1) * PageSize;
+    /// <summary>
+    ///     Row offset for this page, clamped to [0, int.MaxValue]: raw
+    ///     (PageNumber-1)*PageSize overflows int for large pages and wraps
+    ///     negative, which downstream Skip() calls reject as an error.
+    /// </summary>
+    public int Skip
+    {
+        get
+        {
+            var skip = (long)Math.Max(0, PageNumber - 1) * Math.Max(0, PageSize);
+            return skip > int.MaxValue ? int.MaxValue : (int)skip;
+        }
+    }
 }
 
 /// <summary>

@@ -180,6 +180,17 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         var existingItem = _items.FirstOrDefault(i => i.ProductId == productId);
         if (existingItem != null)
         {
+            // Merging keeps the FIRST line's price snapshot. Merging at a
+            // different snapshot would silently charge the second line's
+            // quantity at the first line's price (checkout previously fed
+            // duplicate product lines whose promotion/tax breakdowns were
+            // computed per line, producing exactly that undercharge).
+            // Same-price merges (the basket semantics) stay valid.
+            if (existingItem.AppliedPrice != appliedPrice)
+                throw new InvalidOperationException(
+                    $"Cannot merge quantity for product {productId} at {appliedPrice}: " +
+                    $"the existing line is priced at {existingItem.AppliedPrice}.");
+
             existingItem.UpdateQuantity(existingItem.Quantity + quantity);
         }
         else
@@ -333,9 +344,31 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         var currency = _items[0].AppliedPrice.Currency;
         var total = _items.Aggregate(
             Money.Zero(currency),
-            (sum, item) => sum.Add(item.AppliedPrice.Multiply(item.Quantity)));
+            (sum, item) => sum.Add(LineCharge(item)));
 
         TotalAmount = total;
+    }
+
+    /// <summary>
+    ///     The amount charged for one line. When the stored PriceBreakdown was
+    ///     captured for exactly this quantity (the checkout path stores LINE
+    ///     totals to avoid penny variance), the audited line total is the
+    ///     charge — rounding the unit price first and multiplying back could
+    ///     drift the charged total cents away from the tax/discount audit
+    ///     lines reconciliation compares against. Breakdowns captured for a
+    ///     different quantity (template-style callers) fall back to
+    ///     unit price × quantity.
+    /// </summary>
+    private static Money LineCharge(OrderItem item)
+    {
+        if (item.PriceBreakdown.Quantity == item.Quantity
+            && string.Equals(item.PriceBreakdown.Currency, item.AppliedPrice.Currency, StringComparison.OrdinalIgnoreCase)
+            && item.PriceBreakdown.LineTotal >= 0)
+        {
+            return Money.Create(item.PriceBreakdown.LineTotal, item.AppliedPrice.Currency);
+        }
+
+        return item.AppliedPrice.Multiply(item.Quantity);
     }
 
     private static string GenerateOrderNumber(string? prefix = null)

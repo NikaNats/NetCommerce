@@ -45,6 +45,20 @@ public sealed class PriceBreakdown : ValueObject
         BasePrice = Math.Round(basePrice, 2);
         DiscountAmount = Math.Round(discountAmount, 2);
         TaxAmount = Math.Round(taxAmount, 2);
+
+        // A discount larger than the price it discounts makes FinalPrice /
+        // LineTotal negative (Money.Create then throws a misleading "amount
+        // cannot be negative" deep in checkout). Reject it at the boundary:
+        // e.g. a misconfigured >100% coupon fraction must fail validation,
+        // not become a negative or nonsensical charge.
+        if (DiscountAmount > BasePrice)
+            throw new ArgumentException(
+                "Discount amount cannot exceed base price.", nameof(discountAmount));
+
+        var resolvedLineDiscount = Math.Round(lineDiscountTotal ?? discountAmount * quantity, 2);
+        if (resolvedLineDiscount > Math.Round(BasePrice * quantity, 2))
+            throw new ArgumentException(
+                "Line discount total cannot exceed the line base total.", nameof(lineDiscountTotal));
         TaxRate = Math.Round(taxRate, 4);
         TaxType = taxType.ToUpperInvariant();
         Currency = currency.ToUpperInvariant();

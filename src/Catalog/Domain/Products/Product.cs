@@ -34,8 +34,27 @@ public sealed class Product : AggregateRoot<Guid>
         string description,
         string sku,
         Money price,
-        Guid categoryId)
+        Guid categoryId,
+        decimal weightKg = 0)
     {
+        // The FluentValidation validators for these commands are registered
+        // but never executed by the messaging pipeline, so the domain is
+        // the only gate on the create path: a zero/negative price would
+        // otherwise create (and, via Publish, sell) a free product.
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Product name is required.", nameof(name));
+        if (string.IsNullOrWhiteSpace(description))
+            throw new ArgumentException("Product description is required.", nameof(description));
+        if (string.IsNullOrWhiteSpace(sku))
+            throw new ArgumentException("SKU is required.", nameof(sku));
+        ArgumentNullException.ThrowIfNull(price);
+        if (price.Amount <= 0)
+            throw new ArgumentException("Price must be greater than zero.", nameof(price));
+        if (categoryId == Guid.Empty)
+            throw new ArgumentException("Category is required.", nameof(categoryId));
+        if (weightKg < 0)
+            throw new ArgumentOutOfRangeException(nameof(weightKg), "Weight cannot be negative.");
+
         var product = new Product
         {
             Id = Guid.NewGuid(),
@@ -43,6 +62,7 @@ public sealed class Product : AggregateRoot<Guid>
             Description = description,
             Sku = sku,
             Price = price,
+            WeightKg = weightKg,
             CategoryId = categoryId,
             Status = ProductStatus.Draft,
             Slug = SlugGenerator.Generate(name)
@@ -55,6 +75,13 @@ public sealed class Product : AggregateRoot<Guid>
 
     public void UpdateDetails(string name, string description, string sku)
     {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Product name is required.", nameof(name));
+        if (string.IsNullOrWhiteSpace(description))
+            throw new ArgumentException("Product description is required.", nameof(description));
+        if (string.IsNullOrWhiteSpace(sku))
+            throw new ArgumentException("SKU is required.", nameof(sku));
+
         var oldSku = Sku;
         var oldSlug = Slug;
 
@@ -68,6 +95,10 @@ public sealed class Product : AggregateRoot<Guid>
 
     public void UpdatePrice(Money newPrice)
     {
+        ArgumentNullException.ThrowIfNull(newPrice);
+        if (newPrice.Amount <= 0)
+            throw new ArgumentException("Price must be greater than zero.", nameof(newPrice));
+
         var oldPrice = Price;
         Price = newPrice;
 
@@ -85,10 +116,32 @@ public sealed class Product : AggregateRoot<Guid>
         SeoDescription = seoDescription;
     }
 
+    public void SetWeightKg(decimal weightKg)
+    {
+        if (weightKg < 0)
+            throw new ArgumentOutOfRangeException(nameof(weightKg), "Weight cannot be negative.");
+
+        WeightKg = weightKg;
+    }
+
     public void Publish()
     {
         if (Status == ProductStatus.Published)
             throw new InvalidOperationException("Product is already published");
+
+        // Archived is terminal: resurrecting a withdrawn product by
+        // re-publishing would silently put a deliberately removed listing
+        // back on sale. Create a fresh product instead.
+        if (Status == ProductStatus.Archived)
+            throw new InvalidOperationException("Archived products cannot be published.");
+
+        // Intrinsic sellability gate: a product that cannot be priced or
+        // identified must never reach the storefront (the API validators
+        // that used to promise this never run — see Create).
+        if (Price is null || Price.Amount <= 0)
+            throw new InvalidOperationException("Product price must be greater than zero before publishing.");
+        if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Sku))
+            throw new InvalidOperationException("Product name and SKU are required before publishing.");
 
         Status = ProductStatus.Published;
         RaiseDomainEvent(new ProductPublishedDomainEvent(Id));
@@ -102,6 +155,15 @@ public sealed class Product : AggregateRoot<Guid>
 
     public void AddImage(string imageKey, int displayOrder, bool isPrimary = false)
     {
+        // Image keys become public CDN URLs verbatim (CdnUrlGenerator), so
+        // absolute URLs and traversal segments must never be stored.
+        if (string.IsNullOrWhiteSpace(imageKey)
+            || imageKey.Contains("://", StringComparison.Ordinal)
+            || imageKey.Split('/', '\\').Any(segment => segment == ".."))
+            throw new ArgumentException("Invalid image key.", nameof(imageKey));
+        if (displayOrder < 0)
+            throw new ArgumentOutOfRangeException(nameof(displayOrder), "Display order cannot be negative.");
+
         if (isPrimary)
             // Remove primary flag from existing images
             foreach (var img in _images.Where(i => i.IsPrimary))

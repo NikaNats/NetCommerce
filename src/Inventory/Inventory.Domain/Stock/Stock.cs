@@ -113,6 +113,14 @@ public sealed class Stock : AggregateRoot<Guid>
         // Clean up expired reservations first
         CleanupExpiredReservations(tp);
 
+        // One live hold per (stock, order): a redelivered reserve (at-most-once
+        // pipelines are not free — Wolverine redelivers after unknown success)
+        // must not double-hold. Callers that want replay semantics check for
+        // the existing reservation first and reuse its id.
+        if (_reservations.Any(r => r.OrderId == orderId && ReservationExpiryPolicy.HoldsStock(r, tp.GetUtcNow().UtcDateTime)))
+            throw new InvalidOperationException(
+                $"Order {orderId} already holds a reservation for this stock.");
+
         var available = GetAvailableQuantity(tp);
         if (quantity > available)
             throw new InvalidOperationException(
@@ -146,6 +154,21 @@ public sealed class Stock : AggregateRoot<Guid>
         if (reservation.Status != ReservationStatus.Active && reservation.Status != ReservationStatus.PendingPayment)
             throw new InvalidOperationException($"Reservation is not active. Status: {reservation.Status}");
 
+        // An Active soft reservation past its expiry no longer holds stock
+        // (ReservationExpiryPolicy): the units may already have been
+        // re-reserved by another order. Confirming it anyway would deduct
+        // the same physical units twice and drive Quantity negative.
+        // PendingPayment locks are exempt: their expiry is governed by the
+        // stuck-payment cleanup, not the soft-reservation clock.
+        if (ReservationExpiryPolicy.IsExpired(reservation, tp.GetUtcNow().UtcDateTime))
+        {
+            reservation.Expire(tp);
+            RaiseDomainEvent(new ReservationExpiredDomainEvent(
+                Id, ProductId, reservation.OrderId, reservation.Quantity));
+            throw new InvalidOperationException(
+                $"Reservation {reservationId} expired at {reservation.ExpiresAt:O} and can no longer be confirmed.");
+        }
+
         reservation.Confirm(tp);
         Quantity -= reservation.Quantity;
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
@@ -164,6 +187,17 @@ public sealed class Stock : AggregateRoot<Guid>
         var reservation = _reservations.FirstOrDefault(r => r.Id == reservationId);
 
         if (reservation is null)
+            return;
+
+        // Releasing is only meaningful while the reservation still holds
+        // stock. Releasing a Confirmed reservation previously flipped it to
+        // Released (erasing the deduction audit trail without returning the
+        // units), and re-releasing a terminal reservation re-raised
+        // StockReleased, letting compensations double-count. Terminal
+        // states are a no-op so saga compensation stays idempotent.
+        if (reservation.Status is ReservationStatus.Confirmed
+            or ReservationStatus.Released
+            or ReservationStatus.Expired)
             return;
 
         reservation.Release(tp);
@@ -187,6 +221,19 @@ public sealed class Stock : AggregateRoot<Guid>
         if (reservation.Status != ReservationStatus.Active)
             throw new InvalidOperationException($"Reservation cannot be locked from status {reservation.Status}");
 
+        // Locking an already-expired soft reservation would resurrect a hold
+        // the availability calculation has already given away (see
+        // ConfirmReservation). Expire it and fail so the saga compensates
+        // instead of charging against stock it no longer holds.
+        if (ReservationExpiryPolicy.IsExpired(reservation, tp.GetUtcNow().UtcDateTime))
+        {
+            reservation.Expire(tp);
+            RaiseDomainEvent(new ReservationExpiredDomainEvent(
+                Id, ProductId, reservation.OrderId, reservation.Quantity));
+            throw new InvalidOperationException(
+                $"Reservation {reservationId} expired at {reservation.ExpiresAt:O} and can no longer be locked for payment.");
+        }
+
         reservation.MarkAsPendingPayment(safetyBuffer ?? StockReservation.DefaultPaymentSafetyBuffer, tp);
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
     }
@@ -200,7 +247,7 @@ public sealed class Stock : AggregateRoot<Guid>
             throw new ArgumentException("Quantity must be positive", nameof(quantity));
 
         var tp = timeProvider ?? TimeProvider.System;
-        Quantity += quantity;
+        Quantity = checked(Quantity + quantity);
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
 
         RaiseDomainEvent(new StockAddedDomainEvent(Id, ProductId, quantity, Quantity, reason));

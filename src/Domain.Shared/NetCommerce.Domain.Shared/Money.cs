@@ -17,8 +17,18 @@ public sealed class Money : ValueObject
     [JsonConstructor]
     public Money(decimal amount, string currency)
     {
+        // Deserialization (saga state, EF materialization) must not bypass the
+        // invariants Create enforces: a negative amount or a null/blank/mixed-case
+        // currency would otherwise flow into totals, PSP amounts, and equality
+        // checks as if legitimate.
+        if (amount < 0)
+            throw new ArgumentException("Amount cannot be negative", nameof(amount));
+
+        if (string.IsNullOrWhiteSpace(currency))
+            throw new ArgumentException("Currency is required", nameof(currency));
+
         Amount = amount;
-        Currency = currency;
+        Currency = currency.Trim().ToUpperInvariant();
     }
 
     public decimal Amount { get; }
@@ -44,6 +54,9 @@ public sealed class Money : ValueObject
     /// </summary>
     public static Money Zero(string currency = "GEL")
     {
+        // Routes through the constructor so Zero("gel") == Zero("GEL"): previously
+        // the raw string was stored verbatim and EnsureSameCurrency threw on
+        // what is the same currency in different casing.
         return new Money(0, currency);
     }
 
@@ -56,11 +69,18 @@ public sealed class Money : ValueObject
     public Money Subtract(Money other)
     {
         EnsureSameCurrency(other);
+        if (other.Amount > Amount)
+            throw new InvalidOperationException(
+                $"Subtracting {other} from {this} would produce a negative amount.");
+
         return new Money(Amount - other.Amount, Currency);
     }
 
     public Money Multiply(decimal multiplier)
     {
+        if (multiplier < 0)
+            throw new ArgumentOutOfRangeException(nameof(multiplier), "Multiplier cannot be negative.");
+
         return new Money(Math.Round(Amount * multiplier, 2), Currency);
     }
 

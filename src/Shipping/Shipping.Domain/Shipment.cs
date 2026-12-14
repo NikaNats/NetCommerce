@@ -128,6 +128,14 @@ public sealed class Shipment : AggregateRoot<Guid>
 
     public void MarkFailed(string reason)
     {
+        // Delivered is terminal success and Failed is terminal failure:
+        // failing a delivered parcel (or re-failing a failed one) would
+        // rewrite history and re-raise ShipmentFailed for downstream
+        // compensation. Other transitions (MarkPickedUp/MarkDelivered)
+        // already guard their source states the same way.
+        if (Status is ShipmentStatus.Delivered or ShipmentStatus.Failed)
+            throw new InvalidOperationException($"Cannot mark as failed from status {Status}");
+
         Status = ShipmentStatus.Failed;
         FailureReason = reason;
 

@@ -9,8 +9,17 @@ namespace NetCommerce.Ordering.Domain.Orders;
 public static class OrderCancellationPolicy
 {
     /// <summary>Whether <see cref="Order.Cancel(string)"/> may run from this status.</summary>
+    /// <remarks>
+    ///     Shipped is deliberately excluded: by then the fulfilment saga is
+    ///     purged, so cancelling only flipped the row to Cancelled while the
+    ///     parcel stayed in transit, the payment was kept, and no refund or
+    ///     label recall ever fired. A shipped parcel goes through the returns
+    ///     process, not a cancel. Paid stays cancellable because both refund
+    ///     paths are wired: the live saga compensates, and the cancel handler
+    ///     triggers the ledger refund when the saga is already gone.
+    /// </remarks>
     public static bool CanCancel(OrderStatus status) =>
-        status is not OrderStatus.Delivered and not OrderStatus.Cancelled;
+        status is not OrderStatus.Shipped and not OrderStatus.Delivered and not OrderStatus.Cancelled;
 
     /// <summary>
     ///     Whether cancelling from <paramref name="previousStatus"/> requires
