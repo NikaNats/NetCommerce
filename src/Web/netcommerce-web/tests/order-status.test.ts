@@ -58,12 +58,12 @@ describe('mapOrderStatus', () => {
     expect(TERMINAL_STATUSES.has('Paid')).toBe(false);
   });
 
-  it('is cancellable in every non-terminal state (Order.Cancel throws only on Delivered/Cancelled)', () => {
+  it('is cancellable until shipped (Order.Cancel throws on Shipped/Delivered/Cancelled)', () => {
     expect(isCancellable('Submitted')).toBe(true);
     expect(isCancellable('AwaitingValidation')).toBe(true);
     expect(isCancellable('StockConfirmed')).toBe(true);
     expect(isCancellable('Paid')).toBe(true);
-    expect(isCancellable('Shipped')).toBe(true);
+    expect(isCancellable('Shipped')).toBe(false);
     expect(isCancellable('Delivered')).toBe(false);
     expect(isCancellable('Cancelled')).toBe(false);
   });

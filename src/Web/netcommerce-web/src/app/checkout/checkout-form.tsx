@@ -19,6 +19,7 @@ export interface CheckoutLine {
   productName: string;
   quantity: number;
   price: number;
+  currency?: string | null;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -41,10 +42,12 @@ function FieldError({ message }: { message?: string }) {
 export function CheckoutForm({
   lines,
   totalPrice,
+  currency,
   defaults,
 }: {
   lines: CheckoutLine[];
   totalPrice: number;
+  currency?: string | null;
   defaults: CheckoutDefaults;
 }) {
   const [state, action, pending] = useActionState(placeOrderAction, INITIAL);
@@ -118,24 +121,36 @@ export function CheckoutForm({
             name="couponCode"
             type="text"
             autoComplete="off"
-            placeholder="SUMMER10"
+            placeholder="WELCOME10"
           />
           <FieldError message={errors.couponCode} />
         </div>
       </fieldset>
 
       <section className="basket__summary panel stack" aria-label="Order summary">
+        <h2 className="heading-minor" style={{ margin: 0 }}>
+          Order summary
+        </h2>
+        <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+          {lines.map((line) => (
+            <li key={line.productId}>
+              {line.productName} × {line.quantity} —{' '}
+              {formatMoney(line.price * line.quantity, line.currency ?? currency)}
+            </li>
+          ))}
+        </ul>
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 className="heading-minor" style={{ margin: 0 }}>
-            Total due
-          </h2>
+          <h3 className="heading-minor" style={{ margin: 0 }}>
+            Subtotal
+          </h3>
           <p className="basket__total figure" style={{ margin: 0 }}>
-            {formatMoney(totalPrice, null)}
+            {formatMoney(totalPrice, currency)}
           </p>
         </div>
         <p className="field-label" style={{ margin: 0 }}>
-          {lines.length} line{lines.length === 1 ? '' : 's'} · final pricing is
-          confirmed by the server at order time
+          Taxes are calculated by the server at order time and coupon discounts
+          are applied there too, so the amount charged may differ from this
+          subtotal. The charged amount is shown on your order afterwards.
         </p>
         {state.message ? (
           <p className="notice" role="status" style={{ margin: 0 }}>

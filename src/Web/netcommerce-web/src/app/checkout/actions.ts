@@ -82,9 +82,15 @@ export async function placeOrderAction(
   const idempotencyKey = isGuid(rawKey) ? rawKey : newIdempotencyKey();
 
   let orderId: string;
+  let orderedLines: { productId: string; quantity: number; price: number }[] = [];
   try {
     const basket = await getBasket();
     const lines = basket.items.filter((item) => item.quantity > 0);
+    orderedLines = lines.map((item) => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      price: item.price,
+    }));
 
     if (!canCheckout(basket)) {
       return { ok: false, message: 'Your basket is empty.', errors: INITIAL_ERRORS };
@@ -131,14 +137,26 @@ export async function placeOrderAction(
     if (cause instanceof ApiError && cause.status === 409) {
       // The server's price guard: the catalog moved under the basket. The
       // basket is UNCHANGED — send the user back to review it, not to retry
-      // blindly into the same conflict. The revalidate is behavior, so this
-      // branch stays in the action; the wording of everything else is owned
-      // by actionErrorMessage.
+      // blindly into the same conflict. Surface the server's own detail
+      // (which product, expected vs current price) when present, and name
+      // the actual escape: updating a line's quantity reprices it, or
+      // remove + re-add. The revalidate is behavior, so this branch stays
+      // in the action; the wording of everything else is owned by
+      // actionErrorMessage.
       revalidatePath('/basket');
+
+      let detail = '';
+      const body = cause.body as { detail?: unknown; title?: unknown } | undefined;
+      if (body && typeof body.detail === 'string' && body.detail.length > 0) {
+        detail = ` ${body.detail}`;
+      }
+
       return {
         ok: false,
         message:
-          'A price changed while you were checking out. Your basket is unchanged — review it and try again.',
+          `A price changed while you were checking out.${detail} Your basket is unchanged — ` +
+          'update the quantity of the changed item in your basket (this refreshes its price), ' +
+          'or remove and re-add it, then try again.',
         errors: INITIAL_ERRORS,
       };
     }
@@ -152,15 +170,37 @@ export async function placeOrderAction(
     };
   }
 
-  // The order exists; the basket is now stale. Clearing is best-effort: if it
-  // fails the user still has a valid order, and the basket page will show the
-  // leftover lines rather than silently losing them.
+  // The order exists; the basket is now stale. Clear ONLY if the basket
+  // still matches exactly what was ordered — an item added between the
+  // basket read and now (e.g. in another tab) must not be silently deleted
+  // by the unconditional clear. Any mismatch or clear failure is surfaced
+  // on the order page instead of being swallowed.
+  const signature = (items: { productId: string; quantity: number; price: number }[]) =>
+    items
+      .map((i) => `${i.productId}:${i.quantity}:${i.price}`)
+      .sort()
+      .join('|');
+
+  let warning: string | null = null;
   try {
-    await clearBasket(newIdempotencyKey());
+    const current = await getBasket();
+    const currentLines = current.items.filter((item) => item.quantity > 0);
+
+    if (signature(currentLines) === signature(orderedLines)) {
+      await clearBasket(newIdempotencyKey());
+    } else {
+      console.warn('[checkout] basket changed after order placement; leaving it intact', {
+        orderId,
+      });
+      warning = 'basket-changed';
+    }
   } catch (cause) {
     console.warn('[checkout] order placed but basket clear failed', cause);
+    warning = 'basket-not-cleared';
   }
 
   revalidatePath('/basket');
-  redirect(`/orders/${orderId}` as Route);
+  redirect(
+    (warning ? `/orders/${orderId}?warning=${warning}` : `/orders/${orderId}`) as Route,
+  );
 }

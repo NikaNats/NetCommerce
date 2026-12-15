@@ -132,13 +132,16 @@ export default async function BasketPage() {
                 Total
               </h2>
               <p className="basket__total figure" style={{ margin: 0 }}>
-                {formatMoney(basket.totalPrice, null)}
+                {formatMoney(basket.totalPrice, basket.currency ?? null)}
               </p>
             </div>
 
-            <p className="field-label" style={{ margin: 0 }}>
-              Currency is resolved per item at checkout
-            </p>
+            {basket.currency ? null : (
+              <p className="field-label" style={{ margin: 0 }}>
+                Items use more than one currency — each line is priced in its
+                own currency at checkout.
+              </p>
+            )}
 
             <div className="row">
               <Link className="btn btn--ghost" href={'/catalog' as Route}>

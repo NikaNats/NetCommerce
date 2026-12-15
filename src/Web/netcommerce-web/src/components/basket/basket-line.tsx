@@ -48,7 +48,7 @@ export function BasketLine({ item }: { item: BasketItem }) {
       </th>
 
       <td className="figure basket__unit">
-        {formatMoney(item.price, null)}
+        {formatMoney(item.price, item.currency ?? null)}
       </td>
 
       <td className="basket__qty">
@@ -79,7 +79,7 @@ export function BasketLine({ item }: { item: BasketItem }) {
           from the server (basket.totalPrice) — this product is never fed back
           into a request or summed into a checkout figure. */}
       <td className="figure basket__line-total">
-        {formatMoney(item.price * item.quantity, null)}
+        {formatMoney(item.price * item.quantity, item.currency ?? null)}
       </td>
 
       <td className="basket__remove">

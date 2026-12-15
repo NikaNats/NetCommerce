@@ -4,6 +4,7 @@ import OrderTracker from '@/components/orders/order-tracker';
 import { CancelOrderForm } from '@/components/orders/cancel-order-form';
 import { ApiError, apiFetch } from '@/lib/api/client.server';
 import { requireSession } from '@/lib/auth/guards';
+import { formatMoney } from '@/lib/format/money';
 import { isCancellable, isInGracePeriod, mapOrderStatus } from '@/lib/orders/order-status';
 
 export const metadata: Metadata = {
@@ -35,10 +36,14 @@ export const metadata: Metadata = {
  */
 export default async function OrderPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ warning?: string | string[] }>;
 }) {
   const { id } = await params;
+  const { warning: rawWarning } = await searchParams;
+  const warning = Array.isArray(rawWarning) ? rawWarning[0] : rawWarning;
 
   // Sign-in is required BEFORE the fetch, not after: this route must never render
   // another customer's order, and requireSession redirects rather than throwing, so
@@ -60,6 +65,8 @@ export default async function OrderPage({
       deliveredAt?: string | null;
       cancelledAt?: string | null;
       cancellationReason?: string | null;
+      totalAmount?: number;
+      currency?: string | null;
     }>(`/api/v1/orders/${encodeURIComponent(id)}`);
 
     // mapOrderStatus, NOT mapRealtimeStatus: this is the PERSISTED enum, and the
@@ -71,6 +78,27 @@ export default async function OrderPage({
       <main id="main" className="shell">
         <p className="field-label">Order {order.orderNumber}</p>
         <h1>Your order</h1>
+
+        {typeof order.totalAmount === 'number' && order.totalAmount > 0 ? (
+          <p className="figure">
+            Total charged: {formatMoney(order.totalAmount, order.currency ?? null)}
+          </p>
+        ) : null}
+
+        {warning === 'basket-not-cleared' ? (
+          <p className="notice" role="status">
+            Your order was placed, but your basket could not be cleared
+            automatically. Please check your basket before ordering again so
+            the same items are not ordered twice.
+          </p>
+        ) : null}
+
+        {warning === 'basket-changed' ? (
+          <p className="notice" role="status">
+            Your order was placed. Your basket changed while you were checking
+            out, so it was left as-is — please review it before ordering again.
+          </p>
+        ) : null}
 
         <OrderTracker
           orderId={order.id}

@@ -99,8 +99,10 @@ export default async function CheckoutPage() {
             productName: item.productName,
             quantity: item.quantity,
             price: item.price,
+            currency: item.currency ?? null,
           }))}
           totalPrice={basket.totalPrice}
+          currency={basket.currency ?? null}
           defaults={{
             customerName: sessionInfo?.username ?? '',
             customerEmail: sessionInfo?.email ?? '',

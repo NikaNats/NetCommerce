@@ -18,6 +18,8 @@ export interface BasketItem {
   quantity: number;
   /** Explicit null on the wire when unset. */
   imageUrl?: string | null;
+  /** ISO currency of `price` from the catalog snapshot (null on legacy baskets). */
+  currency?: string | null;
 }
 
 /**
@@ -34,6 +36,11 @@ export interface Basket {
   createdAt: string;
   lastUpdatedAt: string;
   totalPrice: number;
+  /**
+   * The basket's single currency, or null when items span currencies
+   * (totalPrice is then not a meaningful single-currency figure).
+   */
+  currency?: string | null;
 }
 
 /**

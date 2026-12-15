@@ -9,8 +9,9 @@
  * checkout by cents. Format at the edge, keep numbers as numbers.
  */
 
-/** Currencies the API can emit, per PriceBreakdown/Money on the server. */
-const ZERO_DECIMAL = new Set(['JPY', 'KRW', 'VND', 'CLP', 'ISK']);
+// Fraction digits come from Intl's per-currency defaults (JPY/KRW/HUF: 0,
+// BHD/KWD: 3, GEL/USD/EUR: 2 …). The previous hand-rolled set forced 0 or 2
+// digits for everything, misrendering HUF/BHD-class currencies.
 
 /**
  * Format an amount with its currency.
@@ -30,14 +31,11 @@ export function formatMoney(amount: number, currency?: string | null): string {
   }
 
   const code = currency.toUpperCase();
-  const digits = ZERO_DECIMAL.has(code) ? 0 : 2;
 
   try {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: code,
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
     }).format(amount);
   } catch {
     // Intl throws RangeError on a malformed ISO code.

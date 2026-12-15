@@ -55,19 +55,23 @@ export const TERMINAL_STATUSES: ReadonlySet<KnownOrderStatusName> =
 /**
  * True while the customer may still cancel.
  *
- * Mirrors Order.Cancel (src/Ordering/Ordering.Domain/Orders/Order.cs:257-273)
- * precisely: it throws ONLY for Delivered and Cancelled. Every earlier state
- * accepts cancellation — Submitted is instant and free (IsInGracePeriod, no
- * payment taken), later states go through the refund/compensating path
- * (OrderCancelledDomainEvent carries the previous status so the handler knows
- * whether a refund is owed). Gating the UI on Submitted alone would hide a
- * supported operation for Paid and Shipped orders.
+ * Mirrors OrderCancellationPolicy on the server precisely: Cancel throws for
+ * Shipped, Delivered and Cancelled. Shipped is excluded because the parcel
+ * is already in transit and the fulfilment saga (the refund decision-maker)
+ * is purged by then — cancelling only flipped the row while keeping the
+ * payment. Paid remains cancellable: a live saga compensates, and a purged
+ * saga is handled by the cancel handler's ledger-refund path. Submitted is
+ * instant and free (IsInGracePeriod, no payment taken).
  *
  * Unknown statuses fail closed: the server remains the decider, but the UI
  * does not offer an action on a state it cannot describe.
  */
 export function isCancellable(status: OrderStatusName): boolean {
-  return isKnownStatus(status) && !TERMINAL_STATUSES.has(status as KnownOrderStatusName);
+  return (
+    isKnownStatus(status) &&
+    status !== 'Shipped' &&
+    !TERMINAL_STATUSES.has(status as KnownOrderStatusName)
+  );
 }
 
 /**
