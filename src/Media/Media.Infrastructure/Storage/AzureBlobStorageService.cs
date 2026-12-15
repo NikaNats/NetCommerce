@@ -36,11 +36,12 @@ public sealed class AzureBlobStorageService : IStorageService
     {
         try
         {
-            // Defensive Length check for non-seekable streams
-            var streamLength = fileStream.CanSeek ? fileStream.Length : ImageInspector.MaxSizeBytes - 1;
+            // Buffer non-seekable streams first so header bytes survive
+            // inspection and the real length is what the 10MB cap checks.
+            fileStream = await ImageInspector.EnsureSeekableAsync(fileStream, cancellationToken);
 
             // 1. Magic-Byte Validation & MIME Detection
-            var validationResult = await ImageInspector.ValidateAsync(fileStream, streamLength, cancellationToken);
+            var validationResult = await ImageInspector.ValidateAsync(fileStream, fileStream.Length, cancellationToken);
             if (!validationResult.IsSuccess)
                 return Result.Failure<string>(validationResult.Error);
 
@@ -79,6 +80,16 @@ public sealed class AzureBlobStorageService : IStorageService
     {
         try
         {
+            // SECURITY: constrain the declaration to the image allowlist
+            // (mirrors S3 + the direct-upload sniffing). The SAS is minted
+            // without seeing bytes, so caller-supplied names/types are never
+            // trusted verbatim — HTML/SVG presigns are refused outright.
+            var presignValidation = ImageInspector.ValidatePresignedUpload(fileName, contentType);
+            if (!presignValidation.IsSuccess)
+                return Result.Failure<PresignedUploadUrl>(presignValidation.Error);
+
+            var validatedImage = presignValidation.Value;
+
             // SECURITY: clamp caller-supplied expiry to [1min, 15min] (mirrors the S3
             // implementation) so vendors cannot mint long-lived upload SAS URLs.
             var effectiveExpiry = expiry < TimeSpan.FromMinutes(1)
@@ -86,8 +97,7 @@ public sealed class AzureBlobStorageService : IStorageService
                 : expiry > TimeSpan.FromMinutes(15) ? TimeSpan.FromMinutes(15) : expiry;
 
             var containerClient = _blobServiceClient.GetBlobContainerClient(_options.ContainerName);
-            var sanitizedName = SanitizeFileName(fileName);
-            var key = GenerateSafeKey(folder, $"{Guid.NewGuid():N}_{sanitizedName}");
+            var key = GenerateSafeKey(ImageInspector.SanitizeFolder(folder), validatedImage.SafeFileName);
             var blobClient = containerClient.GetBlobClient(key);
 
             var sasBuilder = new BlobSasBuilder
@@ -95,7 +105,9 @@ public sealed class AzureBlobStorageService : IStorageService
                 BlobContainerName = _options.ContainerName,
                 BlobName = key,
                 Resource = "b",
-                ExpiresOn = DateTimeOffset.UtcNow.Add(effectiveExpiry)
+                ExpiresOn = DateTimeOffset.UtcNow.Add(effectiveExpiry),
+                // Pin the stored Content-Type to the canonical image MIME.
+                ContentType = validatedImage.MimeType
             };
             sasBuilder.SetPermissions(BlobSasPermissions.Write | BlobSasPermissions.Create);
 

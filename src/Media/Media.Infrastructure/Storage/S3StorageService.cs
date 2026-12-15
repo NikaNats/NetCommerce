@@ -34,8 +34,11 @@ public sealed class S3StorageService : IStorageService
             // file name (guid + detected extension). Previously the caller-supplied
             // content type and file name were stored verbatim, letting a vendor store
             // arbitrary HTML/SVG content under a public CDN URL.
-            var streamLength = fileStream.CanSeek ? fileStream.Length : ImageInspector.MaxSizeBytes - 1;
-            var validationResult = await ImageInspector.ValidateAsync(fileStream, streamLength, cancellationToken);
+            // Buffer non-seekable streams first: header bytes must survive
+            // inspection and the real length (not an assumed MaxSizeBytes-1)
+            // must be what the 10MB cap checks.
+            fileStream = await ImageInspector.EnsureSeekableAsync(fileStream, cancellationToken);
+            var validationResult = await ImageInspector.ValidateAsync(fileStream, fileStream.Length, cancellationToken);
             if (!validationResult.IsSuccess)
                 return Result.Failure<string>(validationResult.Error);
 
@@ -73,13 +76,23 @@ public sealed class S3StorageService : IStorageService
     {
         try
         {
+            // SECURITY: presigned URLs skip content inspection entirely, so
+            // the declaration is constrained to the image allowlist and the
+            // stored Content-Type is pinned to the canonical image MIME —
+            // a vendor can no longer presign an HTML/SVG upload onto the CDN.
+            var presignValidation = ImageInspector.ValidatePresignedUpload(fileName, contentType);
+            if (!presignValidation.IsSuccess)
+                return Result.Failure<PresignedUploadUrl>(presignValidation.Error);
+
+            var validatedImage = presignValidation.Value;
+
             // SECURITY: never honor unbounded caller-supplied expiry (a vendor could
             // mint effectively non-expiring upload URLs). Clamp to [1min, 15min].
             var effectiveExpiry = expiry < TimeSpan.FromMinutes(1)
                 ? TimeSpan.FromMinutes(1)
                 : expiry > MaxPresignExpiry ? MaxPresignExpiry : expiry;
 
-            var key = GenerateKey(folder, fileName);
+            var key = GenerateKey(ImageInspector.SanitizeFolder(folder), validatedImage.SafeFileName);
 
             var request = new GetPreSignedUrlRequest
             {
@@ -87,7 +100,7 @@ public sealed class S3StorageService : IStorageService
                 Key = key,
                 Verb = HttpVerb.PUT,
                 Expires = DateTime.UtcNow.Add(effectiveExpiry),
-                ContentType = contentType
+                ContentType = validatedImage.MimeType
             };
 
             var url = await _s3Client.GetPreSignedURLAsync(request);
