@@ -39,7 +39,9 @@ public static class GetOrderByIdHandler
             order.ShippedAt,
             order.DeliveredAt,
             order.CancelledAt,
-            order.CancellationReason);
+            order.CancellationReason,
+            order.TotalAmount?.Amount ?? 0m,
+            order.TotalAmount?.Currency);
     }
 }
 

@@ -31,7 +31,12 @@ public sealed record OrderDetailsDto(
     DateTime? ShippedAt,
     DateTime? DeliveredAt,
     DateTime? CancelledAt,
-    string? CancellationReason);
+    string? CancellationReason,
+    // The amount actually charged (server-priced total incl. tax/discount),
+    // decomposed like StuckSagaInfoDto. The storefront previously showed no
+    // amount anywhere, so customers could never see what they were charged.
+    decimal TotalAmount = 0m,
+    string? Currency = null);
 
 /// <summary>
 ///     Get one order, enforcing that the requestor owns it.

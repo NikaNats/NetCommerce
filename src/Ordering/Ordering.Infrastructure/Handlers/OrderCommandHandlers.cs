@@ -75,15 +75,27 @@ public static class CreateOrderHandler
             return new CreateOrderContext([], [], [], existingOrder.Id);
         }
 
+        // Consolidate duplicate product lines BEFORE pricing. Pricing and
+        // totals are keyed by ProductId below, so unconsolidated duplicates
+        // overwrote each other's promotion/tax results and then merged in
+        // Order.AddItem at the first line's (wrong-line) unit price —
+        // e.g. lines of qty 1 and qty 9 at 10% off charged 10 units at the
+        // qty-9 line's discount spread over qty 1. Invalid item shapes
+        // (empty list, non-positive quantity) short-circuit here; Handle
+        // re-validates and returns the client-visible validation failure.
+        var (mergedItems, consolidationError, _) = ConsolidateItems(command.Items);
+        if (consolidationError is not null || command.ShippingAddress is null)
+            return new CreateOrderContext([], [], [], null);
+
         // PASS 1: Fetch RAW prices from Catalog (Source of Truth)
-        var productIds = command.Items.Select(x => x.ProductId).Distinct();
+        var productIds = mergedItems.Select(x => x.ProductId).Distinct();
         var priceMap = await priceLookup.GetPricesAsync(productIds, cancellationToken);
 
         // PASS 2 & 3: Pre-calculate promotions and taxes for each item
         var promotionResults = new Dictionary<Guid, PromotionResult>();
         var taxResults = new Dictionary<Guid, TaxCalculationResult>();
 
-        foreach (var item in command.Items)
+        foreach (var item in mergedItems)
         {
             if (!priceMap.TryGetValue(item.ProductId, out var catalogMeta))
                 continue; // Will be caught in Handle phase
@@ -135,6 +147,20 @@ public static class CreateOrderHandler
         if (string.IsNullOrWhiteSpace(command.IdempotencyKey))
             return Result.Failure<Guid>(Error.Validation("IdempotencyKey is required."));
 
+        // Structural validation: an empty order (zero total entering the
+        // fulfilment saga) and non-positive quantities previously reached
+        // PriceBreakdown/OrderItem constructors as unhandled exceptions
+        // (HTTP 500) instead of a client-visible validation failure.
+        if (command.ShippingAddress is null || command.BillingAddress is null)
+            return Result.Failure<Guid>(Error.Validation("Shipping and billing addresses are required."));
+
+        var (mergedItems, validationError, conflictError) = ConsolidateItems(command.Items);
+        if (conflictError is not null)
+            return Result.Failure<Guid>(Error.Conflict(conflictError));
+
+        if (validationError is not null)
+            return Result.Failure<Guid>(Error.Validation(validationError));
+
         var shippingAddress = ShippingAddress.Create(
             command.ShippingAddress.RecipientName,
             command.ShippingAddress.Street,
@@ -158,7 +184,7 @@ public static class CreateOrderHandler
             command.BillingAddress.PostalCode);
         order.SetBillingAddress(billingAddress);
 
-        foreach (var item in command.Items)
+        foreach (var item in mergedItems)
         {
             if (!context.PriceMap.TryGetValue(item.ProductId, out var catalogMeta))
                 return Result.Failure<Guid>(Error.NotFound("Product", item.ProductId));
@@ -215,6 +241,13 @@ public static class CreateOrderHandler
         {
             db.Orders.Add(order);
 
+            // Force the insert inside the handler (mirroring CreateShadowOrderHandler):
+            // without it the insert happened in the pipeline's post-handler
+            // SaveChanges, where a concurrent duplicate's UniqueViolation could
+            // not be caught here — the catch below was dead code and the loser
+            // of the race got a 500/DLQ instead of the existing order id.
+            await db.SaveChangesAsync(cancellationToken);
+
             // Publish OrderPlacedIntegrationEvent via Wolverine Outbox
             await messageBus.PublishAsync(new OrderPlacedIntegrationEvent(
                 order.Id,
@@ -231,6 +264,11 @@ public static class CreateOrderHandler
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
+            // Detach the failed insert: leaving it tracked makes the pipeline's
+            // post-handler SaveChanges retry it and poison the message even
+            // though this path recovers by returning the existing order.
+            db.Entry(order).State = EntityState.Detached;
+
             // The composite unique index (IdempotencyKey, CustomerId) guarantees
             // the conflicting row belongs to THIS customer — still scope the
             // lookup defensively and handle the race where it is not yet visible.
@@ -255,6 +293,64 @@ public static class CreateOrderHandler
 
             return Result.Success(duplicate.Id);
         }
+    }
+
+    /// <summary>
+    ///     Merges duplicate product lines (summing quantities, preserving
+    ///     first-seen order) so promotion/tax pricing and Order.AddItem see
+    ///     exactly one line per product. Returns a validation error for
+    ///     structurally invalid input (empty list, missing product,
+    ///     non-positive or overflowing quantity) and a conflict error when
+    ///     duplicate lines disagree on ExpectedPrice.
+    /// </summary>
+    private static (List<OrderItemRequest> Merged, string? ValidationError, string? ConflictError)
+        ConsolidateItems(List<OrderItemRequest>? items)
+    {
+        if (items is null || items.Count == 0)
+            return ([], "Order must contain at least one item.", null);
+
+        var merged = new List<OrderItemRequest>();
+        var indexByProduct = new Dictionary<Guid, int>();
+
+        foreach (var item in items)
+        {
+            if (item is null)
+                return ([], "Order items cannot be null.", null);
+
+            if (item.ProductId == Guid.Empty)
+                return ([], "Every order item must reference a product.", null);
+
+            if (item.Quantity <= 0)
+                return ([], "Quantity must be positive for every order item.", null);
+
+            if (!indexByProduct.TryGetValue(item.ProductId, out var index))
+            {
+                indexByProduct[item.ProductId] = merged.Count;
+                merged.Add(item);
+                continue;
+            }
+
+            var existing = merged[index];
+
+            if (existing.ExpectedPrice.HasValue && item.ExpectedPrice.HasValue
+                && existing.ExpectedPrice.Value != item.ExpectedPrice.Value)
+            {
+                return ([], null,
+                    $"Conflicting expected prices for product {item.ProductId}. Please review your cart.");
+            }
+
+            var combined = (long)existing.Quantity + item.Quantity;
+            if (combined > int.MaxValue)
+                return ([], "Quantity is too large.", null);
+
+            merged[index] = existing with
+            {
+                Quantity = (int)combined,
+                ExpectedPrice = existing.ExpectedPrice ?? item.ExpectedPrice
+            };
+        }
+
+        return (merged, null, null);
     }
 }
 
@@ -286,21 +382,73 @@ public static class CancelOrderHandler
             //   * May require refund processing
             //   * Compensating transactions may be triggered
             //
+            var previousStatus = order.Status;
+            var paymentTransactionId = order.PaymentTransactionId;
+
             // The saga MUST be stopped explicitly: cancelling the order row alone
             // does not halt the running OrderFulfillmentSaga, which would otherwise
             // fire its grace-period timeout and charge the customer anyway.
             order.Cancel(command.Reason);
 
-            // Stop the running saga (releases inventory; refunds if already paid).
-            // Enlisted in the same Wolverine outbox transaction as the cancel.
-            await messageBus.PublishAsync(
-                new CancelOrderFulfillmentCommand(command.OrderId, command.Reason));
+            // Refund discrimination: while the saga is alive it owns the
+            // refund (compensation); once it has completed and been purged
+            // (the Paid state), CancelOrderFulfillmentCommand lands in the
+            // saga's NotFound handler which does nothing — the customer was
+            // previously left charged with a "cancelled" order. For a purged
+            // saga + paid order, trigger the ledger refund path instead
+            // (Payments converts this event to RefundPaymentTransactionCommand).
+            var sagaAlive = true;
+#pragma warning disable CA1031 // Observability probe: any failure reading saga state falls back to the pre-existing saga-command behavior
+            try
+            {
+                var liveSagas = await WolverineSagaStateReader.QuerySagasAsync(db, cancellationToken: cancellationToken);
+                sagaAlive = liveSagas.Any(s => s.OrderId == command.OrderId);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex,
+                    "Could not determine saga liveness for Order {OrderId}; assuming alive (legacy path).",
+                    command.OrderId);
+            }
+#pragma warning restore CA1031
+
+            if (sagaAlive)
+            {
+                // Stop the running saga (releases inventory; refunds if already paid).
+                // Enlisted in the same Wolverine outbox transaction as the cancel.
+                await messageBus.PublishAsync(
+                    new CancelOrderFulfillmentCommand(command.OrderId, command.Reason));
+            }
+            else if (previousStatus == OrderStatus.Paid && !string.IsNullOrWhiteSpace(paymentTransactionId))
+            {
+                logger.LogWarning(
+                    "Order {OrderId} cancelled after payment with no live saga; issuing ledger refund for {Amount}.",
+                    command.OrderId, order.TotalAmount);
+
+                await messageBus.PublishAsync(
+                    new OrderInventoryConfirmationFailedIntegrationEvent(
+                        command.OrderId,
+                        paymentTransactionId,
+                        order.TotalAmount,
+                        "Order cancelled after payment",
+                        command.Reason));
+            }
+            else if (previousStatus == OrderStatus.Paid)
+            {
+                logger.LogCritical(
+                    "Order {OrderId} cancelled after payment but carries no payment transaction id; refund requires manual intervention.",
+                    command.OrderId);
+            }
 
             logger.LogInformation(
                 "Order {OrderId} cancelled. Reason: {Reason}",
                 command.OrderId, command.Reason);
 
             return Result.Success();
+        }
+        catch (ArgumentException ex)
+        {
+            return Result.Failure(Error.Validation(ex.Message));
         }
         catch (InvalidOperationException ex)
         {

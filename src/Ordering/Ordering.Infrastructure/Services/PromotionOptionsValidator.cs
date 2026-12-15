@@ -25,6 +25,19 @@ public sealed class PromotionOptionsValidator : IValidateOptions<PromotionOption
 
     public ValidateOptionsResult Validate(string? name, PromotionOptions options)
     {
+        // Range-check in EVERY environment: a >100% (or negative) coupon
+        // fraction is invalid configuration, not a prod-review concern, and
+        // previously sailed through in Development to produce negative
+        // order totals at checkout.
+        foreach (var (code, fraction) in options.Coupons)
+        {
+            if (fraction is <= 0 or >= 1)
+            {
+                return ValidateOptionsResult.Fail(
+                    $"Ordering:Promotions:Coupons:{code} must be a fraction in (0, 1).");
+            }
+        }
+
         if (!_environment.IsProduction() && !_environment.IsStaging())
             return ValidateOptionsResult.Success;
 
@@ -38,15 +51,6 @@ public sealed class PromotionOptionsValidator : IValidateOptions<PromotionOption
 
             return ValidateOptionsResult.Fail(
                 "Ordering:Promotions:AcknowledgedInProduction must be set after review in Production/Staging.");
-        }
-
-        foreach (var (code, fraction) in options.Coupons)
-        {
-            if (fraction is <= 0 or >= 1)
-            {
-                return ValidateOptionsResult.Fail(
-                    $"Ordering:Promotions:Coupons:{code} must be a fraction in (0, 1).");
-            }
         }
 
         return ValidateOptionsResult.Success;

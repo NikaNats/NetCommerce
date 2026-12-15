@@ -25,6 +25,31 @@ public sealed class TaxTableOptionsValidator : IValidateOptions<TaxTableOptions>
 
     public ValidateOptionsResult Validate(string? name, TaxTableOptions options)
     {
+        // Structural checks in EVERY environment: rates outside [0,1] (or a
+        // category multiplier that pushes the effective rate above 1, which
+        // PriceBreakdown rejects at checkout) are misconfiguration, and the
+        // provider's unknown-country fallback requires the GE key to exist.
+        if (options.Rates.Count == 0)
+            return ValidateOptionsResult.Fail("Ordering:Tax:Rates must not be empty.");
+
+        if (!options.Rates.ContainsKey("GE"))
+            return ValidateOptionsResult.Fail(
+                "Ordering:Tax:Rates must contain the 'GE' fallback rate used for unknown countries.");
+
+        foreach (var (country, rate) in options.Rates)
+        {
+            if (rate is < 0 or > 1)
+                return ValidateOptionsResult.Fail(
+                    $"Ordering:Tax:Rates:{country} must be a fraction in [0, 1].");
+        }
+
+        foreach (var (category, multiplier) in options.CategoryAdjustments)
+        {
+            if (multiplier is < 0 or > 1)
+                return ValidateOptionsResult.Fail(
+                    $"Ordering:Tax:CategoryAdjustments:{category} must be a multiplier in [0, 1].");
+        }
+
         if (!_environment.IsProduction() && !_environment.IsStaging())
             return ValidateOptionsResult.Success;
 
@@ -38,12 +63,6 @@ public sealed class TaxTableOptionsValidator : IValidateOptions<TaxTableOptions>
 
             return ValidateOptionsResult.Fail(
                 "Ordering:Tax:AcknowledgedInProduction must be set after finance review in Production/Staging.");
-        }
-
-        if (options.Rates.Count == 0)
-        {
-            _logger.LogCritical("FATAL: Ordering:Tax:Rates is empty — no country can be taxed.");
-            return ValidateOptionsResult.Fail("Ordering:Tax:Rates must not be empty.");
         }
 
         return ValidateOptionsResult.Success;

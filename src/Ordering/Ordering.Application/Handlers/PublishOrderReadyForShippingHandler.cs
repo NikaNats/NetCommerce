@@ -46,6 +46,22 @@ public sealed class PublishOrderReadyForShippingHandler
             return null;
         }
 
+        // Never create a shipping label for an order that is already in a
+        // terminal/end state. (Cancelled is the reachable bad case: a
+        // customer cancel racing saga finalization must not still ship.
+        // Paid is intentionally NOT required: the sibling Finalize handler
+        // owns the Paid transition and the two Finalize handlers may run in
+        // any order, so an AwaitingValidation/StockConfirmed read here is
+        // the in-flight finalize race, not an unpaid order — Finalize is
+        // only emitted by the saga after payment.)
+        if (order.Status is OrderStatus.Cancelled or OrderStatus.Delivered)
+        {
+            _logger.LogWarning(
+                "Order {OrderId} is {Status}; not publishing OrderReadyForShipping.",
+                command.OrderId, order.Status);
+            return null;
+        }
+
         var shippingItems = order.Items.Select(item => new ShippingItem(
             item.ProductId,
             item.AppliedTitle,
