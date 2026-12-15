@@ -55,12 +55,20 @@ public static class ProcessExternalPaymentConfirmationHandler
 
         if (payment == null)
         {
+            // Do NOT ack-and-drop: a webhook can legitimately arrive before
+            // the initiating transaction commits (charge created at the PSP,
+            // row not yet visible). Throwing fails the endpoint claim (500 →
+            // Stripe retries, and Wolverine redelivers bus-invoked calls), so
+            // the event converges once the row lands instead of being lost.
+            // A truly unknown PaymentIntent exhausts retries into the DLQ —
+            // visible and auditable, unlike a silently swallowed charge.
             logger.LogWarning(
                 "Payment not found for ExternalTransactionId: {ExternalId}, WebhookEventId: {WebhookEventId}. " +
-                "This could be a webhook for a payment initiated before deployment, or a test webhook from Stripe dashboard.",
+                "Throwing so the event is retried rather than lost.",
                 command.ExternalTransactionId,
                 command.WebhookEventId);
-            return;
+            throw new InvalidOperationException(
+                $"No payment transaction for external id {command.ExternalTransactionId} (event {command.WebhookEventId}).");
         }
 
         // IDEMPOTENCY: If already completed, ignore (duplicate webhook)
@@ -104,6 +112,25 @@ public static class ProcessExternalPaymentConfirmationHandler
         // Update status based on webhook event
         if (command.Status == "Succeeded")
         {
+            // Captured-amount verification: a PaymentIntent captured for the
+            // wrong amount/currency must never mark the full ledger payment
+            // (and therefore the order) as paid. Leave the payment Pending
+            // for the reconciliation poll/manual review and alert loudly.
+            if (command.AmountSubunits.HasValue
+                && (command.AmountSubunits.Value != payment.Amount.ToSubunits()
+                    || !string.Equals(command.Currency, payment.Amount.Currency, StringComparison.OrdinalIgnoreCase)))
+            {
+                logger.LogCritical(
+                    "CRITICAL: Webhook amount mismatch for Payment {PaymentId}, Order {OrderId}. " +
+                    "Captured {Captured} {CapturedCurrency}, ledger expects {Expected} {ExpectedCurrency}. " +
+                    "Refusing to complete; payment left Pending for investigation. WebhookEventId: {WebhookEventId}",
+                    payment.Id, payment.OrderId,
+                    command.AmountSubunits.Value, command.Currency,
+                    payment.Amount.ToSubunits(), payment.Amount.Currency,
+                    command.WebhookEventId);
+                return;
+            }
+
             payment.MarkAsCompleted(command.ExternalTransactionId);
 
             logger.LogInformation(

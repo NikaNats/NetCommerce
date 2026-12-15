@@ -49,10 +49,29 @@ public static class RefundPaymentTransactionHandler
                 "Payment.RefundMissingExternalId",
                 "Payment transaction is missing external transaction id"));
 
+        // The refund command is an internal message, but its amount is still
+        // untrusted input to the ledger: refunding more than was captured, or
+        // in a different currency, must fail here — not rely on the PSP to
+        // reject it (and not mark the transaction Refunded for a partial or
+        // mismatched amount).
+        if (command.Amount is null
+            || !string.Equals(command.Amount.Currency, transaction.Amount.Currency, StringComparison.OrdinalIgnoreCase))
+            return Result.Failure(Error.Conflict(
+                "Refund currency does not match the captured payment currency."));
+
+        if (command.Amount.Amount <= 0 || command.Amount.Amount > transaction.Amount.Amount)
+            return Result.Failure(Error.Conflict(
+                $"Refund amount {command.Amount.Amount} exceeds captured amount {transaction.Amount.Amount}."));
+
         var refundRequest = new RefundRequest(
             transaction.ExternalTransactionId,
             command.Amount,
-            command.Reason);
+            command.Reason,
+            // Same business-intent key the saga refund path uses, so a
+            // redelivery (or the saga path issuing the same refund) dedups
+            // at the PSP instead of refunding twice. Previously this path
+            // sent no key, relying on crash timing alone.
+            NetCommerce.Domain.Shared.IdempotencyKeys.ForOrderRefund(transaction.OrderId));
 
         var refundResult = await paymentGateway.ProcessRefundAsync(refundRequest, cancellationToken);
 

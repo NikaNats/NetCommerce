@@ -47,6 +47,17 @@ public class PaymentTransactionRepository : BaseRepository<PaymentTransaction, G
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<PaymentTransaction>> GetFailedPaymentsAsync(
+        DateTime olderThan,
+        CancellationToken cancellationToken = default)
+    {
+        return await DbSet
+            .Where(pt => pt.Status == PaymentStatus.Failed && pt.CreatedAt < olderThan)
+            .OrderBy(pt => pt.CreatedAt)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<PaymentTransaction>> GetCompletedByDateAsync(
         DateTime businessDate,
         CancellationToken cancellationToken = default)

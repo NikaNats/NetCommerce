@@ -95,6 +95,36 @@ public class PaymentReconciliationJob : BackgroundService
 
                 await ReconcilePaymentAsync(payment, gateway, bus, cancellationToken);
             }
+
+            // Ghost-charge rescan: a Succeeded webhook arriving after a
+            // recorded Failed is (correctly) ignored by the confirmation
+            // handler, but that can mean the customer WAS charged after we
+            // released/failed the order. Surface it as critical for manual
+            // intervention instead of letting it stay invisible. We do not
+            // auto-complete: the saga has already compensated.
+            var failedPayments = await repository.GetFailedPaymentsAsync(olderThan, cancellationToken)
+                ?? [];
+
+            foreach (PaymentTransaction payment in failedPayments)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    break;
+
+                if (string.IsNullOrEmpty(payment.ExternalTransactionId))
+                    continue;
+
+                var statusResult = await gateway.GetPaymentStatusAsync(
+                    payment.ExternalTransactionId, cancellationToken);
+
+                if (statusResult.IsSuccess && statusResult.Value.Status == PaymentResultStatus.Succeeded)
+                {
+                    _logger.LogCritical(
+                        "GHOST CHARGE AFTER FAILURE: Payment {PaymentId} for Order {OrderId} is Failed locally " +
+                        "but Succeeded at the PSP (ExternalId: {ExternalId}). Customer may have been charged " +
+                        "for a failed order — manual intervention required.",
+                        payment.Id, payment.OrderId, payment.ExternalTransactionId);
+                }
+            }
         }
         catch (Exception ex)
         {

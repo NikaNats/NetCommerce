@@ -45,6 +45,27 @@ public static class SagaPaymentHandlers
 
         try
         {
+            // Dedup by order: a redelivered/duplicated RequestPaymentCommand
+            // (per-envelope PSP key cannot dedup these) must not create a
+            // second charge for the same order. Reuse the in-flight/settled
+            // transaction and let the saga converge on its existing PaymentIntent.
+            var existingTransaction = await repository.GetByOrderIdAsync(command.OrderId);
+
+            if (existingTransaction is not null
+                && existingTransaction.Status is PaymentStatus.Pending or PaymentStatus.Processing or PaymentStatus.Completed
+                && !string.IsNullOrWhiteSpace(existingTransaction.ExternalTransactionId))
+            {
+                logger.LogWarning(
+                    "Duplicate payment request for Order {OrderId}: reusing existing transaction {TransactionId} ({Status} {Amount}).",
+                    command.OrderId, existingTransaction.Id, existingTransaction.Status, existingTransaction.Amount);
+
+                return new PaymentInitiated(
+                    command.OrderId,
+                    existingTransaction.Id,
+                    existingTransaction.ExternalTransactionId,
+                    existingTransaction.Amount);
+            }
+
             // 1. Create PaymentTransaction (internal ledger)
             var paymentTransaction = PaymentTransaction.Create(
                 orderId: command.OrderId,
@@ -53,6 +74,29 @@ public static class SagaPaymentHandlers
                 idempotencyKey: IdempotencyKeys.ForPayment(envelope.Id));
 
             await repository.AddAsync(paymentTransaction);
+
+            // Fail closed in Production-like environments: the saga initiator
+            // currently starts orders without a payment-method token, and
+            // silently charging Stripe's shared test card would fake success
+            // in test mode / fail every live payment. Refuse with a saga
+            // PaymentFailed so compensation runs visibly instead.
+            // (Environment is read directly to avoid changing this handler's
+            // generated-wrapper signature; unset defaults to Production,
+            // matching ASP.NET Core's own default.)
+            if (string.IsNullOrWhiteSpace(command.PaymentMethodId) && IsProductionLikeEnvironment())
+            {
+                const string noMethodReason = "No payment method supplied for order payment.";
+
+                logger.LogCritical(
+                    "Refusing payment for Order {OrderId} in a Production-like environment: no PaymentMethodId supplied. " +
+                    "Supply a real payment method token (client-side Stripe tokenization) instead of the test-token fallback.",
+                    command.OrderId);
+
+                paymentTransaction.MarkAsFailed(noMethodReason);
+                ((IHasDomainEvents)paymentTransaction).ClearDomainEvents();
+
+                return new PaymentFailed(command.OrderId, noMethodReason, "NO_PAYMENT_METHOD");
+            }
 
             // Use the real client-supplied payment method token when available.
             // Fall back to the Stripe test token only for legacy/dev flows where
@@ -174,6 +218,17 @@ public static class SagaPaymentHandlers
 
         try
         {
+            if (command.Amount is null || command.Amount.Amount <= 0
+                || string.IsNullOrWhiteSpace(command.Amount.Currency)
+                || string.IsNullOrWhiteSpace(command.PaymentTransactionId))
+            {
+                logger.LogCritical(
+                    "CRITICAL: Refund for Order {OrderId} carries an invalid amount/transaction. Refusing to call the PSP.",
+                    command.OrderId);
+
+                return new RefundFailed(command.OrderId, "Invalid refund amount or transaction id.");
+            }
+
             // DDIA duplicate suppression: the saga can emit RefundPaymentCommand
             // for one order more than once across compensation paths, and
             // Wolverine redelivers after unknown success (crash between PSP
@@ -238,5 +293,16 @@ public static class SagaPaymentHandlers
             return new RefundFailed(command.OrderId, ex.Message);
         }
 #pragma warning restore CA1031
+    }
+
+    private static bool IsProductionLikeEnvironment()
+    {
+        var environment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
+            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+
+        // Unset matches ASP.NET Core's CreateBuilder default (Production).
+        return string.IsNullOrWhiteSpace(environment)
+            || string.Equals(environment, "Production", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(environment, "Staging", StringComparison.OrdinalIgnoreCase);
     }
 }

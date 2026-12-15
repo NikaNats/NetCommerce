@@ -23,7 +23,13 @@ public sealed record RequestPaymentCommand(
 public sealed record ProcessExternalPaymentConfirmation(
     string ExternalTransactionId,
     string Status,
-    string WebhookEventId) : ICommand;
+    string WebhookEventId,
+    // PSP-reported captured amount/currency (minor units). Optional for
+    // publishers that do not know it (reconciliation poll); when present the
+    // handler must refuse to complete a payment whose captured amount or
+    // currency differs from the ledger amount.
+    long? AmountSubunits = null,
+    string? Currency = null) : ICommand;
 
 /// <summary>
 ///     Command sent by the OrderSaga to reserve inventory.
@@ -316,7 +322,8 @@ public sealed record ProcessStripeDisputeCreated(
     string Reason,
     string Status,
     string StripeEventId,
-    DateTime? EvidenceDueBy) : ICommand;
+    DateTime? EvidenceDueBy,
+    string? PaymentIntentId = null) : ICommand;
 
 /// <summary>
 ///     Command dispatched when Stripe sends charge.dispute.updated webhook.
@@ -326,7 +333,8 @@ public sealed record ProcessStripeDisputeUpdated(
     string DisputeId,
     string ChargeId,
     string Status,
-    string StripeEventId) : ICommand;
+    string StripeEventId,
+    string? PaymentIntentId = null) : ICommand;
 
 /// <summary>
 ///     Event published when a partial refund is successfully processed.

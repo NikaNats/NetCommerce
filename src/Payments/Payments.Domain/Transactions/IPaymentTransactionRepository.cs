@@ -22,6 +22,16 @@ public interface IPaymentTransactionRepository : IRepository<PaymentTransaction,
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Get failed payments older than the given time, for ghost-charge
+    ///     rescans: a PaymentIntent can succeed at the PSP after a failed
+    ///     attempt was recorded locally (customer retries on the same
+    ///     intent), which the terminal Failed state would otherwise hide.
+    /// </summary>
+    Task<IReadOnlyList<PaymentTransaction>> GetFailedPaymentsAsync(
+        DateTime olderThan,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Get completed payment transactions for a specific date.
     /// Used by Financial Reconciliation System for comparing internal vs external ledgers.
     /// </summary>

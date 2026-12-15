@@ -63,7 +63,7 @@ public class StripePaymentGateway : IPaymentGateway
 
             var createOptions = new PaymentIntentCreateOptions
             {
-                Amount = (long)(request.Amount.Amount * 100), // Stripe uses cents
+                Amount = request.Amount.ToSubunits(), // Stripe uses cents (rounded, not truncated)
                 Currency = request.Amount.Currency.ToLowerInvariant(),
                 PaymentMethod = request.PaymentMethodToken,
                 Confirm = true, // Attempt immediate charge
@@ -203,7 +203,7 @@ public class StripePaymentGateway : IPaymentGateway
             var refundOptions = new RefundCreateOptions
             {
                 PaymentIntent = request.OriginalTransactionId,
-                Amount = (long)(request.Amount.Amount * 100),
+                Amount = request.Amount.ToSubunits(),
                 Reason = MapRefundReason(request.Reason)
             };
 
