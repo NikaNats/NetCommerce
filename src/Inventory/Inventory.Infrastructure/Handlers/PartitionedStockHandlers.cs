@@ -89,8 +89,58 @@ public class ReserveInventoryHandler
             var reservedItems = new List<ReservedItem>();
             var unavailableProducts = new List<Guid>();
 
+            // Aggregate duplicate product lines BEFORE validation/reservation:
+            // validating each line independently against pre-reservation
+            // availability let 3+3 pass against 5 units and reserve 6, and
+            // the domain now (correctly) refuses a second live hold for the
+            // same order+product. Non-positive lines fail cleanly as
+            // InventoryReservationFailed instead of throwing into retry/DLQ.
+            var aggregatedItems = new List<(Guid ProductId, int Quantity)>();
+            var aggregationIndex = new Dictionary<Guid, int>();
+            var invalidQuantity = false;
+
+            foreach (var item in command.Items)
+            {
+                if (item.Quantity <= 0 || item.ProductId == Guid.Empty)
+                {
+                    invalidQuantity = true;
+                    unavailableProducts.Add(item.ProductId);
+                    continue;
+                }
+
+                if (aggregationIndex.TryGetValue(item.ProductId, out var idx))
+                {
+                    var combined = (long)aggregatedItems[idx].Quantity + item.Quantity;
+                    if (combined > int.MaxValue)
+                    {
+                        invalidQuantity = true;
+                        unavailableProducts.Add(item.ProductId);
+                        continue;
+                    }
+
+                    aggregatedItems[idx] = (item.ProductId, (int)combined);
+                }
+                else
+                {
+                    aggregationIndex[item.ProductId] = aggregatedItems.Count;
+                    aggregatedItems.Add((item.ProductId, item.Quantity));
+                }
+            }
+
+            if (invalidQuantity)
+            {
+                logger.LogWarning(
+                    "Inventory reservation failed for Order {OrderId}: invalid quantity or product on {Count} line(s)",
+                    command.OrderId, unavailableProducts.Count);
+
+                return new InventoryReservationFailed(
+                    command.OrderId,
+                    "Invalid quantity or product in reservation request",
+                    unavailableProducts.Distinct().ToList());
+            }
+
             // Deterministic sort to avoid deadlocks when locking multiple rows
-            var sortedProductIds = command.Items
+            var sortedProductIds = aggregatedItems
                 .Select(x => x.ProductId)
                 .Distinct()
                 .OrderBy(id => id)
@@ -131,7 +181,13 @@ public class ReserveInventoryHandler
             // Validation runs before any mutation, and the explicit transaction
             // above commits only on full success — failed validations return
             // without persisting anything (true all-or-nothing semantics).
-            foreach (var item in command.Items)
+            // Replay detection: a redelivered reserve for an order that
+            // already holds reservations (same aggregated quantities) reuses
+            // them instead of double-holding; a mismatched existing hold is
+            // a clean reservation failure.
+            var existingByProduct = new Dictionary<Guid, List<Domain.Stock.StockReservation>>();
+
+            foreach (var item in aggregatedItems)
             {
                 var stock = stocks.FirstOrDefault(s => s.ProductId == item.ProductId);
 
@@ -143,6 +199,27 @@ public class ReserveInventoryHandler
                         command.OrderId);
 
                     unavailableProducts.Add(item.ProductId);
+                    continue;
+                }
+
+                var existingForOrder = stock.Reservations
+                    .Where(r => r.OrderId == command.OrderId)
+                    .ToList();
+
+                if (existingForOrder.Count > 0)
+                {
+                    existingByProduct[item.ProductId] = existingForOrder;
+
+                    if (existingForOrder.Sum(r => r.Quantity) != item.Quantity)
+                    {
+                        logger.LogWarning(
+                            "Existing reservation for Order {OrderId}, Product {ProductId} holds {Held} but replay requested {Requested}",
+                            command.OrderId, item.ProductId,
+                            existingForOrder.Sum(r => r.Quantity), item.Quantity);
+
+                        unavailableProducts.Add(item.ProductId);
+                    }
+
                     continue;
                 }
 
@@ -176,9 +253,23 @@ public class ReserveInventoryHandler
             }
 
             // ── Pass 2: Reserve all items (all validated as available) ────────
-            foreach (var item in command.Items)
+            foreach (var item in aggregatedItems)
             {
                 var stock = stocks.First(s => s.ProductId == item.ProductId);
+
+                // Replay: reuse the existing hold(s) instead of reserving again.
+                if (existingByProduct.TryGetValue(item.ProductId, out var existingReservations))
+                {
+                    foreach (var existing in existingReservations)
+                    {
+                        reservedItems.Add(new ReservedItem(
+                            item.ProductId,
+                            existing.Id,
+                            existing.Quantity));
+                    }
+
+                    continue;
+                }
 
                 var reservation = stock.Reserve(command.OrderId, item.Quantity);
 
@@ -329,6 +420,12 @@ public class LockInventoryForPaymentHandler
                     continue;
                 }
 
+                // Idempotent replay: a redelivered lock for an already-locked
+                // reservation is success, not failure — the hold is exactly
+                // where the first delivery put it.
+                if (reservation.Status == Domain.Stock.ReservationStatus.PendingPayment)
+                    continue;
+
                 if (reservation.Status != Domain.Stock.ReservationStatus.Active)
                 {
                     logger.LogWarning(
@@ -336,6 +433,20 @@ public class LockInventoryForPaymentHandler
                         reservation.Id,
                         command.OrderId,
                         reservation.Status);
+                    missing.Add(item.ProductId);
+                    continue;
+                }
+
+                // Expired soft holds no longer hold stock; locking one would
+                // resurrect units already given away. Fail cleanly (the saga
+                // compensates) instead of letting the domain throw into DLQ.
+                if (Domain.Stock.ReservationExpiryPolicy.IsExpired(reservation, DateTime.UtcNow))
+                {
+                    logger.LogWarning(
+                        "Reservation {ReservationId} for Order {OrderId} expired at {ExpiresAt} and cannot be locked",
+                        reservation.Id,
+                        command.OrderId,
+                        reservation.ExpiresAt);
                     missing.Add(item.ProductId);
                     continue;
                 }
@@ -456,12 +567,14 @@ public class PartitionedConfirmInventoryHandler
         var stocks = await db.Stocks
             .Where(s => productIds.Contains(s.ProductId))
             .OrderBy(s => s.ProductId)
-            // Only this order's holding reservations are confirmable; terminal
-            // history must not materialize under the row lock.
-            .Include(s => s.Reservations.Where(r =>
-                r.OrderId == command.OrderId &&
-                (r.Status == Domain.Stock.ReservationStatus.Active ||
-                 r.Status == Domain.Stock.ReservationStatus.PendingPayment)))
+            // This order's reservations in EVERY status (bounded by the
+            // order's own lines): the confirm outcome depends on WHY no
+            // holding reservation exists — Confirmed means an idempotent
+            // replay to report success, Released/Expired means the hold was
+            // given away and success would ship stock that was never
+            // deducted. Filtering to holding statuses made those two cases
+            // indistinguishable and reported success for both.
+            .Include(s => s.Reservations.Where(r => r.OrderId == command.OrderId))
             .ToListAsync(ct);
 
         // Declared outside try: the catch path below must know whether a
@@ -475,14 +588,63 @@ public class PartitionedConfirmInventoryHandler
             // (already filtered), but if a future domain rule throws mid-loop we
             // must not persist a partial deduction alongside a failure event.
             var eligible = new List<(Domain.Stock.Stock Stock, Guid ReservationId)>();
+            var unconfirmableProducts = new List<Guid>();
+            var now = DateTime.UtcNow;
+
             foreach (var stock in stocks)
             {
-                var reservation = stock.Reservations
-                    .FirstOrDefault(r => r.OrderId == command.OrderId &&
-                                         (r.Status == Domain.Stock.ReservationStatus.Active || r.Status == Domain.Stock.ReservationStatus.PendingPayment));
+                var orderReservations = stock.Reservations
+                    .Where(r => r.OrderId == command.OrderId)
+                    .ToList();
 
-                if (reservation is not null)
+                if (orderReservations.Any(r => r.Status == Domain.Stock.ReservationStatus.Confirmed))
+                {
+                    // Already settled on a previous delivery: replay-safe.
+                    // (Any still-holding duplicates for the same order are
+                    // confirmed below as well so legacy double-holds drain.)
+                }
+                else if (!orderReservations.Any(r =>
+                             r.Status == Domain.Stock.ReservationStatus.Active ||
+                             r.Status == Domain.Stock.ReservationStatus.PendingPayment))
+                {
+                    // Only Released/Expired holds: the units were given back
+                    // or reallocated. Confirming would finalize a paid order
+                    // whose stock was never deducted.
+                    unconfirmableProducts.Add(stock.ProductId);
+                    continue;
+                }
+
+                // Confirm EVERY confirmable reservation for this order on the
+                // stock (legacy duplicate holds included), not just the first.
+                foreach (var reservation in orderReservations.Where(r =>
+                             r.Status == Domain.Stock.ReservationStatus.Active ||
+                             r.Status == Domain.Stock.ReservationStatus.PendingPayment))
+                {
+                    // Expired soft holds are unconfirmable (domain guard would
+                    // throw mid-loop and force a rollback/redelivery loop);
+                    // classify them as failures before any mutation.
+                    if (Domain.Stock.ReservationExpiryPolicy.IsExpired(reservation, now)
+                        && !orderReservations.Any(r => r.Status == Domain.Stock.ReservationStatus.Confirmed))
+                    {
+                        unconfirmableProducts.Add(stock.ProductId);
+                        continue;
+                    }
+
                     eligible.Add((stock, reservation.Id));
+                }
+            }
+
+            if (unconfirmableProducts.Count > 0)
+            {
+                logger.LogWarning(
+                    "Inventory confirmation failed for Order {OrderId}: no confirmable reservation for product(s) {Products} " +
+                    "(released/expired before confirm). Nothing was deducted.",
+                    command.OrderId,
+                    string.Join(", ", unconfirmableProducts.Distinct()));
+
+                return new InventoryConfirmationFailed(
+                    command.OrderId,
+                    $"No confirmable reservation for {unconfirmableProducts.Distinct().Count()} product(s)");
             }
 
             foreach (var (stock, reservationId) in eligible)
@@ -499,13 +661,12 @@ public class PartitionedConfirmInventoryHandler
 
             if (confirmedCount == 0)
             {
-                // Idempotent replay: the rows exist but every reservation for
-                // this order already reached a terminal state (a previous
-                // confirm) or left Active/PendingPayment via another path.
+                // Idempotent replay: every reservation for this order is
+                // already Confirmed (unconfirmable products returned above).
                 // Report success — failing here would compensate a paid order.
                 logger.LogInformation(
                     "Inventory confirm replay for Order {OrderId}: {StockCount} stock row(s) locked, " +
-                    "no eligible reservations. Returning confirmed (already settled).",
+                    "all reservations already confirmed. Returning confirmed (already settled).",
                     command.OrderId,
                     stocks.Count);
             }

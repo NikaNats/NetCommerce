@@ -21,7 +21,7 @@ public class StockRepository : BaseRepository<Stock, Guid>, IStockRepository
     public async Task<Stock?> GetByProductIdAsync(Guid productId, CancellationToken cancellationToken = default)
     {
         return await DbSet
-            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active))
+            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active || r.Status == ReservationStatus.PendingPayment))
             .FirstOrDefaultAsync(s => s.ProductId == productId, cancellationToken);
     }
 
@@ -37,7 +37,7 @@ public class StockRepository : BaseRepository<Stock, Guid>, IStockRepository
 
         var stock = await _context.Stocks
             .Where(s => s.ProductId == productId)
-            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active))
+            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active || r.Status == ReservationStatus.PendingPayment))
             .FirstOrDefaultAsync(cancellationToken);
 
         return stock;
@@ -46,17 +46,23 @@ public class StockRepository : BaseRepository<Stock, Guid>, IStockRepository
     public async Task<Stock?> GetBySkuAsync(string sku, CancellationToken cancellationToken = default)
     {
         return await DbSet
-            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active))
+            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active || r.Status == ReservationStatus.PendingPayment))
             .FirstOrDefaultAsync(s => s.Sku == sku, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Stock>> GetLowStockItemsAsync(CancellationToken cancellationToken = default)
     {
-        return await DbSet
+        // Low stock is about what can still be sold — available quantity
+        // (on-hand minus live holds), not raw on-hand. Fully payment-locked
+        // stock is not low in the warehouse sense but IS unavailable to sell.
+        var stocks = await DbSet
             .AsNoTracking()
-            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active))
-            .Where(s => s.Quantity <= s.LowStockThreshold)
+            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active || r.Status == ReservationStatus.PendingPayment))
             .ToListAsync(cancellationToken);
+
+        return stocks
+            .Where(s => s.AvailableQuantity <= s.LowStockThreshold)
+            .ToList();
     }
 
     public async Task<StockReservation?> GetReservationByOrderIdAsync(Guid orderId,
@@ -69,7 +75,7 @@ public class StockRepository : BaseRepository<Stock, Guid>, IStockRepository
     public override async Task<Stock?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await DbSet
-            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active))
+            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active || r.Status == ReservationStatus.PendingPayment))
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
     }
 }

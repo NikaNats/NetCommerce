@@ -93,10 +93,31 @@ public static class ReserveStockHandler
                 return Result.Failure<Guid>(
                     Error.NotFound("Stock", command.ProductId));
 
+            // Replay: this order already holds stock for the product — return
+            // the existing hold instead of double-reserving (or tripping the
+            // domain's one-hold-per-order guard).
+            var existingHold = stock.Reservations.FirstOrDefault(r =>
+                r.OrderId == command.OrderId &&
+                Domain.Stock.ReservationExpiryPolicy.HoldsStock(r, DateTime.UtcNow));
+
+            if (existingHold is not null)
+            {
+                return existingHold.Quantity == command.Quantity
+                    ? Result.Success(existingHold.Id)
+                    : Result.Failure<Guid>(Error.Conflict(
+                        $"Order {command.OrderId} already holds {existingHold.Quantity} unit(s) for this product."));
+            }
+
             Domain.Stock.StockReservation reservation;
             try
             {
                 reservation = stock.Reserve(command.OrderId, command.Quantity);
+            }
+            catch (ArgumentException ex)
+            {
+                // Invalid input (e.g. non-positive quantity): a client-visible
+                // validation failure, not an unhandled 500/DLQ poison loop.
+                return Result.Failure<Guid>(Error.Validation(ex.Message));
             }
             catch (InvalidOperationException ex)
             {
@@ -132,15 +153,34 @@ public static class UpdateStockQuantityHandler
         InventoryDbContext db,
         CancellationToken cancellationToken)
     {
-        var stock = await db.Stocks.FindAsync([command.StockId], cancellationToken);
+        if (command.QuantityDelta == 0 || command.QuantityDelta == int.MinValue)
+            return Result.Failure(Error.Validation("Quantity delta must be non-zero."));
+
+        // Include holding reservations: RemoveStock's availability check reads
+        // the Reservations navigation, and FindAsync left it empty — so a
+        // vendor adjustment could delete units held for pending payments and
+        // drive availability negative.
+        var stock = await db.Stocks
+            .Include(s => s.Reservations.Where(r =>
+                r.Status == Domain.Stock.ReservationStatus.Active ||
+                r.Status == Domain.Stock.ReservationStatus.PendingPayment))
+            .FirstOrDefaultAsync(s => s.Id == command.StockId, cancellationToken);
 
         if (stock is null)
             return Result.Failure(Error.NotFound("Stock", command.StockId));
 
-        if (command.QuantityDelta > 0)
-            stock.AddStock(command.QuantityDelta, command.Reason);
-        else if (command.QuantityDelta < 0)
-            stock.RemoveStock(Math.Abs(command.QuantityDelta), command.Reason);
+        try
+        {
+            if (command.QuantityDelta > 0)
+                stock.AddStock(command.QuantityDelta, command.Reason);
+            else
+                stock.RemoveStock(Math.Abs(command.QuantityDelta), command.Reason);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // E.g. removing more than available: a conflict, not a 500.
+            return Result.Failure(Error.Conflict(ex.Message));
+        }
 
         return Result.Success();
     }
