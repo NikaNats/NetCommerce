@@ -51,7 +51,7 @@ public static class StripeDisputeWebhookHandler
             command.Reason, command.Status, command.EvidenceDueBy);
 
         // 1. Lookup order
-        var transaction = await transactionRepo.GetByExternalIdAsync(command.ChargeId, ct);
+        var transaction = await transactionRepo.GetByExternalIdAsync(command.PaymentIntentId ?? command.ChargeId, ct);
         Guid? orderId = transaction?.OrderId;
 
         // 2. Audit entry — disputes are ALWAYS recorded even if order not found
@@ -173,7 +173,7 @@ public static class StripeDisputeWebhookHandler
         // If this is a terminal status, publish resolution event
         if (outcome.HasValue)
         {
-            var transaction = await transactionRepo.GetByExternalIdAsync(command.ChargeId, ct);
+            var transaction = await transactionRepo.GetByExternalIdAsync(command.PaymentIntentId ?? command.ChargeId, ct);
             if (transaction != null)
             {
                 return new DisputeResolved(

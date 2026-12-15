@@ -62,14 +62,22 @@ public class WebhookEventStore : IWebhookEventStore
                 "ReceivedAt" = {4},
                 "ErrorMessage" = NULL
             WHERE finance.processed_webhook_events."Status" = 'Failed'
+               OR (finance.processed_webhook_events."Status" = 'Processing'
+                   AND finance.processed_webhook_events."ReceivedAt" < {6})
             """;
 
         var id = Guid.NewGuid();
         var receivedAt = DateTime.UtcNow;
         var status = WebhookProcessingStatus.Processing.ToString();
 
+        // Stale-claim reclaim: a crash between claim and MarkProcessed left
+        // the row Processing forever, and Stripe's retry (same event id) was
+        // acked as "duplicate" without reprocessing. Claims older than
+        // 15 minutes are reclaimable; fresh claims stay exclusive.
+        var staleClaimCutoff = receivedAt.AddMinutes(-15);
+
         var rowsAffected = await _context.Database.ExecuteSqlRawAsync(
-            sql, [id, stripeEventId, eventType, paymentIntentId ?? (object)DBNull.Value, receivedAt, status], ct);
+            sql, [id, stripeEventId, eventType, paymentIntentId ?? (object)DBNull.Value, receivedAt, status, staleClaimCutoff], ct);
 
         if (rowsAffected == 0)
         {

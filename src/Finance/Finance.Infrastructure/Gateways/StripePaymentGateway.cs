@@ -1,3 +1,4 @@
+#nullable enable
 using Microsoft.Extensions.Logging;
 using NetCommerce.Finance.Domain.Gateways;
 using NetCommerce.Kernel.Stripe;
@@ -10,10 +11,23 @@ namespace NetCommerce.Finance.Infrastructure.Gateways;
 ///     Fetches payout data and transaction details from Stripe API.
 ///     Uses shared StripeClientFactory from NetCommerce.Kernel.Stripe.
 /// </summary>
+/// <remarks>
+///     The external ledger is keyed by <b>PaymentIntent id</b> (<c>pi_…</c>) —
+///     the identifier our own Payments ledger stores as ExternalTransactionId.
+///     The previous implementation listed BalanceTransactions and used their
+///     <c>txn_…</c> ids, which can never match a <c>pi_…</c>, so every real
+///     charge reconciled as both MissingExternal and a false ghost charge.
+///     Charges are listed (with full pagination) and mapped through
+///     <see cref="Charge.PaymentIntentId" /> instead.
+/// </remarks>
 public class StripeReconciliationGateway : IPaymentGateway
 {
     private readonly StripeClientFactory _stripeFactory;
     private readonly ILogger<StripeReconciliationGateway> _logger;
+
+    // Safety bound so a Stripe pagination anomaly cannot loop forever;
+    // 10,000 pages x 100 charges/day-equivalent is far beyond any real day.
+    private const int MaxLedgerPages = 10_000;
 
     public StripeReconciliationGateway(StripeClientFactory stripeFactory, ILogger<StripeReconciliationGateway> logger)
     {
@@ -32,31 +46,44 @@ public class StripeReconciliationGateway : IPaymentGateway
             var startOfDay = new DateTimeOffset(date.Date, TimeSpan.Zero);
             var endOfDay = new DateTimeOffset(date.Date.AddDays(1), TimeSpan.Zero);
 
-            var balanceTransactionService = _stripeFactory.CreateBalanceTransactionService();
-            var options = new BalanceTransactionListOptions
-            {
-                Created = new DateRangeOptions
-                {
-                    GreaterThanOrEqual = startOfDay.UtcDateTime,
-                    LessThan = endOfDay.UtcDateTime
-                },
-                Type = "charge", // Only successful charges
-                Limit = 100
-            };
-
+            var chargeService = _stripeFactory.CreateChargeService();
             var transactions = new List<ExternalTransaction>();
-            var stripeTransactions = await balanceTransactionService.ListAsync(options, cancellationToken: cancellationToken);
+            string? startingAfter = null;
 
-            foreach (var tx in stripeTransactions)
+            // Full pagination: a single Limit=100 page silently truncated
+            // busier days, turning every later charge into a false
+            // MissingExternal and hiding real ghost charges past page 1.
+            for (var page = 0; page < MaxLedgerPages; page++)
             {
-                transactions.Add(new ExternalTransaction(
-                    tx.Id,
-                    tx.Amount / 100m, // Convert from cents
-                    tx.Net / 100m,    // Net after fees
-                    tx.Fee / 100m,
-                    tx.Currency.ToUpperInvariant(),
-                    tx.Created,
-                    tx.Description));
+                var options = new ChargeListOptions
+                {
+                    Created = new DateRangeOptions
+                    {
+                        GreaterThanOrEqual = startOfDay.UtcDateTime,
+                        LessThan = endOfDay.UtcDateTime
+                    },
+                    Limit = 100,
+                    StartingAfter = startingAfter,
+                    Expand = ["data.balance_transaction"]
+                };
+
+                var charges = await chargeService.ListAsync(options, cancellationToken: cancellationToken);
+
+                foreach (var charge in charges)
+                {
+                    // Only successful charges belong in the settlement ledger
+                    // (the previous BalanceTransaction Type="charge" filter
+                    // had the same effect).
+                    if (!string.Equals(charge.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    transactions.Add(ToExternalTransaction(charge));
+                }
+
+                if (charges.Data.Count == 0 || !charges.HasMore)
+                    break;
+
+                startingAfter = charges.Data[^1].Id;
             }
 
             _logger.LogInformation("Fetched {Count} transactions from Stripe for {Date}", transactions.Count, date.ToShortDateString());
@@ -82,23 +109,41 @@ public class StripeReconciliationGateway : IPaymentGateway
         {
             _logger.LogInformation("Fetching Stripe transaction details for {TransactionId}", externalTransactionId);
 
-            var balanceTransactionService = _stripeFactory.CreateBalanceTransactionService();
-            var tx = await balanceTransactionService.GetAsync(externalTransactionId, cancellationToken: cancellationToken);
+            var chargeService = _stripeFactory.CreateChargeService();
+            Charge? charge;
 
-            if (tx == null)
+            if (externalTransactionId.StartsWith("pi_", StringComparison.Ordinal))
+            {
+                var paymentIntentService = _stripeFactory.CreatePaymentIntentService();
+                var paymentIntent = await paymentIntentService.GetAsync(externalTransactionId, cancellationToken: cancellationToken);
+
+                if (string.IsNullOrEmpty(paymentIntent.LatestChargeId))
+                {
+                    _logger.LogWarning("PaymentIntent {Id} has no charge yet", externalTransactionId);
+                    return null;
+                }
+
+                charge = await chargeService.GetAsync(
+                    paymentIntent.LatestChargeId,
+                    new ChargeGetOptions { Expand = ["balance_transaction"] },
+                    cancellationToken: cancellationToken);
+            }
+            else
+            {
+                // ch_… charge ids (and legacy callers) resolve directly.
+                charge = await chargeService.GetAsync(
+                    externalTransactionId,
+                    new ChargeGetOptions { Expand = ["balance_transaction"] },
+                    cancellationToken: cancellationToken);
+            }
+
+            if (charge == null)
             {
                 _logger.LogWarning("Transaction {Id} not found in Stripe", externalTransactionId);
                 return null;
             }
 
-            return new ExternalTransaction(
-                tx.Id,
-                tx.Amount / 100m,
-                tx.Net / 100m,
-                tx.Fee / 100m,
-                tx.Currency.ToUpperInvariant(),
-                tx.Created,
-                tx.Description);
+            return ToExternalTransaction(charge);
         }
         catch (StripeException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
         {
@@ -128,8 +173,16 @@ public class StripeReconciliationGateway : IPaymentGateway
             var refundService = _stripeFactory.CreateRefundService();
             var options = new RefundCreateOptions
             {
-                Charge = externalTransactionId,
-                Amount = (long)(amount * 100), // Convert to cents
+                // Ghost-charge ids are PaymentIntent ids in the reconciled
+                // ledger; passing one as Charge= made Stripe reject the
+                // refund outright. Route by id shape.
+                PaymentIntent = externalTransactionId.StartsWith("pi_", StringComparison.Ordinal)
+                    ? externalTransactionId
+                    : null,
+                Charge = externalTransactionId.StartsWith("pi_", StringComparison.Ordinal)
+                    ? null
+                    : externalTransactionId,
+                Amount = (long)Math.Round(amount * 100, MidpointRounding.AwayFromZero),
                 Reason = RefundReasons.Duplicate, // Ghost charges are duplicates
                 Metadata = new Dictionary<string, string>
                 {
@@ -156,9 +209,46 @@ public class StripeReconciliationGateway : IPaymentGateway
         catch (StripeException ex)
         {
             _logger.LogError(ex,
-                "Failed to refund transaction {TransactionId}: {Message}",
-                externalTransactionId, ex.GetUserMessage());
+                "Failed to refund transaction {TransactionId}: {Message}", externalTransactionId, ex.GetUserMessage());
             throw;
         }
     }
+
+    private static ExternalTransaction ToExternalTransaction(Charge charge)
+    {
+        var currency = charge.Currency.ToUpperInvariant();
+        var exponent = MinorUnitExponent(currency);
+        var divisor = (decimal)Math.Pow(10, exponent);
+
+        // Fee/net come from the expanded balance transaction when present;
+        // the gross Amount (what reconciliation compares) never depends on it.
+        var balanceTransaction = charge.BalanceTransaction;
+        var fee = balanceTransaction?.Fee / divisor ?? 0m;
+        var net = balanceTransaction?.Net / divisor ?? charge.Amount / divisor;
+
+        return new ExternalTransaction(
+            // The reconciled identity is the PaymentIntent — the same id our
+            // Payments ledger stores. Fall back to the charge id only for
+            // charges created outside PaymentIntents.
+            string.IsNullOrEmpty(charge.PaymentIntentId) ? charge.Id : charge.PaymentIntentId,
+            charge.Amount / divisor,
+            net,
+            fee,
+            currency,
+            charge.Created,
+            charge.Description);
+    }
+
+    /// <summary>
+    ///     ISO 4217 minor-unit exponent: 0 for zero-decimal currencies (JPY…),
+    ///     3 for three-decimal currencies (BHD…), 2 otherwise. Dividing every
+    ///     currency by 100 mis-scales zero/three-decimal amounts by 100x.
+    /// </summary>
+    private static int MinorUnitExponent(string currency) => currency switch
+    {
+        "BIF" or "CLP" or "DJF" or "GNF" or "ISK" or "JPY" or "KMF" or "KRW"
+            or "PYG" or "RWF" or "UGX" or "VND" or "VUV" or "XAF" or "XOF" or "XPF" => 0,
+        "BHD" or "IQD" or "JOD" or "KWD" or "LYD" or "OMR" or "TND" => 3,
+        _ => 2
+    };
 }

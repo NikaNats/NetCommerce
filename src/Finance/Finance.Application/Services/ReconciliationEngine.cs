@@ -81,6 +81,20 @@ public sealed class ReconciliationEngine
     {
         _logger.LogInformation("Starting daily reconciliation for {Date}", date.ToShortDateString());
 
+        // Idempotent rerun: a completed (Matched/Mismatched) session for this
+        // date is authoritative. Scheduler retries / manual retriggers must
+        // not duplicate sessions, discrepancies, or pager alerts. A Failed
+        // session is not authoritative — retrying the date is the point.
+        var existingSession = await _sessionRepo.GetByDateAsync(date, ct);
+        if (existingSession is not null
+            && existingSession.Status is ReconciliationStatus.Matched or ReconciliationStatus.Mismatched)
+        {
+            _logger.LogWarning(
+                "Reconciliation for {Date} already completed with status {Status}; skipping duplicate run.",
+                date.ToShortDateString(), existingSession.Status);
+            return;
+        }
+
         var session = ReconciliationSession.Create(date);
 
         try
@@ -142,6 +156,12 @@ public sealed class ReconciliationEngine
         ReconciliationSession session,
         CancellationToken ct)
     {
+        // Each external row can settle exactly one internal row. Without
+        // consumption tracking, two internal rows sharing one external id
+        // (double-completed payment) both "matched" the same PSP row and
+        // no discrepancy was raised.
+        var consumedExternalIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var internalTxn in internalTxns)
         {
             if (string.IsNullOrEmpty(internalTxn.ExternalTransactionId))
@@ -151,6 +171,16 @@ public sealed class ReconciliationEngine
                     DiscrepancyType.MissingExternal,
                     internalTxn.Amount.Amount,
                     "Internal transaction has no external ID - possible system error"));
+                continue;
+            }
+
+            if (!consumedExternalIds.Add(internalTxn.ExternalTransactionId))
+            {
+                session.AddDiscrepancy(new Discrepancy(
+                    internalTxn.ExternalTransactionId!,
+                    DiscrepancyType.AmountMismatch,
+                    internalTxn.Amount.Amount,
+                    "Duplicate internal records reference the same external transaction; only one can settle against it."));
                 continue;
             }
 
@@ -164,6 +194,20 @@ public sealed class ReconciliationEngine
                     DiscrepancyType.MissingExternal,
                     internalTxn.Amount.Amount,
                     $"Transaction marked 'Completed' internally but not found in PSP ledger"));
+                continue;
+            }
+
+            // Currency must match before amounts are comparable: 100 GEL and
+            // 100 USD are not the same money, and Money carries a per-order
+            // currency. Without this check a wrong-currency capture
+            // reconciles as perfectly matched.
+            if (!string.Equals(internalTxn.Amount.Currency, matchingExternal.Currency, StringComparison.OrdinalIgnoreCase))
+            {
+                session.AddDiscrepancy(new Discrepancy(
+                    internalTxn.ExternalTransactionId!,
+                    DiscrepancyType.AmountMismatch,
+                    internalTxn.Amount.Amount - matchingExternal.Amount,
+                    $"Currency mismatch. Internal: {internalTxn.Amount.Amount} {internalTxn.Amount.Currency}, External Gross: {matchingExternal.Amount} {matchingExternal.Currency}"));
                 continue;
             }
 
@@ -187,10 +231,21 @@ public sealed class ReconciliationEngine
         ReconciliationSession session,
         CancellationToken ct)
     {
+        // Occurrence counting: N external rows with the same id need N
+        // internal rows to be fully matched. The plain Any() check let a
+        // duplicated PSP row hide behind a single internal record.
+        var externalOccurrences = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var external in externalTxns)
         {
-            var hasMatchingInternal = internalTxns.Any(
+            externalOccurrences.TryGetValue(external.Id, out var occurrence);
+            occurrence++;
+            externalOccurrences[external.Id] = occurrence;
+
+            var internalCount = internalTxns.Count(
                 x => x.ExternalTransactionId == external.Id);
+
+            var hasMatchingInternal = occurrence <= internalCount;
 
             if (!hasMatchingInternal)
             {
