@@ -48,6 +48,26 @@ public sealed class ShippingService : IShippingService
             orderId,
             preferredCourier ?? "auto-select");
 
+        // Idempotency: a redelivered OrderReadyForShipping must return the
+        // existing label, not mint a second courier label (the unique index
+        // on OrderId previously turned redelivery into an orphan-label +
+        // poison-loop, since the courier was charged before the insert).
+        var existingShipment = await _shipmentRepository.GetByOrderIdAsync(orderId, cancellationToken);
+        if (existingShipment is not null)
+        {
+            _logger.LogInformation(
+                "Shipment {ShipmentId} already exists for Order {OrderId}; returning it without calling the courier",
+                existingShipment.Id, orderId);
+
+            return Result<ShippingLabelDto>.Success(new ShippingLabelDto(
+                existingShipment.Id,
+                existingShipment.TrackingNumber,
+                existingShipment.CourierProvider,
+                string.Empty,
+                0m,
+                existingShipment.EstimatedDeliveryDate));
+        }
+
         // Select courier adapter
         var adapter = SelectCourier(preferredCourier);
         if (adapter == null)
