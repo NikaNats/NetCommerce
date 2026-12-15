@@ -32,6 +32,7 @@ public sealed class OrderingPriceLookupTests(IntegrationTestFixture fixture) : I
         context.Categories.Add(category);
         var product = Product.Create(
             "Apple", "Fresh apple", "SKU-APPLE", Money.Create(2.5m, "GEL"), category.Id);
+        product.Publish();
         context.Products.Add(product);
         await context.SaveChangesAsync();
 
@@ -54,6 +55,7 @@ public sealed class OrderingPriceLookupTests(IntegrationTestFixture fixture) : I
         // Category null so the tax provider falls back to the base rate.
         var product = Product.Create(
             "Mystery", "No category", "SKU-MYSTERY", Money.Create(9.99m, "GEL"), Guid.NewGuid());
+        product.Publish();
         context.Products.Add(product);
         await context.SaveChangesAsync();
 
@@ -64,5 +66,25 @@ public sealed class OrderingPriceLookupTests(IntegrationTestFixture fixture) : I
 
         snapshots.Count.ShouldBe(1);
         snapshots[product.Id].Category.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetPricesAsync_UnpublishedProduct_ShouldNotResolve()
+    {
+        // Regression: checkout pricing previously had no Published gate, so
+        // Draft/Archived products were directly orderable via the API.
+        await using var context = Fixture.CreateCatalogDbContext();
+
+        var product = Product.Create(
+            "Draft Widget", "Unreleased", "SKU-DRAFT", Money.Create(5m, "GEL"), Guid.NewGuid());
+        context.Products.Add(product);
+        await context.SaveChangesAsync();
+
+        using var scope = Fixture.Host.Services.CreateScope();
+        var lookup = new OrderingPriceLookup(scope.ServiceProvider);
+
+        var snapshots = await lookup.GetPricesAsync([product.Id]);
+
+        snapshots.Count.ShouldBe(0);
     }
 }

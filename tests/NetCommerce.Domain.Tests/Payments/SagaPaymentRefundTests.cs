@@ -220,18 +220,59 @@ public class SagaPaymentRefundTests
     public async Task Handle_RequestPaymentWithoutMethodId_ShouldFallBackToTestToken()
     {
         // Arrange: legacy/grace-period flows start sagas without a payment method token.
-        var command = new RequestPaymentCommand(Guid.NewGuid(), Guid.NewGuid(), new Money(10m, "USD"), "ORD-9", "");
-        var envelope = new Envelope { Id = Guid.NewGuid() };
-        PaymentRequest? captured = null;
-        _gateway.ProcessPaymentAsync(Arg.Do<PaymentRequest>(r => captured = r), Arg.Any<CancellationToken>())
-            .Returns(Result.Success(new PaymentResult("pi_ext_1", PaymentResultStatus.Pending)));
+        // The test-token fallback is dev-only; Production-like environments fail closed.
+        var previousEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
 
-        // Act
-        await SagaPaymentHandlers.Handle(command, _gateway, _repository, envelope, _requestLogger);
+        try
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
 
-        // Assert
-        captured.ShouldNotBeNull();
-        captured.PaymentMethodToken.ShouldBe("tok_visa");
+            var command = new RequestPaymentCommand(Guid.NewGuid(), Guid.NewGuid(), new Money(10m, "USD"), "ORD-9", "");
+            var envelope = new Envelope { Id = Guid.NewGuid() };
+            PaymentRequest? captured = null;
+            _gateway.ProcessPaymentAsync(Arg.Do<PaymentRequest>(r => captured = r), Arg.Any<CancellationToken>())
+                .Returns(Result.Success(new PaymentResult("pi_ext_1", PaymentResultStatus.Pending)));
+
+            // Act
+            await SagaPaymentHandlers.Handle(command, _gateway, _repository, envelope, _requestLogger);
+
+            // Assert
+            captured.ShouldNotBeNull();
+            captured.PaymentMethodToken.ShouldBe("tok_visa");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", previousEnvironment);
+        }
+    }
+
+    [Fact]
+    public async Task Handle_RequestPaymentWithoutMethodIdInProduction_ShouldFailClosedWithoutCharging()
+    {
+        // Arrange: no payment method in a Production-like environment must
+        // refuse (saga PaymentFailed) rather than charge the shared test card.
+        var previousEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Production");
+
+            var command = new RequestPaymentCommand(Guid.NewGuid(), Guid.NewGuid(), new Money(10m, "USD"), "ORD-10", "");
+            var envelope = new Envelope { Id = Guid.NewGuid() };
+
+            // Act
+            var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, envelope, _requestLogger);
+
+            // Assert
+            var failed = result.ShouldBeOfType<PaymentFailed>();
+            failed.Reason.ShouldContain("No payment method");
+            await _gateway.DidNotReceive().ProcessPaymentAsync(
+                Arg.Any<PaymentRequest>(), Arg.Any<CancellationToken>());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", previousEnvironment);
+        }
     }
 
     [Fact]

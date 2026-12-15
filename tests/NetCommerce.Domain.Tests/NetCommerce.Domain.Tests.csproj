@@ -47,6 +47,7 @@
          does NOT reference Catalog, so the test asserts the port contract rather
          than a compile-time edge between the contexts. -->
     <ProjectReference Include="..\..\src\Basket\Basket.Application\Basket.Application.csproj" />
+    <ProjectReference Include="..\..\src\Media\Media.Application\Media.Application.csproj" />
     <ProjectReference Include="..\..\src\Finance\Finance.Domain\Finance.Domain.csproj" />
     <ProjectReference Include="..\..\src\Finance\Finance.Application\Finance.Application.csproj" />
     <ProjectReference Include="..\..\src\Finance\Finance.Infrastructure\Finance.Infrastructure.csproj" />

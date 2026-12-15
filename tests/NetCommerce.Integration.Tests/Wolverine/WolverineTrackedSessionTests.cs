@@ -21,6 +21,16 @@ public class WolverineTrackedSessionTests : IntegrationTestBase
     {
     }
 
+    private async Task<Guid> SeedCategoryAsync()
+    {
+        await using var db = Fixture.CreateCatalogDbContext();
+        var category = NetCommerce.Catalog.Domain.Categories.Category.Create(
+            $"Cat-{Guid.NewGuid():N}", "Tracked session test category");
+        db.Categories.Add(category);
+        await db.SaveChangesAsync();
+        return category.Id;
+    }
+
     /// <summary>
     ///     Tests that a command can be invoked and produces the expected result
     ///     using Wolverine's tracked session.
@@ -29,13 +39,14 @@ public class WolverineTrackedSessionTests : IntegrationTestBase
     public async Task CreateProduct_ShouldSucceed_AndTrackMessageFlow()
     {
         // Arrange
+        var categoryId = await SeedCategoryAsync();
         var command = new CreateProductCommand(
             Name: "Test Product",
             Description: "A test product for integration testing",
             Sku: $"TEST-{Guid.NewGuid():N}",
             Price: 99.99m,
             Currency: "USD",
-            CategoryId: Guid.NewGuid());
+            CategoryId: categoryId);
 
         // Act - Use tracked session to capture all message activity
         var (tracked, result) = await Fixture.Host
@@ -63,6 +74,7 @@ public class WolverineTrackedSessionTests : IntegrationTestBase
     public async Task CreateProduct_WithDuplicateSku_ShouldReturnConflict()
     {
         // Arrange - Create a product first
+        var categoryId = await SeedCategoryAsync();
         var sku = $"DUP-{Guid.NewGuid():N}";
         var firstCommand = new CreateProductCommand(
             Name: "First Product",
@@ -70,7 +82,7 @@ public class WolverineTrackedSessionTests : IntegrationTestBase
             Sku: sku,
             Price: 49.99m,
             Currency: "USD",
-            CategoryId: Guid.NewGuid());
+            CategoryId: categoryId);
 
         await Fixture.Host.InvokeMessageAndWaitAsync<Result<Guid>>(firstCommand);
 
@@ -81,7 +93,7 @@ public class WolverineTrackedSessionTests : IntegrationTestBase
             Sku: sku,
             Price: 59.99m,
             Currency: "USD",
-            CategoryId: Guid.NewGuid());
+            CategoryId: categoryId);
 
         // Act
         var (_, result) = await Fixture.Host
@@ -100,13 +112,14 @@ public class WolverineTrackedSessionTests : IntegrationTestBase
     public async Task TrackActivity_ShouldCaptureAllMessages()
     {
         // Arrange
+        var categoryId = await SeedCategoryAsync();
         var command = new CreateProductCommand(
             Name: "Tracked Product",
             Description: "Testing activity tracking",
             Sku: $"TRK-{Guid.NewGuid():N}",
             Price: 199.99m,
             Currency: "USD",
-            CategoryId: Guid.NewGuid());
+            CategoryId: categoryId);
 
         // Act - Track all activity
         var tracked = await Fixture.Host.TrackActivity()
@@ -129,13 +142,14 @@ public class WolverineTrackedSessionTests : IntegrationTestBase
     {
         // Arrange
         var bus = Fixture.Host.Services.GetRequiredService<IMessageBus>();
+        var categoryId = await SeedCategoryAsync();
         var command = new CreateProductCommand(
             Name: "Routed Product",
             Description: "Testing message routing",
             Sku: $"RTE-{Guid.NewGuid():N}",
             Price: 149.99m,
             Currency: "USD",
-            CategoryId: Guid.NewGuid());
+            CategoryId: categoryId);
 
         // Act
         var result = await bus.InvokeAsync<Result<Guid>>(command);
@@ -152,6 +166,7 @@ public class WolverineTrackedSessionTests : IntegrationTestBase
     public async Task ConcurrentCommands_ShouldAllSucceed()
     {
         // Arrange & Act - Execute commands sequentially for reliability
+        var categoryId = await SeedCategoryAsync();
         var productIds = new List<Guid>();
 
         for (var i = 1; i <= 5; i++)
@@ -162,7 +177,7 @@ public class WolverineTrackedSessionTests : IntegrationTestBase
                 Sku: $"CON-{i}-{Guid.NewGuid():N}",
                 Price: 10.00m * i,
                 Currency: "USD",
-                CategoryId: Guid.NewGuid());
+                CategoryId: categoryId);
 
             var (_, result) = await Fixture.Host.InvokeMessageAndWaitAsync<Result<Guid>>(command);
             result.IsSuccess.ShouldBeTrue($"Product {i} failed: {result.Error?.Description}");

@@ -67,6 +67,12 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        // Declare the test environment explicitly: several production guards
+        // (e.g. the payment-handler test-token fail-closed) key off the
+        // environment name, and an unset value defaults to Production.
+        Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", "Testing");
+        Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Testing");
+
         // Start PostgreSQL container
         _postgresContainer = new PostgreSqlBuilder("postgres:17")
             .WithDatabase("netcommerce_test")

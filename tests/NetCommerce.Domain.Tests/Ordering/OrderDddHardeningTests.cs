@@ -73,7 +73,7 @@ public class OrderDddHardeningTests
     [InlineData(OrderStatus.Submitted, true)]
     [InlineData(OrderStatus.AwaitingValidation, true)]
     [InlineData(OrderStatus.Paid, true)]
-    [InlineData(OrderStatus.Shipped, true)]
+    [InlineData(OrderStatus.Shipped, false)]
     [InlineData(OrderStatus.Delivered, false)]
     [InlineData(OrderStatus.Cancelled, false)]
     public void CancellationPolicy_CanCancel_MatchesExpected(OrderStatus status, bool expected)

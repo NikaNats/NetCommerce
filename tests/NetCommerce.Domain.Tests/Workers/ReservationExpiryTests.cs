@@ -196,8 +196,11 @@ public class ReservationExpiryTests
         var reservation = stock.Reserve(Guid.NewGuid(), 10, _timeProvider);
         var afterReserve = stock.LastUpdatedAt;
 
-        // Act - Confirm after more time
-        _timeProvider.Advance(TimeSpan.FromMinutes(30));
+        // Act - Confirm after more time (inside the 15-minute soft-reservation
+        // window: confirming after expiry now correctly throws — see
+        // Stock.ConfirmReservation. The previous 30-minute advance enshrined
+        // confirm-after-expiry succeeding.)
+        _timeProvider.Advance(TimeSpan.FromMinutes(10));
         stock.ConfirmReservation(reservation.Id, _timeProvider);
         var afterConfirm = stock.LastUpdatedAt;
 
@@ -207,7 +210,7 @@ public class ReservationExpiryTests
 
         // Timestamps should match the TimeProvider's time
         afterReserve.ShouldBe(initialTime.AddHours(1));
-        afterConfirm.ShouldBe(initialTime.AddHours(1).AddMinutes(30));
+        afterConfirm.ShouldBe(initialTime.AddHours(1).AddMinutes(10));
     }
 
     [Fact]

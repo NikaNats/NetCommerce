@@ -154,9 +154,9 @@ public class ProcessExternalPaymentConfirmationHandlerTests
     }
 
     [Fact]
-    public async Task Handle_PaymentNotFound_ShouldLogWarningAndReturn()
+    public async Task Handle_PaymentNotFound_ShouldThrowForRetry()
     {
-        // Arrange - Payment doesn't exist (webhook for old deployment or test)
+        // Arrange - Payment doesn't exist yet (webhook beat the initiating commit)
         string externalTransactionId = "pi_test_not_found";
 
         _mockRepository.GetByExternalIdAsync(externalTransactionId)
@@ -167,15 +167,17 @@ public class ProcessExternalPaymentConfirmationHandlerTests
             "Succeeded",
             "evt_not_found");
 
-        // Act
-        await ProcessExternalPaymentConfirmationHandler.Handle(
-            command,
-            _mockRepository,
-            _mockBus,
-            _mockLogger,
-            default);
+        // Act + Assert - must throw so the event is retried (Stripe retry /
+        // Wolverine redelivery) instead of acked-and-lost; previously this
+        // silently dropped succeeded webhooks that arrived before commit.
+        await Should.ThrowAsync<InvalidOperationException>(
+            ProcessExternalPaymentConfirmationHandler.Handle(
+                command,
+                _mockRepository,
+                _mockBus,
+                _mockLogger,
+                default));
 
-        // Assert - Should NOT throw, just log warning
         _mockRepository.DidNotReceive().Update(Arg.Any<PaymentTransaction>());
 
         _mockLogger.Received().Log(

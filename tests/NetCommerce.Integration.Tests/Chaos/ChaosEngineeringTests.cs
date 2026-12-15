@@ -454,6 +454,7 @@ public class ChaosEngineeringTests : IntegrationTestBase
             sku: $"CHAOS-{Guid.NewGuid():N}"[..20],
             price: Money.Create(price, "USD"),
             categoryId: Guid.NewGuid());
+        product.Publish();
 
         catalogDb.Products.Add(product);
         await catalogDb.SaveChangesAsync();

@@ -1077,6 +1077,14 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
+      "media.application": {
+        "type": "Project",
+        "dependencies": {
+          "FluentValidation": "[12.2.0, )",
+          "NetCommerce.Kernel.Application": "[1.0.0, )",
+          "WolverineFx": "[6.68.2, )"
+        }
+      },
       "netcommerce.domain.shared": {
         "type": "Project",
         "dependencies": {

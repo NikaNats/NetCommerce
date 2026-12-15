@@ -1,6 +1,7 @@
 #nullable enable
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Domain.Shared.Events;
@@ -55,7 +56,7 @@ public class FinancialIntegrationTests : IntegrationTestBase
     ///     This test verifies the system handles this gracefully.
     /// </summary>
     [Fact]
-    public async Task WebhookArrival_BeforePaymentRecordExists_ShouldNotCrashAndAllowReconciliation()
+    public async Task WebhookArrival_BeforePaymentRecordExists_ShouldThrowForRetryNotSilentlyDrop()
     {
         // Arrange - Create a webhook confirmation for a non-existent payment
         var nonExistentExternalId = "pi_time_travel_" + Guid.NewGuid().ToString("N")[..8];
@@ -65,17 +66,19 @@ public class FinancialIntegrationTests : IntegrationTestBase
             Status: "Succeeded",
             WebhookEventId: "evt_test_early_webhook");
 
-        // Act - Process the "early" webhook
-        // Should NOT throw, just log a warning
-        // The webhook handler should gracefully handle "Payment not found"
-        // This is by design - the PaymentReconciliationJob will catch this later
-        var exception = await Record.ExceptionAsync(async () =>
-        {
-            await Fixture.Host.InvokeMessageAndWaitAsync(webhookCommand);
-        });
+        // Act + Assert: a webhook that arrives before the payment row commits
+        // must fail loudly so Stripe/Wolverine retries it (and DLQs visibly
+        // if it never lands) — the previous ack-and-drop lost succeeded
+        // webhooks permanently, refunds/disputes included.
+        using var scope = Fixture.Host.Services.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<NetCommerce.Payments.Domain.Transactions.IPaymentTransactionRepository>();
+        var bus = scope.ServiceProvider.GetRequiredService<global::Wolverine.IMessageBus>();
+        var logger = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>()
+            .CreateLogger("ProcessExternalPaymentConfirmationHandlerTests");
 
-        // Assert - Should complete without crashing
-        exception.ShouldBeNull("Webhook handler should gracefully handle payment not found");
+        await Should.ThrowAsync<InvalidOperationException>(
+            NetCommerce.Payments.Infrastructure.Handlers.ProcessExternalPaymentConfirmationHandler.Handle(
+                webhookCommand, repository, bus, logger, CancellationToken.None));
     }
 
     /// <summary>
@@ -98,20 +101,35 @@ public class FinancialIntegrationTests : IntegrationTestBase
         Assert.NotNull(orderResult);
         Assert.True(orderResult.IsSuccess);
 
-        // Wait for payment to be initiated (async saga)
-        await Task.Delay(500);
+        // Seed the pending payment row directly (the saga's grace period
+        // makes end-to-end initiation impractical here) and webhook against
+        // its REAL external id. (The previous version used a fabricated id
+        // that never matched a payment row and passed vacuously under the
+        // old ack-and-drop not-found behavior.)
+        var orderId = orderResult.Value;
+        var realExternalId = "pi_test_duplicate_" + Guid.NewGuid().ToString("N")[..8];
 
-        // Act - Send duplicate webhooks with a fake external ID
-        // This tests the "already completed" path
-        var fakeExternalId = "pi_test_duplicate_" + Guid.NewGuid().ToString("N")[..8];
+        await using (var paymentsDb = Fixture.CreatePaymentsDbContext())
+        {
+            var payment = NetCommerce.Payments.Domain.Transactions.PaymentTransaction.Create(
+                orderId,
+                NetCommerce.Domain.Shared.Money.Create(productPrice, "USD"),
+                NetCommerce.Payments.Domain.Transactions.PaymentProvider.Stripe,
+                $"test-{Guid.NewGuid():N}");
+            payment.SetExternalTransactionId(realExternalId);
+            paymentsDb.Transactions.Add(payment);
+            await paymentsDb.SaveChangesAsync();
+        }
 
+        // Act - Send the same succeeded webhook twice against the real payment:
+        // first completes it, second must hit the already-completed path.
         var webhook1 = new ProcessExternalPaymentConfirmation(
-            fakeExternalId,
+            realExternalId!,
             "Succeeded",
             "evt_first");
 
         var webhook2 = new ProcessExternalPaymentConfirmation(
-            fakeExternalId,
+            realExternalId!,
             "Succeeded",
             "evt_duplicate");
 
@@ -352,6 +370,7 @@ public class FinancialIntegrationTests : IntegrationTestBase
             sku: $"FIN-{Guid.NewGuid():N}"[..20],
             price: Money.Create(price, "USD"),
             categoryId: Guid.NewGuid());
+        product.Publish();
 
         catalogDb.Products.Add(product);
         await catalogDb.SaveChangesAsync();

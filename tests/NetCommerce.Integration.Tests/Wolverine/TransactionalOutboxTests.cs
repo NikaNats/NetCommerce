@@ -209,6 +209,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
             sku: $"TEST-{Guid.NewGuid():N}",
             price: Money.Create(price, "USD"),
             categoryId: Guid.NewGuid());
+        product.Publish();
 
         catalogDb.Products.Add(product);
         await catalogDb.SaveChangesAsync();
