@@ -43,7 +43,17 @@ public static class AdminRecoveryCommandHandlers
             throw new InvalidOperationException($"Order {command.OrderId} not found for force-complete.");
         }
 
-        AdvanceOrderToDelivered(order, logger, command.OrderId);
+        var advanced = AdvanceOrderToDelivered(order, logger, command.OrderId);
+
+        if (!advanced && order.Status != OrderStatus.Delivered)
+        {
+            // Previously this deleted the saga and published "Success" even
+            // when the order never moved (Submitted/Cancelled), fabricating
+            // completion. Fail visibly instead: transaction rolls back, the
+            // saga row survives, and the message dead-letters for ops review.
+            throw new InvalidOperationException(
+                $"Order {command.OrderId} in status {order.Status} cannot be force-completed; refusing to fabricate success.");
+        }
 
         // Saga state lives in Wolverine's own store table, not in the EF model
         // (see WolverineSagaStateReader): delete the saga row directly. Late
@@ -75,18 +85,38 @@ public static class AdminRecoveryCommandHandlers
 
         if (string.Equals(command.PaymentStatus, "Succeeded", StringComparison.OrdinalIgnoreCase))
         {
-            AdvanceOrderToPaid(order, command.StripeChargeId ?? "MANUAL_OVERRIDE", logger);
+            var advanced = AdvanceOrderToPaid(order, command.StripeChargeId ?? "MANUAL_OVERRIDE", logger);
+
+            if (!advanced
+                && order.Status is not (OrderStatus.Paid or OrderStatus.Shipped or OrderStatus.Delivered))
+            {
+                // Publishing PaymentSucceeded for an order that did not move
+                // to Paid (e.g. still Submitted) made the saga continue from
+                // a payment that was never recorded. Fail visibly instead.
+                throw new InvalidOperationException(
+                    $"Order {command.OrderId} in status {order.Status} cannot be marked paid; refusing to fabricate PaymentSucceeded.");
+            }
+
             await bus.PublishAsync(
                 new PaymentSucceeded(
                     command.OrderId,
                     command.StripeChargeId ?? "OVERRIDE",
                     order.TotalAmount));
         }
-        else
+        else if (string.Equals(command.PaymentStatus, "Failed", StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(command.PaymentStatus, "Canceled", StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(command.PaymentStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
         {
             TryCancel(order, $"Payment overridden to failed by admin: {command.Reason}", logger);
             await bus.PublishAsync(
                 new PaymentFailed(command.OrderId, command.Reason, "ADMIN_OVERRIDE"));
+        }
+        else
+        {
+            // Any other string previously fell into the failure branch and
+            // cancelled the order — a typo must not cancel a paid order.
+            throw new InvalidOperationException(
+                $"Unknown payment override status '{command.PaymentStatus}' for Order {command.OrderId}.");
         }
     }
 
@@ -103,6 +133,9 @@ public static class AdminRecoveryCommandHandlers
             command.ProcessedByUserId, command.OrderId);
 
         var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == command.OrderId, ct);
+        var previousStatus = order?.Status;
+        var paymentTransactionId = order?.PaymentTransactionId;
+
         if (order is not null && order.Status != OrderStatus.Cancelled)
         {
             TryCancel(order, command.Reason, logger);
@@ -129,6 +162,53 @@ public static class AdminRecoveryCommandHandlers
             new ReleaseInventoryReservationCommand(
                 command.OrderId,
                 $"Admin force cancel: {command.Reason}"));
+
+        // Purged-saga refund (mirrors CancelOrderHandler): if the saga is
+        // gone its NotFound path cannot refund a captured payment. The
+        // refunded amount is the order's actual total — command.RefundAmount
+        // is client-supplied and was previously ignored while the API
+        // response echoed it back as if honored.
+        if (order is not null && previousStatus == OrderStatus.Paid)
+        {
+#pragma warning disable CA1031 // Liveness probe: failure falls back to saga-command-only behavior
+            var sagaAlive = true;
+            try
+            {
+                var liveSagas = await WolverineSagaStateReader.QuerySagasAsync(db, cancellationToken: ct);
+                sagaAlive = liveSagas.Any(s => s.OrderId == command.OrderId);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex,
+                    "Could not determine saga liveness for Order {OrderId} during force-cancel; assuming alive.",
+                    command.OrderId);
+            }
+#pragma warning restore CA1031
+
+            if (!sagaAlive && !string.IsNullOrWhiteSpace(paymentTransactionId))
+            {
+                if (command.RefundAmount != order.TotalAmount.Amount)
+                {
+                    logger.LogWarning(
+                        "Force-cancel RefundAmount {Requested} differs from order total {Actual} for Order {OrderId}; refunding the actual total.",
+                        command.RefundAmount, order.TotalAmount.Amount, command.OrderId);
+                }
+
+                await bus.PublishAsync(
+                    new OrderInventoryConfirmationFailedIntegrationEvent(
+                        command.OrderId,
+                        paymentTransactionId,
+                        order.TotalAmount,
+                        "Admin force cancel after payment",
+                        command.Reason));
+            }
+            else if (!sagaAlive)
+            {
+                logger.LogCritical(
+                    "Order {OrderId} force-cancelled after payment but carries no payment transaction id; refund requires manual intervention.",
+                    command.OrderId);
+            }
+        }
     }
 
     public static async Task Handle(
@@ -193,30 +273,57 @@ public static class AdminRecoveryCommandHandlers
     // when the transition had failed. Exceptions now propagate: the transactional
     // handler rolls back and Wolverine retries/dead-letters visibly, and success
     // events are published only after the advance actually applied.
-    private static void AdvanceOrderToPaid(
+    private static bool AdvanceOrderToPaid(
         Order order,
         string transactionId,
         ILogger logger)
     {
+        var advanced = false;
+
         if (order.Status == OrderStatus.AwaitingValidation)
+        {
             order.ConfirmStock();
+            advanced = true;
+        }
+
         if (order.Status == OrderStatus.StockConfirmed)
+        {
             order.MarkAsPaid(transactionId);
+            advanced = true;
+        }
+
+        return advanced;
     }
 
-    private static void AdvanceOrderToDelivered(
+    private static bool AdvanceOrderToDelivered(
         Order order,
         ILogger logger,
         Guid orderId)
     {
+        var advanced = false;
+
         if (order.Status == OrderStatus.AwaitingValidation)
+        {
             order.ConfirmStock();
+            advanced = true;
+        }
         if (order.Status == OrderStatus.StockConfirmed)
+        {
             order.MarkAsPaid("MANUAL_ADMIN_OVERRIDE");
+            advanced = true;
+        }
         if (order.Status == OrderStatus.Paid)
+        {
             order.MarkAsShipped("MANUAL_ADMIN_OVERRIDE");
+            advanced = true;
+        }
         if (order.Status == OrderStatus.Shipped)
+        {
             order.MarkAsDelivered();
+            advanced = true;
+        }
+
+        return advanced;
     }
 
     private static void TryCancel(Order order, string reason, ILogger logger)

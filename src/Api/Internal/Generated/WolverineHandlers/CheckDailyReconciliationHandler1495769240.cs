@@ -42,7 +42,7 @@ namespace Internal.Generated.WolverineHandlers
             * 
             * 
             * 
-            * Dependency: Descriptor: ServiceType: NetCommerce.Kernel.Application.IUnitOfWork Lifetime: Scoped ImplementationFactory: ?.?
+            * Dependency: Descriptor: ServiceType: NetCommerce.Kernel.Application.IUnitOfWork Lifetime: Scoped ServiceKey: FinanceDbContext KeyedImplementationFactory: ?.?
             * The service registration for NetCommerce.Kernel.Application.IUnitOfWork is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var reconciliationEngine = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Finance.Application.Services.ReconciliationEngine>(serviceScope.ServiceProvider);

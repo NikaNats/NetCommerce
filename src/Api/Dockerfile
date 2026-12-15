@@ -98,7 +98,11 @@ EXPOSE 8080
 # Environment Hardening
 # ASPNETCORE_URLS: Listen on port 8080
 # DOTNET_EnableDiagnostics=0: Disable diagnostic ports for performance & security
+# ASPNETCORE_ENVIRONMENT: explicit Production so fail-closed guards that key
+# off the environment name (e.g. the payment test-token fallback) engage even
+# when the orchestrator does not set it.
 ENV ASPNETCORE_URLS=http://+:8080 \
+    ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_EnableDiagnostics=0
 
 # Entrypoint: Execute the native binary directly

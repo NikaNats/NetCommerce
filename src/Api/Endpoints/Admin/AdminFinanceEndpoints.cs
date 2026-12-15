@@ -56,7 +56,7 @@ public class AdminFinanceEndpoints : IEndpointGroup
         HttpContext httpContext)
     {
         page = page < 1 ? 1 : page;
-        pageSize = pageSize < 1 ? 50 : pageSize;
+        pageSize = pageSize < 1 ? 50 : Math.Min(pageSize, 200);
 
         var sessions = await sessionRepo.GetSessionsInDateRangeAsync(
             startDate ?? DateTime.UtcNow.AddDays(-30),
@@ -69,11 +69,14 @@ public class AdminFinanceEndpoints : IEndpointGroup
             filtered = filtered.Where(s => s.Status == status.Value);
         }
 
-        var result = filtered
-            .OrderByDescending(s => s.CalculatedForDate)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToList();
+        var ordered = filtered.OrderByDescending(s => s.CalculatedForDate).ToList();
+
+        // Long skip arithmetic: (page-1)*pageSize overflowed int for huge
+        // page values and wrapped negative instead of returning an empty page.
+        var skip = (long)(page - 1) * pageSize;
+        var result = skip >= ordered.Count
+            ? []
+            : ordered.Skip((int)skip).Take(pageSize).ToList();
 
         return Results.Ok(result);
     }

@@ -92,7 +92,9 @@ public static class OrderReadEndpoints
             order.ShippedAt,
             order.DeliveredAt,
             order.CancelledAt,
-            order.CancellationReason));
+            order.CancellationReason,
+            order.TotalAmount,
+            order.Currency));
     }
 }
 
@@ -110,11 +112,15 @@ public static class OrderReadEndpoints
 /// <param name="DeliveredAt">When it was delivered, or null.</param>
 /// <param name="CancelledAt">When it was cancelled, or null.</param>
 /// <param name="CancellationReason">Why it was cancelled, or null.</param>
+/// <param name="TotalAmount">The server-priced total actually charged.</param>
+/// <param name="Currency">ISO currency of <paramref name="TotalAmount" />.</param>
 /// <remarks>
 /// <para>
 ///     Deliberately minimal: no addresses, no payment identifiers, no items. The
 ///     order page needs status and timeline, and every extra field is one more piece
-///     of customer data exposed to a storefront render.
+///     of customer data exposed to a storefront render. TotalAmount/Currency are
+///     the owner's own charged total (owner-checked above) — without them the
+///     customer could never see the amount checkout actually charged.
 /// </para>
 /// <para>
 ///     <c>Status</c> is the persisted enum, NOT the saga's free-form push strings.
@@ -132,4 +138,6 @@ public record OrderResponse(
     DateTime? ShippedAt,
     DateTime? DeliveredAt,
     DateTime? CancelledAt,
-    string? CancellationReason);
+    string? CancellationReason,
+    decimal TotalAmount = 0m,
+    string? Currency = null);

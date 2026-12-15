@@ -221,7 +221,12 @@ public class PaymentWebhookEndpoints : IEndpoint
         return new ProcessExternalPaymentConfirmation(
             intent.Id,
             "Succeeded",
-            stripeEvent.Id
+            stripeEvent.Id,
+            // Amount actually received (falls back to the authorized amount):
+            // the handler refuses to complete the ledger payment when the
+            // captured amount/currency disagrees with what we charged for.
+            AmountSubunits: intent.AmountReceived > 0 ? intent.AmountReceived : intent.Amount,
+            Currency: intent.Currency.ToUpperInvariant()
         );
     }
 
@@ -309,7 +314,8 @@ public class PaymentWebhookEndpoints : IEndpoint
             Reason: dispute.Reason,
             Status: dispute.Status,
             StripeEventId: stripeEvent.Id,
-            EvidenceDueBy: dispute.EvidenceDetails?.DueBy);
+            EvidenceDueBy: dispute.EvidenceDetails?.DueBy,
+            PaymentIntentId: dispute.PaymentIntentId);
     }
 
     private static ProcessStripeDisputeUpdated CreateDisputeUpdatedCommand(Event stripeEvent, ILogger logger)
@@ -326,7 +332,8 @@ public class PaymentWebhookEndpoints : IEndpoint
             DisputeId: dispute.Id,
             ChargeId: dispute.ChargeId,
             Status: dispute.Status,
-            StripeEventId: stripeEvent.Id);
+            StripeEventId: stripeEvent.Id,
+            PaymentIntentId: dispute.PaymentIntentId);
     }
 }
 

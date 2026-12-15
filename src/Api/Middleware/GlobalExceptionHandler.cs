@@ -32,6 +32,11 @@ public sealed class GlobalExceptionHandler(
         var (statusCode, errorCode) = exception switch
         {
             ValidationException => (StatusCodes.Status400BadRequest, "VALIDATION_FAILED"),
+            // ArgumentException/ArgumentOutOfRangeException are how domain and
+            // application guards reject invalid caller input throughout this
+            // codebase (e.g. BasketPricer quantity, Money invariants). Without
+            // this arm they surfaced as HTTP 500 for a client error.
+            ArgumentException => (StatusCodes.Status400BadRequest, "VALIDATION_FAILED"),
             UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "UNAUTHORIZED"),
             KeyNotFoundException => (StatusCodes.Status404NotFound, "RESOURCE_NOT_FOUND"),
             DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "CONCURRENCY_CONFLICT"),

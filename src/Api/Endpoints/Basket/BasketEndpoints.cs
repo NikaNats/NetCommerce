@@ -109,6 +109,7 @@ public class BasketEndpoints : IEndpointGroup
         UpdateQuantityRequest request,
         HttpContext context,
         IBasketRepository basketRepository,
+        IProductPriceSource priceSource,
         CancellationToken cancellationToken)
     {
         var customerId = GetCustomerId(context);
@@ -118,6 +119,26 @@ public class BasketEndpoints : IEndpointGroup
             return Results.NotFound("Basket not found");
 
         basket.UpdateItemQuantity(productId, request.Quantity);
+
+        // Reprice the touched line from the catalog: the basket snapshot was
+        // taken at add-time, and checkout rejects (409) when it disagrees
+        // with the current price. Without repricing here, a quantity edit
+        // "reviewed" the same stale price forever — a permanent loop whose
+        // only escape was removing and re-adding the item.
+        var line = basket.Items.FirstOrDefault(i => i.ProductId == productId);
+        if (line is not null)
+        {
+            var pricing = await priceSource.GetPricingAsync(productId, cancellationToken);
+            if (pricing.HasValue)
+            {
+                line.Price = pricing.Value.Price.Amount;
+                line.Currency = pricing.Value.Price.Currency;
+                line.ProductName = pricing.Value.Name;
+                line.Sku = pricing.Value.Sku;
+                line.ImageUrl = pricing.Value.ImageUrl;
+            }
+        }
+
         return await SaveAndRespondAsync(basket, basketRepository, cancellationToken);
     }
 

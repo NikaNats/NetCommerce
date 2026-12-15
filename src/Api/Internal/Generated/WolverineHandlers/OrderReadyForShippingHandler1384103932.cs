@@ -33,7 +33,7 @@ namespace Internal.Generated.WolverineHandlers
             * 
             * 
             * 
-            * Dependency: Descriptor: ServiceType: NetCommerce.Kernel.Application.IUnitOfWork Lifetime: Scoped ImplementationFactory: ?.?
+            * Dependency: Descriptor: ServiceType: NetCommerce.Kernel.Application.IUnitOfWork Lifetime: Scoped ServiceKey: ShippingDbContext KeyedImplementationFactory: ?.?
             * The service registration for NetCommerce.Kernel.Application.IUnitOfWork is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var shippingService = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Shipping.Application.Services.IShippingService>(serviceScope.ServiceProvider);
