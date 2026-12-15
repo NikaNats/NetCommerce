@@ -1,0 +1,8 @@
+# Normalize line endings: LF in the repository regardless of the client's
+# core.autocrlf setting (Windows checkouts may use CRLF in the worktree).
+# Without this, a contributor with autocrlf=false commits CRLF blobs and
+# every subsequent diff becomes whole-file churn.
+* text=auto
+
+# Shell scripts must stay LF even on Windows checkouts (bash/make break on CRLF).
+*.sh text eol=lf
