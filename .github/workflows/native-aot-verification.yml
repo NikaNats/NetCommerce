@@ -309,6 +309,7 @@ jobs:
             -e "Keycloak__Realm=netcommerce" \
             -e "Auth__RequireHttpsMetadata=false" \
             -e "Auth__ClientSecret=smoke-test-client-secret-not-a-secret" \
+            -e "RealtimeHub__SigningKey=smoke-realtime-hub-signing-key-not-a-secret-0000" \
             -e "Stripe__SecretKey=sk_test_smoke000000000000000000000000" \
             -e "Stripe__WebhookSecret=whsec_smoke000000000000000000000000" \
             -e "Stripe__AllowTestModeInProduction=true" \

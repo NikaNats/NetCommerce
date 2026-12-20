@@ -350,9 +350,10 @@ public class PartitionedStockHandlerTests : IAsyncLifetime
             var result = await ReserveInventoryHandler.Handle(
                 command, _dbContext, _reserveLogger, CancellationToken.None);
 
+            await CommitLikePipelineAsync(_dbContext);
+
             if (result is InventoryReserved)
             {
-                await _dbContext.SaveChangesAsync();
                 successCount++;
             }
             else
@@ -386,7 +387,7 @@ public class PartitionedStockHandlerTests : IAsyncLifetime
             [new OrderItemReservation(productId, 5, "PS5-CONSOLE")]);
         var reserveResult = await ReserveInventoryHandler.Handle(
             reserveCommand, _dbContext, _reserveLogger, CancellationToken.None);
-        await _dbContext.SaveChangesAsync();
+        await CommitLikePipelineAsync(_dbContext);
 
         reserveResult.ShouldBeOfType<InventoryReserved>();
 
@@ -403,7 +404,7 @@ public class PartitionedStockHandlerTests : IAsyncLifetime
         var confirmCommand = new ConfirmInventoryCommand(orderId, transactionId);
         var confirmResult = await PartitionedConfirmInventoryHandler.Handle(
             confirmCommand, _dbContext, _confirmLogger, CancellationToken.None);
-        await _dbContext.SaveChangesAsync();
+        await CommitLikePipelineAsync(_dbContext);
 
         confirmResult.ShouldBeOfType<InventoryConfirmed>();
 
@@ -436,7 +437,7 @@ public class PartitionedStockHandlerTests : IAsyncLifetime
             [new OrderItemReservation(productId, 5, "PS5-CONSOLE")]);
         await ReserveInventoryHandler.Handle(
             reserveCommand, _dbContext, _reserveLogger, CancellationToken.None);
-        await _dbContext.SaveChangesAsync();
+        await CommitLikePipelineAsync(_dbContext);
 
         // Verify state after reservation
         _dbContext.ChangeTracker.Clear();
@@ -449,7 +450,7 @@ public class PartitionedStockHandlerTests : IAsyncLifetime
         var releaseCommand = new ReleaseInventoryReservationCommand(orderId, "Payment failed");
         await PartitionedReleaseInventoryHandler.Handle(
             releaseCommand, _dbContext, _releaseLogger, CancellationToken.None);
-        await _dbContext.SaveChangesAsync();
+        await CommitLikePipelineAsync(_dbContext);
 
         // Verify state after release
         _dbContext.ChangeTracker.Clear();
@@ -514,6 +515,23 @@ public class PartitionedStockHandlerTests : IAsyncLifetime
         await AssertNoOversellAsync(productId, results.Count(ok => ok));
     }
 
+    /// <summary>
+    ///     The stock handlers open a transaction and leave the commit to the
+    ///     Wolverine pipeline (transactional middleware + outbox). These tests call
+    ///     the handlers directly, so they do the pipeline's part: save and commit.
+    ///     Without it the next handler on the same context fails with "already in a
+    ///     transaction", and work on a disposed context is rolled back.
+    /// </summary>
+    private static async Task CommitLikePipelineAsync(InventoryDbContext db)
+    {
+        await db.SaveChangesAsync();
+        if (db.Database.CurrentTransaction is { } transaction)
+        {
+            await transaction.CommitAsync();
+            await transaction.DisposeAsync();
+        }
+    }
+
     private async Task<Guid> SeedContendedStockAsync()
     {
         var productId = Guid.NewGuid();
@@ -531,7 +549,9 @@ public class PartitionedStockHandlerTests : IAsyncLifetime
             await gate.WaitAsync();
             try
             {
-                return await reserve(db);
+                var reserved = await reserve(db);
+                await CommitLikePipelineAsync(db);
+                return reserved;
             }
             catch (DbUpdateConcurrencyException)
             {
