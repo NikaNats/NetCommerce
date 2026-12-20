@@ -58,7 +58,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
             new(productId, 2, productPrice)
         };
 
-        var command = new CreateOrderCommand(customerId, "customer@test.com", "Test Customer", items, shippingAddress, billingAddress, "CreditCard", Guid.NewGuid().ToString());
+        var command = new CreateOrderCommand(customerId, "customer@test.com", "Test Customer", items, shippingAddress, billingAddress, "pm_card_visa", Guid.NewGuid().ToString());
 
         // Act - Execute with tracking and get the result
         var (tracked, result) = await Fixture.Host.InvokeMessageAndWaitAsync<Result<Guid>>(command);
@@ -99,7 +99,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
             new(productId, 1, productPrice)
         };
 
-        var createCommand = new CreateOrderCommand(customerId, "customer@test.com", "Test Customer", items, shippingAddress, billingAddress, "CreditCard", Guid.NewGuid().ToString());
+        var createCommand = new CreateOrderCommand(customerId, "customer@test.com", "Test Customer", items, shippingAddress, billingAddress, "pm_card_visa", Guid.NewGuid().ToString());
         var (_, createResult) = await Fixture.Host.InvokeMessageAndWaitAsync<Result<Guid>>(createCommand);
         createResult.IsSuccess.ShouldBeTrue();
 

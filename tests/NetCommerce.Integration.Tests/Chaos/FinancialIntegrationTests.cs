@@ -198,6 +198,9 @@ public class FinancialIntegrationTests : IntegrationTestBase
             new ReservedItem(Guid.NewGuid(), saga.Items[0].ProductId, saga.Items[0].Quantity)
         ]), logger);
 
+        // Simulate: Grace period elapsed (the saga only locks stock from InGracePeriod)
+        saga.Handle(new GracePeriodTimeout { Id = orderId }, logger);
+
         // Simulate: Inventory locked
         saga.Handle(new InventoryLocked(orderId, [
             new ReservedItem(Guid.NewGuid(), saga.Items[0].ProductId, saga.Items[0].Quantity)
