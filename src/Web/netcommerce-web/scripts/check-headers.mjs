@@ -72,7 +72,12 @@ console.log('\n=== the load-bearing directive ===');
 // would let the socket (or an exfiltration fetch) reach an arbitrary host.
 const connectSrc = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('connect-src'));
 const connectSources = (connectSrc ?? '').replace(/^connect-src\s+/, '').split(/\s+/).filter(Boolean);
-const extraSources = connectSources.filter((s) => s !== "'self'");
+// Stripe.js tokenizes the card directly against api.stripe.com (PCI SAQ A), so
+// that one fixed origin is allowed by name and excluded from the API-pair check.
+const ALLOWED_THIRD_PARTY = new Set(['https://api.stripe.com']);
+const extraSources = connectSources.filter(
+  (s) => s !== "'self'" && !ALLOWED_THIRD_PARTY.has(s),
+);
 check(
   "connect-src is anchored at 'self'",
   connectSources.includes("'self'"),
