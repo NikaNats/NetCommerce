@@ -41,7 +41,8 @@ public static class GetOrderByIdHandler
             order.CancelledAt,
             order.CancellationReason,
             order.TotalAmount?.Amount ?? 0m,
-            order.TotalAmount?.Currency);
+            order.TotalAmount?.Currency,
+            order.ShippingCost?.Amount ?? 0m);
     }
 }
 

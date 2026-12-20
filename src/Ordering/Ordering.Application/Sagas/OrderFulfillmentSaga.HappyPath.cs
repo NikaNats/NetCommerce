@@ -17,12 +17,25 @@ public sealed partial class OrderFulfillmentSaga
     ///     This implements the "Strong Reservation Before Grace Period" pattern.
     /// </summary>
     public (
-        OrderStatusChanged Notification,
-        GracePeriodTimeout Timer
+        OrderStatusChanged? Notification,
+        GracePeriodTimeout? Timer
         ) Handle(
         InventoryReserved @event,
         ILogger<OrderFulfillmentSaga> logger)
     {
+        // STRICT STATE GUARD: a redelivered InventoryReserved arriving after the
+        // saga moved on (paying, confirming, compensating) used to reset State to
+        // InGracePeriod and schedule a second grace timer, re-running lock and
+        // payment for an order that was already being charged or refunded.
+        if (State != OrderFulfillmentState.ReservingInventory)
+        {
+            logger.LogInformation(
+                "Ignoring InventoryReserved for Order {OrderId} in state {State} (duplicate or late).",
+                Id,
+                State);
+            return (null, null);
+        }
+
         logger.LogInformation(
             "Inventory reserved for Order {OrderId}. Reserved {ItemCount} items. " +
             "Starting 5-minute grace period with stock secured.",
@@ -51,12 +64,24 @@ public sealed partial class OrderFulfillmentSaga
     ///     Handles successful lock of inventory for payment; proceeds to payment processing.
     /// </summary>
     public (
-        RequestPaymentCommand PaymentCommand,
-        PaymentTimeoutMessage Timeout
+        RequestPaymentCommand? PaymentCommand,
+        PaymentTimeoutMessage? Timeout
         ) Handle(
         InventoryLocked @event,
         ILogger<OrderFulfillmentSaga> logger)
     {
+        // STRICT STATE GUARD: only the lock step may start payment. A duplicate
+        // InventoryLocked must not issue a second RequestPaymentCommand or move a
+        // compensating saga back to ProcessingPayment.
+        if (State != OrderFulfillmentState.LockingInventory)
+        {
+            logger.LogInformation(
+                "Ignoring InventoryLocked for Order {OrderId} in state {State} (duplicate or late).",
+                Id,
+                State);
+            return (null, null);
+        }
+
         logger.LogInformation(
             "Inventory locked for payment for Order {OrderId}. Proceeding to payment.",
             Id);
@@ -112,12 +137,28 @@ public sealed partial class OrderFulfillmentSaga
     ///     This event is triggered by webhook confirmation, not by API response.
     /// </summary>
     public (
-        ConfirmInventoryCommand ConfirmCommand,
-        InventoryConfirmationTimeoutMessage Timeout
+        ConfirmInventoryCommand? ConfirmCommand,
+        InventoryConfirmationTimeoutMessage? Timeout
         ) Handle(
         PaymentSucceeded @event,
         ILogger<OrderFulfillmentSaga> logger)
     {
+        // STRICT STATE GUARD: a duplicate PaymentSucceeded arriving while the
+        // saga is compensating (customer cancelled after payment, refund in
+        // flight) used to flip it back to ConfirmingInventory, so the refunded
+        // order went on to deduct stock and finalize.
+        if (State != OrderFulfillmentState.ProcessingPayment)
+        {
+            logger.LogWarning(
+                "Ignoring PaymentSucceeded for Order {OrderId} in state {State}. Paid={IsPaid}. " +
+                "TransactionId: {TransactionId}.",
+                Id,
+                State,
+                IsPaid,
+                @event.ExternalTransactionId);
+            return (null, null);
+        }
+
         logger.LogInformation(
             "Payment succeeded for Order {OrderId}. TransactionId: {TransactionId}. " +
             "Confirming inventory. (Confirmed via webhook)",
@@ -140,10 +181,22 @@ public sealed partial class OrderFulfillmentSaga
     ///     Handles successful inventory confirmation.
     ///     Completes the saga successfully.
     /// </summary>
-    public (FinalizeOrderCommand, OrderStatusChanged) Handle(
+    public (FinalizeOrderCommand?, OrderStatusChanged?) Handle(
         InventoryConfirmed @event,
         ILogger<OrderFulfillmentSaga> logger)
     {
+        // STRICT STATE GUARD: a late InventoryConfirmed must not complete (and
+        // purge) a saga that is compensating: that would drop the pending
+        // refund's RefundCompleted/RefundFailed tracking.
+        if (State != OrderFulfillmentState.ConfirmingInventory)
+        {
+            logger.LogWarning(
+                "Ignoring InventoryConfirmed for Order {OrderId} in state {State} (duplicate or late).",
+                Id,
+                State);
+            return (null, null);
+        }
+
         logger.LogInformation(
             "Inventory confirmed for Order {OrderId}. Order fulfillment completed successfully!",
             Id);

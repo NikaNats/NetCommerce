@@ -48,8 +48,8 @@
       },
       "FastExpressionCompiler": {
         "type": "Transitive",
-        "resolved": "5.4.1",
-        "contentHash": "nqMykMspK5cQd35Y8ulQzAujxCcCwZVUne32pC5xNpXqrbPCuKOPMWkKHJ3LveAZPm6dsVvump0TJ1SZ9RzfTQ=="
+        "resolved": "6.0.0",
+        "contentHash": "EvY3eiWFnSYAUd4F4zvt3VTe8z75XxfqEUW3Fp2SsM1El4rfSNzah49/DLk6VlkL5yOLHZXf6XL19HQrcgTDxg=="
       },
       "ImTools": {
         "type": "Transitive",
@@ -58,16 +58,16 @@
       },
       "JasperFx.Events": {
         "type": "Transitive",
-        "resolved": "2.102.0",
-        "contentHash": "xDAgHYqNwiX4+S6gnevMNhLjI03NRUb2gGqIpAHTd0CXcprcqGb4nivvExHgPoAEh5H0HFNJvn6fVjNGrhhSZg==",
+        "resolved": "3.30.0",
+        "contentHash": "63phSeWKS8hQvI/7iL5qChUA7eP2vUKhQuPf0Yuad+w4E6mWkLiryOlZYhLSWWxcB92smOGTfucTJPPQDzBWcQ==",
         "dependencies": {
-          "JasperFx": "2.102.0"
+          "JasperFx": "3.30.0"
         }
       },
       "JasperFx.SourceGenerator": {
         "type": "Transitive",
-        "resolved": "2.102.0",
-        "contentHash": "gvaAyjd2cDZDfSMtEHwZhGQnhJeoQsVNLTP6NkB5tJ/zcB70jOzKFtC0OJI4pgK7W38vdHQuoCJQl1+nCPgghA=="
+        "resolved": "3.30.0",
+        "contentHash": "asVr2400AIxd1JEDxU37NoFNdoJcBB0Oh/OfzduooY7sEPeoa3rc8zvJV3f/Os0jbqx3RnE32IffnVa6UYbqxw=="
       },
       "Microsoft.AspNetCore.Connections.Abstractions": {
         "type": "Transitive",
@@ -143,13 +143,13 @@
       },
       "Microsoft.Bcl.TimeProvider": {
         "type": "Transitive",
-        "resolved": "10.0.0",
-        "contentHash": "bUubrBD6tRJE3V1kvRloYc6NymH3R5oFKjAS9e0ELNx6u0ZR+zjps9dDQyjgqN/rArzl7f+21KGszj3YRN7F2Q=="
+        "resolved": "11.0.0",
+        "contentHash": "DEP/Dr6xiUv+hlFIdrbwYWdwVJ25D8IRZ7P7pLd+LgziWvfzLbPHvQn4UvB3CmaEVxpJuP/bNu4gLe5s9T4RXg=="
       },
       "Microsoft.Extensions.Caching.Memory": {
         "type": "Transitive",
-        "resolved": "10.0.0",
-        "contentHash": "krK19MKp0BNiR9rpBDW7PKSrTMLVlifS9am3CVc4O1Jq6GWz0o4F+sw5OSL4L3mVd56W8l6JRgghUa2KB51vOw=="
+        "resolved": "11.0.0",
+        "contentHash": "w0nn5qRLxZC2T3sSmXj5PhrBFpGFCSFxg7E/zBi4lne0wZcZPY8of3qQDowqGobMZ3PW5qJnM1Q8fmGjL2B6Iw=="
       },
       "Microsoft.Extensions.Configuration": {
         "type": "Transitive",
@@ -223,8 +223,8 @@
       },
       "Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions": {
         "type": "Transitive",
-        "resolved": "10.0.0",
-        "contentHash": "jAhZbzDa117otUBMuQQ6JzSfuDbBBrfOs5jw5l7l9hKpzt+LjYKVjSauXG2yV9u7BqUSLUtKLwcerDQDeQ+0Xw=="
+        "resolved": "11.0.0",
+        "contentHash": "O6Yxj7A2ciRF2NdG80gCAFhWSiVJ0bps+QyFhjWmV/zJktD8NFuEawmm7byrQ/y4oWifs5M6zk4/klEKC1xf5Q=="
       },
       "Microsoft.Extensions.Features": {
         "type": "Transitive",
@@ -308,8 +308,8 @@
       },
       "Microsoft.Extensions.ObjectPool": {
         "type": "Transitive",
-        "resolved": "10.0.2",
-        "contentHash": "kpCp4m7nwJVBcRKWXYHdVK/W0dkKyyFOjCmKVdO+zKThWvUxP1V+jVEP9FGpqRu4GPl9041SEXu2f+U/l825nQ=="
+        "resolved": "11.0.0",
+        "contentHash": "RdBrj+XP4290tK/fegTdMQQkHLflX6ir2NagnjOGbi8T4QF+Vsz8To11xp2zy6sjp7eQVv/XXYGH2hZ43FED/w=="
       },
       "Microsoft.Extensions.Options.ConfigurationExtensions": {
         "type": "Transitive",
@@ -382,11 +382,6 @@
         "resolved": "11.0.1",
         "contentHash": "Wv979ZuULHO6tPZKue5W5BHfDUQ5CraE5R5YlcFyzruqTssOT4ePSmo1Y6aTCHZu3WF6LukqeXQ+OOKwsgvxXg=="
       },
-      "System.Linq.Dynamic.Core": {
-        "type": "Transitive",
-        "resolved": "1.7.4",
-        "contentHash": "2VJGKUdPjA59aqv/ehvBS+oVoFQqqsiVZlbcyDmuwypgy96Ss1/b8U13Yufk0TXtzveMWAPQAfnZzH+bs1r7Vw=="
-      },
       "System.Memory.Data": {
         "type": "Transitive",
         "resolved": "1.0.2",
@@ -397,13 +392,18 @@
         "resolved": "4.7.0",
         "contentHash": "ehYW0m9ptxpGWvE4zgqongBVWpSDU/JCFD4K7krxkQwSz/sFQjEXCUqpvencjy6DYDbn7Ig09R8GFffu8TtneQ=="
       },
+      "WolverineFx.Analyzers": {
+        "type": "Transitive",
+        "resolved": "7.2.0",
+        "contentHash": "VTWqTfwp49nY1K0aqXwVXN/oook1HQUBcQ4T9+GTwOAx+1KOD3pVwzQuvJriQ3hYFyMNgZBaopwWg3tkaACrag=="
+      },
       "netcommerce.domain.shared": {
         "type": "Project",
         "dependencies": {
           "NetCommerce.Kernel.Application": "[1.0.0, )",
           "NetCommerce.Kernel.Core": "[1.0.0, )",
-          "WolverineFx": "[6.68.2, )",
-          "WolverineFx.SignalR": "[6.68.2, )"
+          "WolverineFx": "[7.2.0, )",
+          "WolverineFx.SignalR": "[7.2.0, )"
         }
       },
       "netcommerce.kernel.application": {
@@ -431,19 +431,18 @@
       },
       "JasperFx": {
         "type": "CentralTransitive",
-        "requested": "[2.102.0, )",
-        "resolved": "2.102.0",
-        "contentHash": "C0d8tXlR1avOvaBpYWri0VzJtpgfmVkK8opXAu2A7fVxsxPVof1xIQj+s0qAOSN8uav7E18iMA6Xhfamh267jg==",
+        "requested": "[3.32.1, )",
+        "resolved": "3.32.1",
+        "contentHash": "nRZVx6HjkC1Ja9e6vqx35DtB2wkxTGREx3iTTrNCBqvIcI4ZPw8DvZ7GJ3arubTE847fG6328o+4ajrEB2hjyA==",
         "dependencies": {
-          "FastExpressionCompiler": "5.4.1",
+          "FastExpressionCompiler": "6.0.0",
           "ImTools": "4.0.0",
-          "Microsoft.Bcl.TimeProvider": "10.0.0",
-          "Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions": "10.0.0",
-          "Microsoft.Extensions.Hosting": "10.0.0",
-          "Microsoft.Extensions.ObjectPool": "10.0.0",
+          "Microsoft.Bcl.TimeProvider": "11.0.0",
+          "Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Hosting": "11.0.0",
+          "Microsoft.Extensions.ObjectPool": "11.0.0",
           "Polly.Core": "8.6.5",
-          "Spectre.Console": "0.55.0",
-          "System.Linq.Dynamic.Core": "1.7.4"
+          "Spectre.Console": "0.55.0"
         }
       },
       "Microsoft.AspNetCore.SignalR.Client": {
@@ -482,33 +481,34 @@
       },
       "WolverineFx": {
         "type": "CentralTransitive",
-        "requested": "[6.68.2, )",
-        "resolved": "6.68.2",
-        "contentHash": "bKt97AV3Dxiv/xGSBCEZMHH3tmqXU8ctv+hS7M3xFT1ImFSepta9uvVm+mLpitXToVh1tQuU592GzdUy7HX1cQ==",
+        "requested": "[7.2.0, )",
+        "resolved": "7.2.0",
+        "contentHash": "VjIs6fCdJA4vNdrgo+0fV/E0Xi5t+UnTYu7OTVcMmocKGYDVtUkTK5GZmZw6dsKjl8WjJD2KfUCLUSbztKv/FQ==",
         "dependencies": {
           "Cronos": "0.11.0",
-          "JasperFx": "2.102.0",
-          "JasperFx.Events": "2.102.0",
-          "JasperFx.SourceGenerator": "2.102.0",
-          "Microsoft.Extensions.Caching.Memory": "10.0.0",
-          "Microsoft.Extensions.Configuration": "10.0.0",
-          "Microsoft.Extensions.Configuration.Binder": "10.0.0",
-          "Microsoft.Extensions.Configuration.Json": "10.0.0",
-          "Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions": "10.0.0",
-          "Microsoft.Extensions.Hosting": "10.0.0",
-          "Microsoft.Extensions.ObjectPool": "10.0.2",
-          "NewId": "4.0.1"
+          "JasperFx": "3.30.0",
+          "JasperFx.Events": "3.30.0",
+          "JasperFx.SourceGenerator": "3.30.0",
+          "Microsoft.Extensions.Caching.Memory": "11.0.0",
+          "Microsoft.Extensions.Configuration": "11.0.0",
+          "Microsoft.Extensions.Configuration.Binder": "11.0.0",
+          "Microsoft.Extensions.Configuration.Json": "11.0.0",
+          "Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Hosting": "11.0.0",
+          "Microsoft.Extensions.ObjectPool": "11.0.0",
+          "NewId": "4.0.1",
+          "WolverineFx.Analyzers": "7.2.0"
         }
       },
       "WolverineFx.SignalR": {
         "type": "CentralTransitive",
-        "requested": "[6.68.2, )",
-        "resolved": "6.68.2",
-        "contentHash": "IGNVC4Zierb65/L89YnvJZ11AxQ0gSQM/P7FmW3zJu/L5vMIIFFb3WCksuwuXkWtEeShoNzBZ8/irUf6aFMOWw==",
+        "requested": "[7.2.0, )",
+        "resolved": "7.2.0",
+        "contentHash": "yCo7esju3u5fNvXg1KLz5yLTbnUiCdTMIvaY3aWq0ROePdK7tOy/KNSELk0FAw0fHBkWYykNZmO8waD5yGOVrg==",
         "dependencies": {
-          "Microsoft.AspNetCore.SignalR.Client": "10.0.13",
+          "Microsoft.AspNetCore.SignalR.Client": "11.0.0",
           "Microsoft.Azure.SignalR": "1.32.0",
-          "WolverineFx": "6.68.2"
+          "WolverineFx": "7.2.0"
         }
       }
     }

@@ -31,7 +31,7 @@
     <PackageReference Include="WireMock.Net"/>
     <PackageReference Include="WolverineFx.RuntimeCompilation" />
     <!-- Direct reference: the fixture calls PersistMessagesWithPostgresql (this
-         assembly's extension) and Wolverine 6.68+ saga codegen emits
+         assembly's extension) and Wolverine saga codegen emits
          Wolverine.Postgresql.Internals.DatabaseSagaSchema. -->
     <PackageReference Include="WolverineFx.Postgresql" />
     <PackageReference Include="WolverineFx.EntityFrameworkCore"/>

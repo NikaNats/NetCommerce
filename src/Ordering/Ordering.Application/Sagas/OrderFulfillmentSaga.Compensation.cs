@@ -91,20 +91,50 @@ public sealed partial class OrderFulfillmentSaga
 
     /// <summary>
     ///     Handles inventory reservation failure.
-    ///     Compensation: None needed (nothing was reserved or charged yet).
+    ///     Arrives from two steps: the initial reservation (nothing held yet) and
+    ///     the lock-for-payment step after the grace period (a lock failure is
+    ///     reported with the same event). In the lock case some lines may already
+    ///     be locked as PendingPayment, which holds stock for 30 minutes, so the
+    ///     reservation must be released explicitly.
     /// </summary>
-    public (FailOrderCommand, OrderStatusChanged) Handle(
+    public (
+        ReleaseInventoryReservationCommand? ReleaseCommand,
+        FailOrderCommand? FailCommand,
+        OrderStatusChanged? Notification
+        ) Handle(
         InventoryReservationFailed @event,
         ILogger<OrderFulfillmentSaga> logger)
     {
+        // STRICT STATE GUARD: a stale failure arriving once payment is running
+        // (or after a cancellation moved the saga to Compensating) must not fail
+        // an order that may already be charged without refunding it.
+        if (State is not OrderFulfillmentState.ReservingInventory
+            and not OrderFulfillmentState.LockingInventory)
+        {
+            logger.LogWarning(
+                "Ignoring InventoryReservationFailed for Order {OrderId} in state {State}. Reason: {Reason}",
+                Id,
+                State,
+                @event.Reason);
+            return (null, null, null);
+        }
+
         logger.LogWarning(
-            "Inventory reservation failed for Order {OrderId}. Reason: {Reason}. " +
+            "Inventory reservation failed for Order {OrderId} in state {State}. Reason: {Reason}. " +
             "Unavailable products: {UnavailableProducts}",
             Id,
+            State,
             @event.Reason,
             @event.UnavailableProductIds != null
                 ? string.Join(", ", @event.UnavailableProductIds)
                 : "N/A");
+
+        // The lock step runs after InventoryReserved: release whatever this
+        // order still holds (the release handler resolves reservations by
+        // OrderId and is a no-op for terminal ones).
+        ReleaseInventoryReservationCommand? releaseCommand = State == OrderFulfillmentState.LockingInventory
+            ? new ReleaseInventoryReservationCommand(Id, $"Inventory lock failed: {@event.Reason}")
+            : null;
 
         // Update state
         State = OrderFulfillmentState.Failed;
@@ -118,7 +148,7 @@ public sealed partial class OrderFulfillmentSaga
         var failCommand = new FailOrderCommand(Id, @event.Reason);
         var notification = new OrderStatusChanged(Id, "Error", "Sorry, some items are out of stock.");
 
-        return (failCommand, notification);
+        return (releaseCommand, failCommand, notification);
     }
 
     /// <summary>
@@ -126,13 +156,27 @@ public sealed partial class OrderFulfillmentSaga
     ///     Compensation: Release inventory reservation.
     /// </summary>
     public (
-        ReleaseInventoryReservationCommand ReleaseCommand,
-        FailOrderCommand FailCommand,
-        OrderStatusChanged Notification
+        ReleaseInventoryReservationCommand? ReleaseCommand,
+        FailOrderCommand? FailCommand,
+        OrderStatusChanged? Notification
         ) Handle(
         PaymentFailed @event,
         ILogger<OrderFulfillmentSaga> logger)
     {
+        // STRICT STATE GUARD: PaymentFailed is only meaningful while payment is
+        // in flight. A stale/out-of-order failure arriving after PaymentSucceeded
+        // previously released stock and cancelled a PAID order with no refund.
+        if (State != OrderFulfillmentState.ProcessingPayment)
+        {
+            logger.LogWarning(
+                "Ignoring PaymentFailed for Order {OrderId} in state {State}. Paid={IsPaid}. Reason: {Reason}",
+                Id,
+                State,
+                IsPaid,
+                @event.Reason);
+            return (null, null, null);
+        }
+
         logger.LogWarning(
             "Payment failed for Order {OrderId}. Reason: {Reason}, ErrorCode: {ErrorCode}. " +
             "Initiating compensating action: releasing inventory.",
@@ -177,15 +221,27 @@ public sealed partial class OrderFulfillmentSaga
     ///     the saga alive but stuck.
     /// </summary>
     public (
-        RefundPaymentCommand RefundCommand,
-        ReleaseInventoryReservationCommand ReleaseCommand,
-        FailOrderCommand FailCommand,
-        OrderStatusChanged Notification,
-        CompensationStalledTimeoutMessage StallTimeout
+        RefundPaymentCommand? RefundCommand,
+        ReleaseInventoryReservationCommand? ReleaseCommand,
+        FailOrderCommand? FailCommand,
+        OrderStatusChanged? Notification,
+        CompensationStalledTimeoutMessage? StallTimeout
         ) Handle(
         InventoryConfirmationFailed @event,
         ILogger<OrderFulfillmentSaga> logger)
     {
+        // STRICT STATE GUARD: a duplicate failure while already compensating
+        // must not issue a second refund + stall timer.
+        if (State != OrderFulfillmentState.ConfirmingInventory)
+        {
+            logger.LogWarning(
+                "Ignoring InventoryConfirmationFailed for Order {OrderId} in state {State}. Reason: {Reason}",
+                Id,
+                State,
+                @event.Reason);
+            return (null, null, null, null, null);
+        }
+
         logger.LogCritical(
             "CRITICAL: Inventory confirmation failed for Order {OrderId} AFTER payment. " +
             "PaymentTransactionId: {TransactionId}. Reason: {Reason}. " +

@@ -686,7 +686,7 @@ public class ContentionStressTests
                             country = "Georgia",
                             postalCode = "0100"
                         },
-                        paymentMethod = "CreditCard"
+                        paymentMethod = "pm_card_visa"
                     }),
                     Encoding.UTF8,
                     "application/json"));

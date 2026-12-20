@@ -22,6 +22,7 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext Lifetime: Scoped ImplementationType: NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext
@@ -37,14 +38,13 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var paymentsDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var requestPaymentCommand = (NetCommerce.Domain.Shared.Events.RequestPaymentCommand)context.Envelope.Message;
 
             
             // GH-3291: enroll the DbContext & IMessagingContext in the outbox so cascaded messages buffer
             // and flush AFTER SaveChangesAsync commits. No explicit transaction is started (Lightweight mode).
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(paymentsDbContext, context, domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(paymentsDbContext, context);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");

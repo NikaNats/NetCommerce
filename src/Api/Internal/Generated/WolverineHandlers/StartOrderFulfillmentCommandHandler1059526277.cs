@@ -38,6 +38,7 @@ namespace Internal.Generated.WolverineHandlers
 
             if (!outgoing1.IsCompleted())
             {
+                ((Wolverine.Saga)outgoing1).LastModified = System.DateTimeOffset.UtcNow;
                 await sagaStorageOfGuidAndOrderFulfillmentSaga_Slim.InsertAsync(outgoing1, cancellation);
             }
 

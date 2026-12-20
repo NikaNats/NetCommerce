@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using NetCommerce.Ordering.Application.Sagas;
+using NetCommerce.Ordering.Domain.Orders;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Domain.Shared.Events;
 using NSubstitute;
@@ -295,9 +296,10 @@ public class OrderFulfillmentSagaTests
         var @event = new InventoryReservationFailed(saga.Id, "Out of stock", unavailableProducts);
 
         // Act
-        var (failCommand, notification) = saga.Handle(@event, _logger);
+        var (releaseCommand, failCommand, notification) = saga.Handle(@event, _logger);
 
         // Assert - No compensation needed (nothing was reserved yet)
+        releaseCommand.ShouldBeNull();
         saga.State.ShouldBe(OrderFulfillmentState.Failed);
         saga.FailureReason.ShouldBe("Out of stock");
         saga.CompletedAt.ShouldNotBeNull();
@@ -484,16 +486,18 @@ public class OrderFulfillmentSagaTests
         // Act
         var result = saga.Handle(timeout, _logger);
 
-        // Assert
+        // Assert - Guarded compensation: the saga stays alive until the refund
+        // outcome arrives, so a failed refund can still escalate.
         result.ShouldNotBeNull();
-        saga.State.ShouldBe(OrderFulfillmentState.Failed);
-        saga.CompletedAt.ShouldNotBeNull();
+        saga.State.ShouldBe(OrderFulfillmentState.Compensating);
+        saga.CompletedAt.ShouldBeNull();
 
-        var (refundCommand, releaseCommand, failCommand, notification) = result.Value;
+        var (refundCommand, releaseCommand, failCommand, notification, stallTimeout) = result.Value;
 
         // Must refund since payment was taken
         refundCommand.ShouldNotBeNull();
         refundCommand.PaymentTransactionId.ShouldBe(saga.PaymentTransactionId!);
+        stallTimeout.ShouldNotBeNull();
 
         releaseCommand.ShouldNotBeNull();
         failCommand.ShouldNotBeNull();
@@ -594,17 +598,18 @@ public class OrderFulfillmentSagaTests
     }
 
     [Fact]
-    public void NotFound_PaymentSucceeded_ShouldLogAndNotThrow()
+    public async Task NotFound_PaymentSucceeded_UnknownOrder_ShouldLogAndNotRefund()
     {
         // Arrange
         var @event = new PaymentSucceeded(Guid.NewGuid(), Guid.NewGuid().ToString(), Money.Create(100m));
         var logger = Substitute.For<ILogger<OrderFulfillmentSaga>>();
+        var orders = Substitute.For<IOrderRepository>();
 
-        // Act & Assert
-        var exception = Record.Exception(() =>
-            OrderFulfillmentSaga.NotFound(@event, logger));
+        // Act
+        var refund = await OrderFulfillmentSaga.NotFound(@event, orders, logger, CancellationToken.None);
 
-        exception.ShouldBeNull();
+        // Assert
+        refund.ShouldBeNull();
     }
 
     [Fact]
@@ -634,9 +639,6 @@ public class OrderFulfillmentSagaTests
 
         Record.Exception(() => OrderFulfillmentSaga.NotFound(
             new InventoryReservationFailed(orderId, "test", null), logger)).ShouldBeNull();
-
-        Record.Exception(() => OrderFulfillmentSaga.NotFound(
-            new PaymentSucceeded(orderId, Guid.NewGuid().ToString(), Money.Create(1m)), logger)).ShouldBeNull();
 
         Record.Exception(() => OrderFulfillmentSaga.NotFound(
             new PaymentFailed(orderId, "test", null), logger)).ShouldBeNull();
@@ -739,9 +741,10 @@ public class OrderFulfillmentSagaTests
         var @event = new InventoryReservationFailed(saga.Id, "Insufficient stock", [Guid.NewGuid()]);
 
         // Act
-        var (_, notification) = saga.Handle(@event, _logger);
+        var (_, _, notification) = saga.Handle(@event, _logger);
 
         // Assert
+        notification.ShouldNotBeNull();
         notification.Status.ShouldBe("Error");
         notification.Message.ShouldContain("stock", Case.Insensitive);
     }

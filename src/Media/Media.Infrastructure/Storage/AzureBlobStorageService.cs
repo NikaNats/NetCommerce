@@ -49,7 +49,9 @@ public sealed class AzureBlobStorageService : IStorageService
 
             // 2. Resolve Container Client (Direct access without redundant CreateIfNotExists call on every upload)
             var containerClient = _blobServiceClient.GetBlobContainerClient(_options.ContainerName);
-            var key = GenerateSafeKey(folder, validatedImage.SafeFileName);
+            // SECURITY: sanitize the caller-supplied folder (drops ".."/"." segments),
+            // matching the presigned-URL path; previously "../" reached the blob key.
+            var key = GenerateSafeKey(ImageInspector.SanitizeFolder(folder), validatedImage.SafeFileName);
             var blobClient = containerClient.GetBlobClient(key);
 
             var blobHttpHeaders = new BlobHttpHeaders

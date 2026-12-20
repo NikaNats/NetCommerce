@@ -43,6 +43,12 @@ public static class ShippingModule
         // Register shipping service
         services.AddScoped<IShippingService, ShippingService>();
 
+        // Customer shipping tariff, quoted to Ordering at checkout.
+        services.Configure<ShippingRateOptions>(configuration.GetSection(ShippingRateOptions.SectionName));
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ShippingRateOptions>, ShippingRateOptionsValidator>();
+        services.AddOptions<ShippingRateOptions>().ValidateOnStart();
+        services.AddScoped<NetCommerce.Domain.Shared.IShippingQuoteService, ShippingQuoteService>();
+
         return services;
     }
 }

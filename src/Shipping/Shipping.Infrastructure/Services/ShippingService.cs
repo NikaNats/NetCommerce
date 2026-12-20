@@ -142,6 +142,68 @@ public sealed class ShippingService : IShippingService
         }
     }
 
+    public async Task<Result> CancelShipmentAsync(
+        Guid orderId,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        var shipment = await _shipmentRepository.GetByOrderIdAsync(orderId, cancellationToken);
+        if (shipment is null)
+        {
+            // No label yet. If OrderReadyForShipping is still queued, the label
+            // it creates is cancelled when Ordering sees the order is Cancelled.
+            _logger.LogInformation("No shipment for cancelled Order {OrderId}; nothing to void.", orderId);
+            return Result.Success();
+        }
+
+        switch (shipment.Status)
+        {
+            case ShipmentStatus.Cancelled or ShipmentStatus.Failed:
+                return Result.Success();
+
+            case ShipmentStatus.InTransit or ShipmentStatus.Delivered:
+                // Too late to void: the customer was refunded but the parcel left.
+                _logger.LogCritical(
+                    "Order {OrderId} was cancelled and refunded but shipment {ShipmentId} ({TrackingNumber}, {Courier}) " +
+                    "is already {Status}. Request a courier intercept/return.",
+                    orderId, shipment.Id, shipment.TrackingNumber, shipment.CourierProvider, shipment.Status);
+                return Result.Failure(new Error(
+                    "Shipping.CannotCancel", $"Shipment is already {shipment.Status}."));
+        }
+
+        var adapter = _courierAdapters.GetValueOrDefault(shipment.CourierProvider);
+        var voided = false;
+        try
+        {
+            voided = adapter is not null
+                && await adapter.CancelLabelAsync(shipment.TrackingNumber, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex,
+                "Courier {Courier} failed to void label {TrackingNumber} for cancelled Order {OrderId}.",
+                shipment.CourierProvider, shipment.TrackingNumber, orderId);
+        }
+
+        if (!voided)
+        {
+            // Still stop the parcel on our side; ops must void the booking by hand.
+            _logger.LogCritical(
+                "Courier label {TrackingNumber} ({Courier}) for cancelled Order {OrderId} could not be voided automatically. " +
+                "Void it in the courier portal.",
+                shipment.TrackingNumber, shipment.CourierProvider, orderId);
+        }
+
+        shipment.Cancel(reason);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        _logger.LogWarning(
+            "Shipment {ShipmentId} for Order {OrderId} cancelled ({Reason}). Courier label voided: {Voided}.",
+            shipment.Id, orderId, reason, voided);
+
+        return Result.Success();
+    }
+
     private ICourierAdapter? SelectCourier(string? preferredCourier)
     {
         if (!string.IsNullOrWhiteSpace(preferredCourier))

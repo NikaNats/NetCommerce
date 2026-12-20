@@ -52,7 +52,7 @@ public class SagaPaymentRefundTests
             .Returns(Result.Success(new RefundResult("re_123", true)));
 
         // Act
-        var result = await SagaPaymentHandlers.Handle(command, _gateway, _refundLogger);
+        var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
 
         // Assert
         var completed = result.ShouldBeOfType<RefundCompleted>();
@@ -69,7 +69,7 @@ public class SagaPaymentRefundTests
             .Returns(Result.Success(new RefundResult("re_123", false, "already refunded")));
 
         // Act
-        var result = await SagaPaymentHandlers.Handle(command, _gateway, _refundLogger);
+        var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
 
         // Assert
         var failed = result.ShouldBeOfType<RefundFailed>();
@@ -87,7 +87,7 @@ public class SagaPaymentRefundTests
             .Returns<Task<Result<RefundResult>>>(_ => throw new InvalidOperationException("PSP timeout"));
 
         // Act
-        var result = await SagaPaymentHandlers.Handle(command, _gateway, _refundLogger);
+        var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
 
         // Assert
         var failed = result.ShouldBeOfType<RefundFailed>();
@@ -106,7 +106,7 @@ public class SagaPaymentRefundTests
 
         // Act + Assert
         await Should.ThrowAsync<OperationCanceledException>(
-            SagaPaymentHandlers.Handle(command, _gateway, _refundLogger));
+            SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger));
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class SagaPaymentRefundTests
             .Returns(Result.Success(new RefundResult("re_123", true)));
 
         // Act
-        await SagaPaymentHandlers.Handle(command, _gateway, _refundLogger);
+        await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
 
         // Assert
         captured.ShouldNotBeNull();
@@ -144,13 +144,68 @@ public class SagaPaymentRefundTests
             .Returns(Result.Success(new RefundResult("re_123", true)));
 
         // Act: same command delivered twice (original + redelivery)
-        await SagaPaymentHandlers.Handle(command, _gateway, _refundLogger);
-        await SagaPaymentHandlers.Handle(command, _gateway, _refundLogger);
+        await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+        await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
 
         // Assert
         keys.Count.ShouldBe(2);
         keys[0].ShouldBe($"refund_{command.OrderId}");
         keys[1].ShouldBe(keys[0]);
+    }
+
+    private static PaymentTransaction CompletedLedger(Guid orderId, Money amount)
+    {
+        var ledger = PaymentTransaction.Create(
+            orderId, amount, NetCommerce.Payments.Domain.Transactions.PaymentProvider.Stripe, "pay_key");
+        ledger.SetExternalTransactionId("pi_test_123");
+        ledger.MarkAsCompleted("pi_test_123");
+        return ledger;
+    }
+
+    [Fact]
+    public async Task Handle_RefundSuccess_ShouldMarkLedgerPaymentRefunded()
+    {
+        // The ledger previously stayed Completed after a saga refund, so admin
+        // views and reconciliation still reported the money as captured.
+        var command = RefundCommand();
+        var ledger = CompletedLedger(command.OrderId, command.Amount);
+        _repository.GetByExternalIdAsync("pi_test_123", Arg.Any<CancellationToken>()).Returns(ledger);
+        _gateway.ProcessRefundAsync(Arg.Any<RefundRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success(new RefundResult("re_123", true)));
+
+        var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+
+        result.ShouldBeOfType<RefundCompleted>();
+        ledger.Status.ShouldBe(PaymentStatus.Refunded);
+        ledger.Metadata.ShouldBe("RefundId:re_123");
+    }
+
+    [Fact]
+    public async Task Handle_LedgerAlreadyRefunded_ShouldCompleteWithoutCallingPsp()
+    {
+        var command = RefundCommand();
+        var ledger = CompletedLedger(command.OrderId, command.Amount);
+        ledger.MarkAsRefunded("re_earlier");
+        _repository.GetByExternalIdAsync("pi_test_123", Arg.Any<CancellationToken>()).Returns(ledger);
+
+        var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+
+        result.ShouldBeOfType<RefundCompleted>().OrderId.ShouldBe(command.OrderId);
+        await _gateway.DidNotReceive().ProcessRefundAsync(Arg.Any<RefundRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_RefundSmallerThanCapture_ShouldLeaveLedgerCompleted()
+    {
+        var command = RefundCommand();
+        var ledger = CompletedLedger(command.OrderId, new Money(150m, "USD"));
+        _repository.GetByExternalIdAsync("pi_test_123", Arg.Any<CancellationToken>()).Returns(ledger);
+        _gateway.ProcessRefundAsync(Arg.Any<RefundRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success(new RefundResult("re_123", true)));
+
+        await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+
+        ledger.Status.ShouldBe(PaymentStatus.Completed);
     }
 
     #endregion

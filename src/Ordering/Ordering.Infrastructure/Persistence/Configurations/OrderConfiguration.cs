@@ -6,6 +6,9 @@ namespace NetCommerce.Ordering.Infrastructure.Persistence.Configurations;
 
 public class OrderConfiguration : IEntityTypeConfiguration<Order>
 {
+    /// <summary>Partial unique index guarding first-order-only coupons.</summary>
+    public const string FirstOrderCouponIndexName = "IX_orders_customer_id_first_order_coupon";
+
     public void Configure(EntityTypeBuilder<Order> builder)
     {
         builder.ToTable("orders");
@@ -63,6 +66,44 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
                 .HasMaxLength(3)
                 .IsRequired();
         });
+
+        // Shipping fee charged to the customer (part of TotalAmount).
+        builder.OwnsOne(o => o.ShippingCost, money =>
+        {
+            money.Property(m => m.Amount)
+                .HasColumnName("shipping_amount")
+                .HasPrecision(18, 2)
+                .HasDefaultValue(0m)
+                .IsRequired();
+
+            money.Property(m => m.Currency)
+                .HasColumnName("shipping_currency")
+                .HasMaxLength(3)
+                .HasDefaultValue("GEL")
+                .IsRequired();
+        });
+        builder.Navigation(o => o.ShippingCost).IsRequired();
+
+        builder.Property(o => o.PaymentMethodToken)
+            .HasColumnName("payment_method_token")
+            .HasMaxLength(255);
+
+        builder.Property(o => o.CouponCode)
+            .HasColumnName("coupon_code")
+            .HasMaxLength(50);
+
+        builder.Property(o => o.UsedFirstOrderCoupon)
+            .HasColumnName("used_first_order_coupon")
+            .HasDefaultValue(false)
+            .IsRequired();
+
+        // One live first-order-coupon redemption per customer. Cancelled
+        // orders drop out of the filter, so the coupon becomes usable again.
+        // The application check in CreateOrderHandler gives the friendly
+        // error; this index closes the race between two concurrent checkouts.
+        builder.HasIndex(o => o.CustomerId, FirstOrderCouponIndexName)
+            .IsUnique()
+            .HasFilter("used_first_order_coupon AND status <> 'Cancelled'");
 
         builder.Property(o => o.Notes)
             .HasColumnName("notes")

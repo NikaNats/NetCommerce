@@ -206,4 +206,17 @@ public class SimplePromotionEngineTests
         // Assert
         result.DiscountAmount.ShouldBe(Math.Round(expectedBeforeRound, 2));
     }
+
+    [Theory]
+    [InlineData("WELCOME10", true, false)]
+    [InlineData("firstorder", true, true)]
+    [InlineData(" SAVE20 ", true, false)]
+    [InlineData("NOPE", false, false)]
+    public void ValidateCoupon_ShouldReportKnownAndFirstOrderOnly(string code, bool known, bool firstOrderOnly)
+    {
+        var validation = _engine.ValidateCoupon(code);
+
+        validation.IsKnown.ShouldBe(known);
+        validation.FirstOrderOnly.ShouldBe(firstOrderOnly);
+    }
 }

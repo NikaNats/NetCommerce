@@ -292,6 +292,9 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
 
                 services.AddScoped<NetCommerce.Ordering.Application.Orders.Services.IPromotionEngine, NetCommerce.Ordering.Infrastructure.Services.SimplePromotionEngine>();
                 services.AddScoped<ITaxProvider, NetCommerce.Ordering.Infrastructure.Services.LocalTaxProvider>();
+                // Real tariff (default ShippingRateOptions: 5.00 GEL base + 1.50/kg) for GEL orders; free for other currencies.
+                services.AddOptions<NetCommerce.Shipping.Infrastructure.Services.ShippingRateOptions>();
+                services.AddScoped<NetCommerce.Domain.Shared.IShippingQuoteService, TestShippingQuoteService>();
 
                 // Mocks
                 services.AddScoped(_ => Substitute.For<Amazon.S3.IAmazonS3>());

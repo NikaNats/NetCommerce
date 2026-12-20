@@ -306,7 +306,7 @@ public class CrossTenantDataLeakageAuditTests : IntegrationTestBase
             Items: [new OrderItemRequest(productIdGuid, 1, amount)],
             ShippingAddress: CreateTestAddress(),
             BillingAddress: CreateTestAddress(),
-            PaymentMethod: "CreditCard",
+            PaymentMethod: "pm_card_visa",
             IdempotencyKey: Guid.NewGuid().ToString());
 
         var (_, result) = await Fixture.Host.InvokeMessageAndWaitAsync<Result<Guid>>(command);

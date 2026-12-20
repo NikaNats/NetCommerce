@@ -151,12 +151,19 @@ public sealed partial class OrderFulfillmentSaga
     /// <summary>
     ///     Handles inventory confirmation timeout.
     ///     This is critical - payment was taken but confirmation is stuck.
+    ///     Uses Guarded Compensation like <see cref="InventoryConfirmationFailed"/>:
+    ///     the saga stays in <see cref="OrderFulfillmentState.Compensating"/> until
+    ///     RefundCompleted/RefundFailed arrives. It previously completed (and was
+    ///     purged) right after emitting the refund, so a failed refund reached no
+    ///     saga, never escalated to ManualInterventionRequired, and the customer
+    ///     stayed charged for a cancelled order with nobody alerted.
     /// </summary>
     public (
         RefundPaymentCommand? RefundCommand,
         ReleaseInventoryReservationCommand ReleaseCommand,
         FailOrderCommand FailCommand,
-        OrderStatusChanged Notification
+        OrderStatusChanged Notification,
+        CompensationStalledTimeoutMessage? StallTimeout
         )? Handle(
         InventoryConfirmationTimeoutMessage timeout,
         ILogger<OrderFulfillmentSaga> logger)
@@ -178,34 +185,40 @@ public sealed partial class OrderFulfillmentSaga
             Id,
             PaymentTransactionId);
 
-        State = OrderFulfillmentState.Compensating;
         FailureReason = "Inventory confirmation timed out";
-
-        // Must refund since payment was taken
-        RefundPaymentCommand? refundCommand = null;
-        if (IsPaid && !string.IsNullOrWhiteSpace(PaymentTransactionId))
-        {
-            refundCommand = new RefundPaymentCommand(
-                Id,
-            PaymentTransactionId!,
-                TotalAmount,
-                "Inventory confirmation timed out");
-        }
 
         var releaseCommand = new ReleaseInventoryReservationCommand(
             Id,
             "Inventory confirmation timed out");
 
-        State = OrderFulfillmentState.Failed;
-        CompletedAt = DateTime.UtcNow;
-        MarkCompleted();
+        // Must refund since payment was taken
+        RefundPaymentCommand? refundCommand = null;
+        CompensationStalledTimeoutMessage? stallTimeout = null;
+        if (IsPaid && !string.IsNullOrWhiteSpace(PaymentTransactionId))
+        {
+            refundCommand = new RefundPaymentCommand(
+                Id,
+                PaymentTransactionId!,
+                TotalAmount,
+                "Inventory confirmation timed out");
+
+            // Stay alive until the refund outcome is known.
+            State = OrderFulfillmentState.Compensating;
+            stallTimeout = new CompensationStalledTimeoutMessage { Id = Id };
+        }
+        else
+        {
+            State = OrderFulfillmentState.Failed;
+            CompletedAt = DateTime.UtcNow;
+            MarkCompleted();
+        }
 
         var notification = new OrderStatusChanged(
             Id,
             "Error",
             "Order processing timed out. Your payment will be refunded.");
 
-        return (refundCommand, releaseCommand, new FailOrderCommand(Id, "Inventory confirmation timed out"), notification);
+        return (refundCommand, releaseCommand, new FailOrderCommand(Id, "Inventory confirmation timed out"), notification, stallTimeout);
     }
 
     /// <summary>

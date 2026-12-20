@@ -6,15 +6,15 @@ using Microsoft.Extensions.Logging;
 
 namespace Internal.Generated.WolverineHandlers
 {
-    // START: ProductArchivedDomainEventHandler1851345816
+    // START: ProductPublishedDomainEvent1104583388_ProductCacheInvalidationHandlerHandler1607690828
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    public sealed class ProductArchivedDomainEventHandler1851345816 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class ProductPublishedDomainEvent1104583388_ProductCacheInvalidationHandlerHandler1607690828 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.Caching.Hybrid.HybridCache _hybridCache;
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
-        private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Catalog.Domain.Products.ProductArchivedDomainEvent> _loggerForMessage;
+        private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Catalog.Domain.Products.ProductPublishedDomainEvent> _loggerForMessage;
 
-        public ProductArchivedDomainEventHandler1851345816(Microsoft.Extensions.Caching.Hybrid.HybridCache hybridCache, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Catalog.Domain.Products.ProductArchivedDomainEvent> loggerForMessage)
+        public ProductPublishedDomainEvent1104583388_ProductCacheInvalidationHandlerHandler1607690828(Microsoft.Extensions.Caching.Hybrid.HybridCache hybridCache, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Catalog.Domain.Products.ProductPublishedDomainEvent> loggerForMessage)
         {
             _hybridCache = hybridCache;
             _serviceScopeFactory = serviceScopeFactory;
@@ -25,19 +25,7 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
-            
-            /*
-            * Dependency: Descriptor: ServiceType: System.Net.Http.HttpClient Lifetime: Transient ImplementationFactory: ?.?
-            * The service registration for System.Net.Http.HttpClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
-            * 
-            * Dependency: Descriptor: ServiceType: System.String Lifetime: Scoped ImplementationType: System.String
-            * 
-            * Dependency: Descriptor: ServiceType: System.Char[] Lifetime: Scoped ImplementationType: System.Char[]
-            * 
-            * Dependency: Descriptor: ServiceType: System.Char Lifetime: Scoped ImplementationType: System.Char
-            * It's just bad
-            */
-            var meilisearchClient = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Meilisearch.MeilisearchClient>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: NetCommerce.Catalog.Infrastructure.Persistence.CatalogDbContext Lifetime: Scoped ImplementationType: NetCommerce.Catalog.Infrastructure.Persistence.CatalogDbContext
@@ -52,24 +40,19 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Catalog.Infrastructure.Persistence.CatalogDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var catalogDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Catalog.Infrastructure.Persistence.CatalogDbContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
-            var productArchivedDomainEvent = (NetCommerce.Catalog.Domain.Products.ProductArchivedDomainEvent)context.Envelope.Message;
+            var productPublishedDomainEvent = (NetCommerce.Catalog.Domain.Products.ProductPublishedDomainEvent)context.Envelope.Message;
 
             
             // GH-3291: enroll the DbContext & IMessagingContext in the outbox so cascaded messages buffer
             // and flush AFTER SaveChangesAsync commits. No explicit transaction is started (Lightweight mode).
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(catalogDbContext, context, domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(catalogDbContext, context);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler, NetCommerce.Catalog.Infrastructure.Handlers.ProductSearchProjectionHandler");
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler, NetCommerce.Catalog.Infrastructure.Handlers.ProductSearchProjectionHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler");
             
             // The actual message execution
-            await NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler.Handle(productArchivedDomainEvent, _hybridCache, productRepository, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
-
-            
-            // The actual message execution
-            await NetCommerce.Catalog.Infrastructure.Handlers.ProductSearchProjectionHandler.Handle(productArchivedDomainEvent, meilisearchClient, _loggerForMessage, cancellation).ConfigureAwait(false);
+            await NetCommerce.Catalog.Infrastructure.Handlers.ProductCacheInvalidationHandler.Handle(productPublishedDomainEvent, _hybridCache, productRepository, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
 
             // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
             foreach (var scraper in domainEventScraperIEnumerable)
@@ -89,7 +72,7 @@ namespace Internal.Generated.WolverineHandlers
         }
     }
 
-    // END: ProductArchivedDomainEventHandler1851345816
+    // END: ProductPublishedDomainEvent1104583388_ProductCacheInvalidationHandlerHandler1607690828
     
     
 }

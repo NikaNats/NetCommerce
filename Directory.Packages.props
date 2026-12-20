@@ -10,19 +10,21 @@
   </PropertyGroup>
   <ItemGroup Label="Core">
     <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="11.1.0" />
-    <!-- JasperFx host-bootstrap interop for WebApplicationFactory suites; aligned with WolverineFx 6.68.x.
-         WolverineFx 7.0.0-rc.10 was rejected: its runtime (TypeLoadMode.Auto) saga codegen emits
-         Wolverine.Postgresql.Internals.DatabaseSagaSchema, a type deleted in v7. -->
-    <PackageVersion Include="JasperFx" Version="2.102.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Process" Version="1.21.0-rc.1" />
-    <PackageVersion Include="OpenTelemetry.Resources.Process" Version="1.21.0-rc.1" />
-    <PackageVersion Include="WolverineFx" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.Postgresql" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.FluentValidation" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.Http" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.SignalR" Version="6.68.2" />
+    <!-- JasperFx host-bootstrap interop for WebApplicationFactory suites; aligned with WolverineFx 7.2.x;
+         upgrade the two together. After any WolverineFx bump, regenerate the static handlers
+         ('codegen write', see docs/DEPLOYMENT.md): production runs TypeLoadMode.Static.
+         The saga codegen failure that ruled out 7.0.0-rc.10 (DatabaseSagaSchema missing at
+         runtime) does not occur on 7.2.0. -->
+    <PackageVersion Include="JasperFx" Version="3.32.1" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Process" Version="1.22.0-rc.1" />
+    <PackageVersion Include="OpenTelemetry.Resources.Process" Version="1.22.0-rc.1" />
+    <PackageVersion Include="WolverineFx" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.Postgresql" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.FluentValidation" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.Http" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.SignalR" Version="7.2.0" />
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
   </ItemGroup>
@@ -35,27 +37,27 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup Label="Aspire">
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Redis" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Seq" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.0.1" />
-    <PackageVersion Include="Aspire.StackExchange.Redis" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Azure.Storage.Blobs" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Seq" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Redis" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Seq" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.0.2" />
+    <PackageVersion Include="Aspire.StackExchange.Redis" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Azure.Storage.Blobs" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Seq" Version="17.0.2" />
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Meilisearch" Version="17.0.0" />
     <PackageVersion Include="CommunityToolkit.Aspire.Meilisearch" Version="17.0.0" />
-    <PackageVersion Include="Keycloak.AuthServices.Aspire.Hosting" Version="0.3.0" />
+    <PackageVersion Include="Keycloak.AuthServices.Aspire.Hosting" Version="0.4.0" />
   </ItemGroup>
   <ItemGroup Label="ASP.NET Core">
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.DataProtection.StackExchangeRedis" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
-    <PackageVersion Include="Scalar.AspNetCore" Version="3.5.0" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.6.0" />
     <PackageVersion Include="Microsoft.OpenApi" Version="3.11.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
@@ -82,27 +84,27 @@
     <PackageVersion Include="SQLitePCLRaw.core" Version="3.0.5" />
   </ItemGroup>
   <ItemGroup Label="Redis">
-    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" />
     <PackageVersion Include="RedLock.net" Version="2.3.2" />
   </ItemGroup>
   <ItemGroup Label="Search">
-    <PackageVersion Include="MeiliSearch" Version="0.20.0" />
+    <PackageVersion Include="MeiliSearch" Version="0.21.0" />
   </ItemGroup>
   <ItemGroup Label="Cloud Storage">
-    <PackageVersion Include="AWSSDK.S3" Version="4.1.4.3" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
   </ItemGroup>
   <ItemGroup Label="Payments">
-    <PackageVersion Include="Stripe.net" Version="53.2.1" />
+    <PackageVersion Include="Stripe.net" Version="53.3.0" />
   </ItemGroup>
   <ItemGroup Label="OpenTelemetry">
-    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.21.0-beta.2" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.StackExchangeRedis" Version="1.21.0-beta.1" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.22.0-beta.1" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.StackExchangeRedis" Version="1.22.0-beta.1" />
   </ItemGroup>
   <ItemGroup Label="Health Checks">
     <PackageVersion Include="AspNetCore.HealthChecks.NpgSql" Version="9.0.0" />
@@ -125,7 +127,7 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
-    <PackageVersion Include="FluentAssertions" Version="8.11.0" />
+    <PackageVersion Include="FluentAssertions" Version="8.12.0" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="Bogus" Version="35.6.5" />
@@ -133,7 +135,7 @@
     <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
     <PackageVersion Include="SSH.NET" Version="2026.0.1" />
     <PackageVersion Include="Respawn" Version="7.0.0" />
-    <PackageVersion Include="WireMock.Net" Version="2.36.0" />
+    <PackageVersion Include="WireMock.Net" Version="2.37.0" />
     <PackageVersion Include="NBomber" Version="6.7.1" />
     <PackageVersion Include="NBomber.Http" Version="7.0.0" />
     <!-- FsCheck removed: not compatible with xunit.v3 4.0 (depends on xunit 2.x). Property tests migrated to standard Theory/Fact. -->

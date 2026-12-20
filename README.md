@@ -5,7 +5,7 @@
 [![Frontend](https://github.com/NikaNats/NetCommerce/actions/workflows/frontend.yml/badge.svg)](https://github.com/NikaNats/NetCommerce/actions/workflows/frontend.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A production-grade **modular monolith** e-commerce platform on **.NET 11**, **.NET Aspire 17**, and **Wolverine 6.68** — Domain-Driven Design with Clean Architecture, a transactional-outbox messaging backbone, a 10-state order-fulfilment saga, and an enterprise financial-integrity story (idempotent Stripe webhooks, T+1 reconciliation, immutable audit ledger). The storefront is a Next.js BFF that never exposes tokens to the browser.
+A production-grade **modular monolith** e-commerce platform on **.NET 11**, **.NET Aspire 17**, and **Wolverine 7.2** — Domain-Driven Design with Clean Architecture, a transactional-outbox messaging backbone, a 10-state order-fulfilment saga, and an enterprise financial-integrity story (idempotent Stripe webhooks, T+1 reconciliation, immutable audit ledger). The storefront is a Next.js BFF that never exposes tokens to the browser.
 
 ## Contents
 
@@ -90,17 +90,17 @@ flowchart TB
 | Layer | Technology | Version |
 |---|---|---|
 | Runtime | .NET | 11.0.100 |
-| Orchestration | .NET Aspire | 17.0.1 |
-| Messaging | Wolverine (outbox, sagas, HTTP) | 6.68.2 |
+| Orchestration | .NET Aspire | 17.0.2 |
+| Messaging | Wolverine (outbox, sagas, HTTP) | 7.2.0 |
 | Storefront | Next.js / React (BFF) | 16.5 / 19.3 |
 | ORM | EF Core + Npgsql | 11.0.1 / 11.0.0 |
 | Database | PostgreSQL | 17 |
 | Cache / basket / locks | Redis 8 | 8.x |
-| Search | MeiliSearch | 0.20.0 |
-| Payments | Stripe.net | 53.2.1 |
+| Search | MeiliSearch | 0.21.0 |
+| Payments | Stripe.net | 53.3.0 |
 | Identity | Keycloak 26 (OIDC + RBAC) | 26.x |
 | Blob storage | Azure Blob / S3-compatible | 12.30.2 |
-| API docs | Scalar (OpenAPI) | 3.5.0 |
+| API docs | Scalar (OpenAPI) | 3.6.0 |
 
 ## Quick start
 
@@ -161,6 +161,8 @@ secret store, never from committed files. Key settings:
 | `RealtimeHub__SigningKey` | Shared HMAC secret for BFF-minted hub tokens (min. 32 chars) |
 | `Stripe__SecretKey`, `Stripe__WebhookSecret` | Stripe integration (webhook secret verified on every call) |
 | `REALTIME_HUB_SIGNING_KEY` (web) | Must match `RealtimeHub__SigningKey` above |
+| `STRIPE_PUBLISHABLE_KEY` (web) | Stripe publishable key (`pk_...`) for the checkout card field; checkout is disabled without it |
+| `Shipping__Rates__*` | Shipping quote: `Currency`, `DomesticCountry`, `BaseRate`, `PerKgRate`, `InternationalSurcharge`, `FreeShippingThreshold` (defaults GEL / GE / 5 / 1.5 / 25 / 200) |
 
 ## Project structure
 

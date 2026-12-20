@@ -281,6 +281,15 @@ public sealed record ShipmentCreatedIntegrationEvent(
 ///     Published when shipping label creation fails.
 ///     Allows Ordering module to handle the failure gracefully.
 /// </summary>
+/// <summary>
+///     Sent by Ordering when an order is cancelled after it was handed to
+///     Shipping (paid and refunded): the label must be voided so the parcel is
+///     not dispatched for an order the customer no longer pays for.
+/// </summary>
+public sealed record CancelShipmentCommand(
+    Guid OrderId,
+    string Reason) : ICommand;
+
 public sealed record ShipmentCreationFailedEvent(
     Guid OrderId,
     string ErrorCode,

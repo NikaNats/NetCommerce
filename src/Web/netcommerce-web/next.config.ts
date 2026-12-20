@@ -74,13 +74,22 @@ function readApiOrigin(): string {
  *    tokens), so the browser never talks to the .NET API or Keycloak directly.
  *    This is the directive that would catch a regression where a client fetch is
  *    introduced and a token starts being handled in the browser.
+ *    Exception: Stripe (js.stripe.com script + frames, api.stripe.com for card
+ *    tokenization). Card data goes browser → Stripe only; the server receives
+ *    an opaque pm_ id and never sees a card number.
  *  - form-action 'self' — the logout form posts to this origin only.
  *  - frame-ancestors 'none' — clickjacking: nothing may embed this app.
  */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  // Stripe.js must load from js.stripe.com (Stripe forbids self-hosting it:
+  // PCI scope and fraud signals depend on the official script). It is the
+  // ONLY third-party script origin.
+  "script-src 'self' 'unsafe-inline' https://js.stripe.com",
   "style-src 'self' 'unsafe-inline'",
+  // The card field is a Stripe iframe, so card numbers never touch this app
+  // (PCI SAQ A); hooks.stripe.com serves 3-D Secure challenge frames.
+  "frame-src https://js.stripe.com https://hooks.stripe.com",
   // img-src must permit the configured storage origin.
   //
   // Development CdnBaseUrl is "http://localhost:9000/netcommerce" (MinIO) — CLEARTEXT
@@ -115,7 +124,10 @@ const CSP = [
   //
   // The API origin is allowlisted explicitly rather than using `*`: a wildcard would
   // also permit exfiltrating data to any host over websockets.
-  ["connect-src 'self'", readApiOrigin()].filter(Boolean).join(' '),
+  //
+  // api.stripe.com: Stripe.js tokenizes the card (createPaymentMethod) directly
+  // with Stripe from the browser; only the opaque pm_ id reaches our server.
+  ["connect-src 'self' https://api.stripe.com", readApiOrigin()].filter(Boolean).join(' '),
 
   "form-action 'self'",
   "frame-ancestors 'none'",

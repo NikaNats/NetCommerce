@@ -32,7 +32,9 @@ namespace Internal.Generated.WolverineHandlers
             var orderFulfillmentSaga = await sagaStorageOfGuidAndOrderFulfillmentSaga.LoadAsync(sagaId, cancellation);
             if (orderFulfillmentSaga == null)
             {
-                throw new Wolverine.Persistence.Sagas.UnknownSagaException(typeof(NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga), sagaId);
+                
+                // The actual message execution
+                NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga.NotFound(refundCompleted, _loggerOfOrderFulfillmentSaga);
             }
             else
             {
@@ -50,6 +52,7 @@ namespace Internal.Generated.WolverineHandlers
                 }
                 else
                 {
+                    ((Wolverine.Saga)orderFulfillmentSaga).LastModified = System.DateTimeOffset.UtcNow;
                     await sagaStorageOfGuidAndOrderFulfillmentSaga_Slim.UpdateAsync(orderFulfillmentSaga, cancellation);
                 }
 

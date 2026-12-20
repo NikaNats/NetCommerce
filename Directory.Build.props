@@ -104,6 +104,8 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <CodeAnalysisTreatWarningsAsErrors>false</CodeAnalysisTreatWarningsAsErrors>
     <!-- Deliberate markers only: skipped manual-only load tests + xUnit test-context patterns -->
+    <!-- FluentAssertions 8.12+ otherwise writes an AI skill into .agents/ on every build -->
+    <FluentAssertionsSkill>false</FluentAssertionsSkill>
     <NoWarn>$(NoWarn);CA1062;CA1812;CA1822;CA2007;xUnit1004;xUnit1026;xUnit1051</NoWarn>
   </PropertyGroup>
 

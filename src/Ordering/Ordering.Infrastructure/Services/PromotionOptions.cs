@@ -35,6 +35,16 @@ public sealed class PromotionOptions
     };
 
     /// <summary>
+    ///     Coupon codes that may only be redeemed on a customer's FIRST order
+    ///     (no earlier order that was not cancelled). Without this, FIRSTORDER
+    ///     (25% off) was reusable on every order by every customer.
+    /// </summary>
+    public HashSet<string> FirstOrderOnlyCoupons { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "FIRSTORDER"
+    };
+
+    /// <summary>
     ///     Explicit acknowledgment that the active coupon table has been reviewed
     ///     by marketing/finance for Production use.
     /// </summary>

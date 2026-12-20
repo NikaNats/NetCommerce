@@ -1,0 +1,33 @@
+#nullable enable
+
+namespace NetCommerce.Domain.Shared;
+
+/// <summary>
+///     Cross-module contract: quotes the shipping fee charged to the customer at
+///     checkout. Consumed by Ordering, implemented by Shipping (same pattern as
+///     <see cref="IPriceLookupService"/>).
+/// </summary>
+public interface IShippingQuoteService
+{
+    Task<ShippingQuote> QuoteAsync(ShippingQuoteRequest request, CancellationToken cancellationToken = default);
+}
+
+/// <param name="Country">Destination country as entered at checkout (ISO code or name).</param>
+/// <param name="TotalWeightKg">Sum of item weight × quantity.</param>
+/// <param name="MerchandiseTotal">Items total after discounts, used for free-shipping thresholds.</param>
+public sealed record ShippingQuoteRequest(
+    string Country,
+    decimal TotalWeightKg,
+    Money MerchandiseTotal);
+
+/// <summary>
+///     Shipping fee for an order, or the reason shipping is unavailable.
+/// </summary>
+public sealed record ShippingQuote(Money? Cost, string? UnavailableReason)
+{
+    public bool IsAvailable => Cost is not null;
+
+    public static ShippingQuote Of(Money cost) => new(cost, null);
+
+    public static ShippingQuote Unavailable(string reason) => new(null, reason);
+}

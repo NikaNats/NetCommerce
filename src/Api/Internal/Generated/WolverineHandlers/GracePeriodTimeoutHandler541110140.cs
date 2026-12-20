@@ -58,6 +58,7 @@ namespace Internal.Generated.WolverineHandlers
                 }
                 else
                 {
+                    ((Wolverine.Saga)orderFulfillmentSaga).LastModified = System.DateTimeOffset.UtcNow;
                     await sagaStorageOfGuidAndOrderFulfillmentSaga_Slim.UpdateAsync(orderFulfillmentSaga, cancellation);
                 }
 

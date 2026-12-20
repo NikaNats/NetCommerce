@@ -58,7 +58,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
             new(productId, 2, productPrice)
         };
 
-        var command = new CreateOrderCommand(customerId, "customer@test.com", "Test Customer", items, shippingAddress, billingAddress, "CreditCard", Guid.NewGuid().ToString());
+        var command = new CreateOrderCommand(customerId, "customer@test.com", "Test Customer", items, shippingAddress, billingAddress, "pm_card_visa", Guid.NewGuid().ToString());
 
         // Act - Execute with tracking and get the result
         var (tracked, result) = await Fixture.Host.InvokeMessageAndWaitAsync<Result<Guid>>(command);
@@ -99,7 +99,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
             new(productId, 1, productPrice)
         };
 
-        var createCommand = new CreateOrderCommand(customerId, "customer@test.com", "Test Customer", items, shippingAddress, billingAddress, "CreditCard", Guid.NewGuid().ToString());
+        var createCommand = new CreateOrderCommand(customerId, "customer@test.com", "Test Customer", items, shippingAddress, billingAddress, "pm_card_visa", Guid.NewGuid().ToString());
         var (_, createResult) = await Fixture.Host.InvokeMessageAndWaitAsync<Result<Guid>>(createCommand);
         createResult.IsSuccess.ShouldBeTrue();
 
@@ -144,7 +144,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
                     $"{i}00 Test St", "Test City", "TS", $"0000{i}", "USA", $"Customer {i}", string.Empty),
                 BillingAddress: new AddressDto(
                     $"{i}00 Test St", "Test City", "TS", $"0000{i}", "USA", $"Customer {i}", string.Empty),
-                PaymentMethod: "CreditCard",
+                PaymentMethod: "pm_card_visa",
                 IdempotencyKey: Guid.NewGuid().ToString());
 
             var (_, result) = await Fixture.Host.InvokeMessageAndWaitAsync<Result<Guid>>(command);
@@ -183,7 +183,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
                 "789 Cascade Dr", "Cascade City", "CA", "90210", "USA", "Cascade Test", string.Empty),
             BillingAddress: new AddressDto(
                 "789 Cascade Dr", "Cascade City", "CA", "90210", "USA", "Cascade Test", string.Empty),
-            PaymentMethod: "CreditCard",
+            PaymentMethod: "pm_card_visa",
             IdempotencyKey: Guid.NewGuid().ToString());
 
         // Act - Use InvokeMessageAndWaitAsync to get the result properly

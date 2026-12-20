@@ -4,6 +4,7 @@ using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Application.Orders.Services;
 using NetCommerce.Ordering.Domain.Orders;
 using NetCommerce.Ordering.Infrastructure.Persistence;
+using NetCommerce.Ordering.Infrastructure.Persistence.Configurations;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Kernel.Core.Results;
@@ -21,7 +22,10 @@ public sealed record CreateOrderContext(
     Dictionary<Guid, PriceSnapshot> PriceMap,
     Dictionary<Guid, PromotionResult> PromotionResults,
     Dictionary<Guid, TaxCalculationResult> TaxResults,
-    Guid? ExistingOrderId);
+    Guid? ExistingOrderId,
+    string? CouponError = null,
+    bool CouponFirstOrderOnly = false,
+    ShippingQuote? ShippingQuote = null);
 
 /// <summary>
 ///     Wolverine Compound Handler for CreateOrderCommand implementing Triple-Pass Pricing Pattern.
@@ -52,6 +56,7 @@ public static class CreateOrderHandler
         IPriceLookupService priceLookup,
         IPromotionEngine promotionEngine,
         ITaxProvider taxProvider,
+        IShippingQuoteService shippingQuotes,
         ILogger<CreateOrderCommand> logger,
         CancellationToken cancellationToken)
     {
@@ -86,6 +91,14 @@ public static class CreateOrderHandler
         var (mergedItems, consolidationError, _) = ConsolidateItems(command.Items);
         if (consolidationError is not null || command.ShippingAddress is null)
             return new CreateOrderContext([], [], [], null);
+
+        // Coupon gate, before any pricing. An unknown code used to fall
+        // through to NoDiscount: the customer was charged full price for an
+        // order they placed believing the discount applied. First-order-only
+        // codes (FIRSTORDER, 25%) were redeemable on every order.
+        var (couponError, couponFirstOrderOnly) = await ValidateCouponAsync(command, db, promotionEngine, cancellationToken);
+        if (couponError is not null)
+            return new CreateOrderContext([], [], [], null, couponError);
 
         // PASS 1: Fetch RAW prices from Catalog (Source of Truth)
         var productIds = mergedItems.Select(x => x.ProductId).Distinct();
@@ -123,7 +136,30 @@ public static class CreateOrderHandler
             taxResults[item.ProductId] = taxResult;
         }
 
-        return new CreateOrderContext(priceMap, promotionResults, taxResults, null);
+        // PASS 4: Shipping fee, charged to the customer as part of the total.
+        // Quoted on the post-discount merchandise total (free-shipping
+        // thresholds) and the snapshotted item weights.
+        ShippingQuote? shippingQuote = null;
+        var priced = mergedItems.Where(i => priceMap.ContainsKey(i.ProductId)).ToList();
+        if (priced.Count > 0)
+        {
+            var currency = priceMap[priced[0].ProductId].Price.Currency;
+            var merchandise = priced.Sum(i =>
+                (priceMap[i.ProductId].Price.Amount * i.Quantity) - promotionResults[i.ProductId].DiscountAmount);
+            var weight = priced.Sum(i => priceMap[i.ProductId].WeightKg * i.Quantity);
+
+            shippingQuote = await shippingQuotes.QuoteAsync(
+                new ShippingQuoteRequest(
+                    command.ShippingAddress.Country,
+                    weight,
+                    Money.Create(Math.Max(merchandise, 0m), currency)),
+                cancellationToken);
+        }
+
+        return new CreateOrderContext(
+            priceMap, promotionResults, taxResults, null,
+            CouponFirstOrderOnly: couponFirstOrderOnly,
+            ShippingQuote: shippingQuote);
     }
 
     /// <summary>
@@ -143,6 +179,9 @@ public static class CreateOrderHandler
         if (context.ExistingOrderId.HasValue)
             return Result.Success(context.ExistingOrderId.Value);
 
+        if (context.CouponError is not null)
+            return Result.Failure<Guid>(Error.Validation(context.CouponError));
+
         // Validate idempotency key
         if (string.IsNullOrWhiteSpace(command.IdempotencyKey))
             return Result.Failure<Guid>(Error.Validation("IdempotencyKey is required."));
@@ -154,6 +193,13 @@ public static class CreateOrderHandler
         if (command.ShippingAddress is null || command.BillingAddress is null)
             return Result.Failure<Guid>(Error.Validation("Shipping and billing addresses are required."));
 
+        // The fulfilment saga charges this token after the grace period. A
+        // missing/placeholder value ("card") previously reached Stripe as no
+        // payment method at all, so every production order failed payment.
+        if (!IsPaymentMethodToken(command.PaymentMethod))
+            return Result.Failure<Guid>(Error.Validation(
+                "A card payment method (Stripe pm_ token) is required to place the order."));
+
         var (mergedItems, validationError, conflictError) = ConsolidateItems(command.Items);
         if (conflictError is not null)
             return Result.Failure<Guid>(Error.Conflict(conflictError));
@@ -161,80 +207,108 @@ public static class CreateOrderHandler
         if (validationError is not null)
             return Result.Failure<Guid>(Error.Validation(validationError));
 
-        var shippingAddress = ShippingAddress.Create(
-            command.ShippingAddress.RecipientName,
-            command.ShippingAddress.Street,
-            command.ShippingAddress.City,
-            command.ShippingAddress.State,
-            command.ShippingAddress.Country,
-            command.ShippingAddress.PostalCode,
-            command.ShippingAddress.PhoneNumber);
-
-        var order = Order.Create(
-            command.CustomerId,
-            shippingAddress,
-            command.IdempotencyKey);
-
-        var billingAddress = BillingAddress.Create(
-            command.BillingAddress.RecipientName,
-            command.BillingAddress.Street,
-            command.BillingAddress.City,
-            command.BillingAddress.State,
-            command.BillingAddress.Country,
-            command.BillingAddress.PostalCode);
-        order.SetBillingAddress(billingAddress);
-
-        foreach (var item in mergedItems)
+        // Domain value objects validate customer input (address fields, one
+        // currency per order) by throwing. Those exceptions previously escaped
+        // as HTTP 500s at checkout; they are client errors, so report them as
+        // validation failures and persist nothing.
+        Order order;
+        try
         {
-            if (!context.PriceMap.TryGetValue(item.ProductId, out var catalogMeta))
-                return Result.Failure<Guid>(Error.NotFound("Product", item.ProductId));
+            var shippingAddress = ShippingAddress.Create(
+                command.ShippingAddress.RecipientName,
+                command.ShippingAddress.Street,
+                command.ShippingAddress.City,
+                command.ShippingAddress.State,
+                command.ShippingAddress.Country,
+                command.ShippingAddress.PostalCode,
+                command.ShippingAddress.PhoneNumber);
 
-            var basePrice = catalogMeta.Price.Amount;
+            order = Order.Create(
+                command.CustomerId,
+                shippingAddress,
+                command.IdempotencyKey);
 
-            // Server-side price guard: Detect price changes between cart and checkout
-            if (item.ExpectedPrice.HasValue && basePrice != item.ExpectedPrice.Value)
+            var billingAddress = BillingAddress.Create(
+                command.BillingAddress.RecipientName,
+                command.BillingAddress.Street,
+                command.BillingAddress.City,
+                command.BillingAddress.State,
+                command.BillingAddress.Country,
+                command.BillingAddress.PostalCode);
+            order.SetBillingAddress(billingAddress);
+
+            foreach (var item in mergedItems)
             {
-                logger.LogWarning(
-                    "Price guard triggered for product {ProductId}: expected {Expected}, actual {Actual}",
-                    item.ProductId,
-                    item.ExpectedPrice.Value,
-                    basePrice);
+                if (!context.PriceMap.TryGetValue(item.ProductId, out var catalogMeta))
+                    return Result.Failure<Guid>(Error.NotFound("Product", item.ProductId));
 
-                return Result.Failure<Guid>(Error.Conflict(
-                    $"Price for {catalogMeta.Name} has changed. Expected {item.ExpectedPrice.Value:C}, but current price is {basePrice:C}. Please review your cart."));
+                var basePrice = catalogMeta.Price.Amount;
+
+                // Server-side price guard: Detect price changes between cart and checkout
+                if (item.ExpectedPrice.HasValue && basePrice != item.ExpectedPrice.Value)
+                {
+                    logger.LogWarning(
+                        "Price guard triggered for product {ProductId}: expected {Expected}, actual {Actual}",
+                        item.ProductId,
+                        item.ExpectedPrice.Value,
+                        basePrice);
+
+                    return Result.Failure<Guid>(Error.Conflict(
+                        $"Price for {catalogMeta.Name} has changed. Expected {item.ExpectedPrice.Value:C}, but current price is {basePrice:C}. Please review your cart."));
+                }
+
+                var promotionResult = context.PromotionResults[item.ProductId];
+                var taxResult = context.TaxResults[item.ProductId];
+
+                // 2025 Elite Refinement: Store LINE TOTALS to avoid penny variance from division
+                var priceBreakdown = PriceBreakdown.CreateFromLineTotals(
+                    basePrice,
+                    item.Quantity,
+                    lineDiscountTotal: promotionResult.DiscountAmount,
+                    lineTaxTotal: taxResult.Amount,
+                    taxResult.Rate,
+                    taxResult.Type,
+                    catalogMeta.Price.Currency);
+
+                var finalUnitPrice = Money.Create(priceBreakdown.FinalPrice, catalogMeta.Price.Currency);
+
+                logger.LogInformation(
+                    "Pricing calculated for {Product}: Base={Base}, Discount={Discount}, Tax={Tax}, Final={Final}",
+                    catalogMeta.Name,
+                    priceBreakdown.BasePrice,
+                    priceBreakdown.DiscountAmount,
+                    priceBreakdown.TaxAmount,
+                    priceBreakdown.FinalPrice);
+
+                order.AddItem(
+                    item.ProductId,
+                    catalogMeta.Name,
+                    finalUnitPrice,
+                    item.Quantity,
+                    catalogMeta.WeightKg,
+                    priceBreakdown,
+                    catalogMeta.Sku);
             }
 
-            var promotionResult = context.PromotionResults[item.ProductId];
-            var taxResult = context.TaxResults[item.ProductId];
+            if (context.ShippingQuote is not { IsAvailable: true } quote)
+                return Result.Failure<Guid>(Error.Validation(
+                    context.ShippingQuote?.UnavailableReason ?? "Shipping could not be quoted for this order."));
 
-            // 2025 Elite Refinement: Store LINE TOTALS to avoid penny variance from division
-            var priceBreakdown = PriceBreakdown.CreateFromLineTotals(
-                basePrice,
-                item.Quantity,
-                lineDiscountTotal: promotionResult.DiscountAmount,
-                lineTaxTotal: taxResult.Amount,
-                taxResult.Rate,
-                taxResult.Type,
-                catalogMeta.Price.Currency);
+            order.SetShippingCost(quote.Cost!);
+            order.SetPaymentMethod(command.PaymentMethod);
 
-            var finalUnitPrice = Money.Create(priceBreakdown.FinalPrice, catalogMeta.Price.Currency);
-
-            logger.LogInformation(
-                "Pricing calculated for {Product}: Base={Base}, Discount={Discount}, Tax={Tax}, Final={Final}",
-                catalogMeta.Name,
-                priceBreakdown.BasePrice,
-                priceBreakdown.DiscountAmount,
-                priceBreakdown.TaxAmount,
-                priceBreakdown.FinalPrice);
-
-            order.AddItem(
-                item.ProductId,
-                catalogMeta.Name,
-                finalUnitPrice,
-                item.Quantity,
-                catalogMeta.WeightKg,
-                priceBreakdown,
-                catalogMeta.Sku);
+            if (!string.IsNullOrWhiteSpace(command.CouponCode))
+                order.ApplyCoupon(command.CouponCode, context.CouponFirstOrderOnly);
+        }
+        catch (ArgumentException ex)
+        {
+            logger.LogInformation(ex, "Order rejected for customer {CustomerId}: {Reason}", command.CustomerId, ex.Message);
+            return Result.Failure<Guid>(Error.Validation(ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            logger.LogInformation(ex, "Order rejected for customer {CustomerId}: {Reason}", command.CustomerId, ex.Message);
+            return Result.Failure<Guid>(Error.Validation(ex.Message));
         }
 
         try
@@ -269,6 +343,14 @@ public static class CreateOrderHandler
             // though this path recovers by returning the existing order.
             db.Entry(order).State = EntityState.Detached;
 
+            // A concurrent checkout already redeemed this customer's
+            // first-order coupon (the application check raced).
+            if (ex.InnerException is PostgresException { ConstraintName: OrderConfiguration.FirstOrderCouponIndexName })
+            {
+                return Result.Failure<Guid>(Error.Validation(
+                    $"Coupon code '{command.CouponCode}' is only valid on your first order."));
+            }
+
             // The composite unique index (IdempotencyKey, CustomerId) guarantees
             // the conflicting row belongs to THIS customer — still scope the
             // lookup defensively and handle the race where it is not yet visible.
@@ -294,6 +376,46 @@ public static class CreateOrderHandler
             return Result.Success(duplicate.Id);
         }
     }
+
+    /// <summary>
+    ///     Returns a client-facing error when the coupon is unknown, or is
+    ///     first-order-only and the customer already has an order that was not
+    ///     cancelled (cancelled orders never received the discount's benefit).
+    ///     Null when there is no coupon or it may be used.
+    /// </summary>
+    private static async Task<(string? Error, bool FirstOrderOnly)> ValidateCouponAsync(
+        CreateOrderCommand command,
+        OrderingDbContext db,
+        IPromotionEngine promotionEngine,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(command.CouponCode))
+            return (null, false);
+
+        var code = command.CouponCode.Trim();
+        var coupon = promotionEngine.ValidateCoupon(code);
+
+        if (!coupon.IsKnown)
+            return ($"Coupon code '{code}' is not valid.", false);
+
+        if (!coupon.FirstOrderOnly)
+            return (null, false);
+
+        var hasEarlierOrder = await db.Orders
+            .AsNoTracking()
+            .AnyAsync(o => o.CustomerId == command.CustomerId
+                && o.Status != OrderStatus.Cancelled
+                && !o.IsShadowOrder, cancellationToken);
+
+        return hasEarlierOrder
+            ? ($"Coupon code '{code}' is only valid on your first order.", true)
+            : (null, true);
+    }
+
+    private static bool IsPaymentMethodToken(string? paymentMethod) =>
+        !string.IsNullOrWhiteSpace(paymentMethod)
+        && paymentMethod.Trim().StartsWith("pm_", StringComparison.Ordinal)
+        && paymentMethod.Trim().Length <= 255;
 
     /// <summary>
     ///     Merges duplicate product lines (summing quantities, preserving
@@ -440,6 +562,16 @@ public static class CancelOrderHandler
                     command.OrderId);
             }
 
+            // A paid order may already be with Shipping (label created or
+            // OrderReadyForShipping queued). Void it so a refunded order is
+            // not dispatched; a label created later is caught by ShipOrderHandler.
+            if (previousStatus == OrderStatus.Paid)
+            {
+                await messageBus.PublishAsync(new CancelShipmentCommand(
+                    command.OrderId,
+                    $"Order cancelled: {command.Reason}"));
+            }
+
             logger.LogInformation(
                 "Order {OrderId} cancelled. Reason: {Reason}",
                 command.OrderId, command.Reason);
@@ -500,6 +632,7 @@ public static class ShipOrderHandler
     public static async Task<Result> HandleAsync(
         ShipOrderCommand command,
         OrderingDbContext db,
+        IMessageBus messageBus,
         ILogger<ShipOrderCommand> logger,
         CancellationToken cancellationToken)
     {
@@ -507,6 +640,21 @@ public static class ShipOrderHandler
 
         if (order is null)
             return Result.Failure(Error.NotFound("Order", command.OrderId));
+
+        // The label was created after the customer cancelled (and was
+        // refunded): void it instead of letting the parcel go out.
+        if (order.Status == OrderStatus.Cancelled)
+        {
+            logger.LogWarning(
+                "Shipment {TrackingNumber} created for cancelled Order {OrderId}; requesting cancellation.",
+                command.TrackingNumber, command.OrderId);
+
+            await messageBus.PublishAsync(new CancelShipmentCommand(
+                command.OrderId,
+                "Label created after the order was cancelled"));
+
+            return Result.Failure(Error.Conflict("Order was cancelled before shipment."));
+        }
 
         try
         {

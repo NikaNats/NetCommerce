@@ -66,6 +66,7 @@ export default async function OrderPage({
       cancelledAt?: string | null;
       cancellationReason?: string | null;
       totalAmount?: number;
+      shippingAmount?: number;
       currency?: string | null;
     }>(`/api/v1/orders/${encodeURIComponent(id)}`);
 
@@ -82,6 +83,12 @@ export default async function OrderPage({
         {typeof order.totalAmount === 'number' && order.totalAmount > 0 ? (
           <p className="figure">
             Total charged: {formatMoney(order.totalAmount, order.currency ?? null)}
+          </p>
+        ) : null}
+
+        {typeof order.shippingAmount === 'number' && order.shippingAmount > 0 ? (
+          <p className="field-label">
+            Includes shipping: {formatMoney(order.shippingAmount, order.currency ?? null)}
           </p>
         ) : null}
 

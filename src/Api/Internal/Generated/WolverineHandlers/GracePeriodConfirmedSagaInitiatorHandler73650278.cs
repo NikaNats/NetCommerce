@@ -5,14 +5,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Internal.Generated.WolverineHandlers
 {
-    // START: OrderGracePeriodConfirmedIntegrationEventHandler335547720
+    // START: GracePeriodConfirmedSagaInitiatorHandler73650278
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    public sealed class OrderGracePeriodConfirmedIntegrationEventHandler335547720 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class GracePeriodConfirmedSagaInitiatorHandler73650278 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.OrderGracePeriodConfirmedIntegrationEvent> _loggerForMessage;
 
-        public OrderGracePeriodConfirmedIntegrationEventHandler335547720(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.OrderGracePeriodConfirmedIntegrationEvent> loggerForMessage)
+        public GracePeriodConfirmedSagaInitiatorHandler73650278(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.OrderGracePeriodConfirmedIntegrationEvent> loggerForMessage)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerForMessage = loggerForMessage;
@@ -22,6 +22,7 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext Lifetime: Scoped ImplementationType: NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext
@@ -36,24 +37,19 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var orderingDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var orderGracePeriodConfirmedIntegrationEvent = (NetCommerce.Domain.Shared.Events.OrderGracePeriodConfirmedIntegrationEvent)context.Envelope.Message;
 
             
             // GH-3291: enroll the DbContext & IMessagingContext in the outbox so cascaded messages buffer
             // and flush AFTER SaveChangesAsync commits. No explicit transaction is started (Lightweight mode).
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(orderingDbContext, context, domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(orderingDbContext, context);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Application.EventHandlers.GracePeriodConfirmedSagaInitiator, NetCommerce.Payments.Application.EventHandlers.OrderGracePeriodConfirmedHandler");
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Application.EventHandlers.GracePeriodConfirmedSagaInitiator, NetCommerce.Payments.Application.EventHandlers.OrderGracePeriodConfirmedHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Application.EventHandlers.GracePeriodConfirmedSagaInitiator");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Application.EventHandlers.GracePeriodConfirmedSagaInitiator");
             
             // The actual message execution
             var outgoing1 = await NetCommerce.Ordering.Application.EventHandlers.GracePeriodConfirmedSagaInitiator.Handle(orderGracePeriodConfirmedIntegrationEvent, orderRepository, _loggerForMessage, cancellation).ConfigureAwait(false);
-
-            
-            // The actual message execution
-            NetCommerce.Payments.Application.EventHandlers.OrderGracePeriodConfirmedHandler.Handle(orderGracePeriodConfirmedIntegrationEvent, _loggerForMessage);
 
             
             // Outgoing, cascaded message
@@ -77,7 +73,7 @@ namespace Internal.Generated.WolverineHandlers
         }
     }
 
-    // END: OrderGracePeriodConfirmedIntegrationEventHandler335547720
+    // END: GracePeriodConfirmedSagaInitiatorHandler73650278
     
     
 }

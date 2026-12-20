@@ -198,6 +198,9 @@ public class FinancialIntegrationTests : IntegrationTestBase
             new ReservedItem(Guid.NewGuid(), saga.Items[0].ProductId, saga.Items[0].Quantity)
         ]), logger);
 
+        // Simulate: Grace period elapsed (the saga only locks stock from InGracePeriod)
+        saga.Handle(new GracePeriodTimeout { Id = orderId }, logger);
+
         // Simulate: Inventory locked
         saga.Handle(new InventoryLocked(orderId, [
             new ReservedItem(Guid.NewGuid(), saga.Items[0].ProductId, saga.Items[0].Quantity)
@@ -401,7 +404,7 @@ public class FinancialIntegrationTests : IntegrationTestBase
             Items: [new NetCommerce.Ordering.Application.Orders.Commands.OrderItemRequest(productId, quantity, productPrice)],
             ShippingAddress: CreateTestAddressDto(),
             BillingAddress: CreateTestAddressDto(),
-            PaymentMethod: "CreditCard",
+            PaymentMethod: "pm_card_visa",
             IdempotencyKey: Guid.NewGuid().ToString());
     }
 
