@@ -15,7 +15,7 @@ namespace NetCommerce.Shipping.Infrastructure.Adapters;
 ///     Track (<c>/track/v1/trackingnumbers</c>). Tokens are cached until a
 ///     minute before they expire.
 /// </summary>
-public sealed class FedExApiClient
+public sealed class FedExApiClient : IDisposable
 {
     public const string HttpClientName = "courier-fedex";
 
@@ -292,4 +292,6 @@ public sealed class FedExApiClient
 
     private static string Combine(string baseUrl, string path) =>
         baseUrl.EndsWith('/') ? baseUrl + path : baseUrl + "/" + path;
+
+    public void Dispose() => _tokenLock.Dispose();
 }

@@ -71,6 +71,10 @@ public record RefundRequest(
     string Reason,
     string? IdempotencyKey = null);
 
+/// <summary>Outcome of a refund request at the PSP.</summary>
+/// <param name="RefundId">The PSP's refund id (Stripe <c>re_…</c>).</param>
+/// <param name="Success">True when the PSP accepted the refund (settled or pending).</param>
+/// <param name="ErrorMessage">Why the refund was refused, when it was.</param>
 /// <param name="IsPending">
 ///     The PSP accepted the refund but has not settled it yet (Stripe
 ///     <c>pending</c>, common for some card networks and bank debits). It is
@@ -108,6 +112,8 @@ public interface IPaymentSetupService
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>A SetupIntent the browser confirms to save the card with 3-D Secure.</summary>
+/// <param name="SetupIntentId">Stripe SetupIntent id (<c>seti_…</c>).</param>
 /// <param name="ClientSecret">Passed to Stripe.js <c>confirmCardSetup</c>; never logged.</param>
 public record PaymentSetupResult(string SetupIntentId, string ClientSecret);
 

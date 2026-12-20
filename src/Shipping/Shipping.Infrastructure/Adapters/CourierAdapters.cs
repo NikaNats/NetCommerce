@@ -164,7 +164,7 @@ public sealed class DhlCourierAdapter : ICourierAdapter
         return await _api.CreateShipmentAsync(shippingAddress, weightKg, dimensions, cancellationToken);
     }
 
-    private async Task<CourierLabelResult> CreateMockLabelAsync(
+    private static async Task<CourierLabelResult> CreateMockLabelAsync(
         Address shippingAddress,
         decimal weightKg,
         CancellationToken cancellationToken)
