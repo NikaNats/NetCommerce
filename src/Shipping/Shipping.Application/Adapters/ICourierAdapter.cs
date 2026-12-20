@@ -56,3 +56,15 @@ public sealed record CourierTrackingStatus(
     string StatusDescription,
     DateTime LastUpdated,
     bool IsDelivered);
+
+/// <summary>
+///     Normalized courier status values in <see cref="CourierTrackingStatus.Status"/>.
+/// </summary>
+public static class CourierTrackingCodes
+{
+    public const string LabelCreated = "LABEL_CREATED";
+    public const string InTransit = "IN_TRANSIT";
+    public const string Delivered = "DELIVERED";
+    public const string Exception = "EXCEPTION";
+    public const string Unknown = "UNKNOWN";
+}

@@ -13,7 +13,8 @@ public record CreateProductCommand(
     decimal Price,
     string Currency,
     Guid CategoryId,
-    decimal WeightKg = 0) : ICommand<Guid>;
+    decimal WeightKg = 0,
+    Guid? VendorId = null) : ICommand<Guid>;
 
 /// <summary>
 ///     Command to update product details.

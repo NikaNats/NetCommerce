@@ -24,3 +24,29 @@ data:
   # Operational knobs (non-secret; tune per environment).
   GracePeriod__GracePeriodMinutes: "5"
   ReservationCleanup__Enabled: "true"
+  # Finance review of the tax table and promotion catalogue. The API refuses to
+  # start in Production until these are set (TaxTableOptionsValidator,
+  # PromotionOptionsValidator). Set them only after the review is done.
+  Ordering__Tax__AcknowledgedInProduction: "true"
+  Ordering__Promotions__AcknowledgedInProduction: "true"
+  # Real outbound mail (InMemory is dev-only). The API key is in the Secret.
+  Ordering__Email__Provider: "SendGrid"
+  # T+1 reconciliation of yesterday's Stripe ledger, at this UTC hour.
+  Finance__Reconciliation__Enabled: "true"
+  Finance__Reconciliation__RunAtUtcHour: "3"
+  # Couriers: real APIs (mock labels are refused in Production). Credentials
+  # are in the Secret; the shipper address is printed on every label.
+  Couriers__UseMockMode: "false"
+  Couriers__DefaultCourier: "DHL"
+  Couriers__TrackingPollMinutes: "30"
+  Couriers__Dhl__ProductCode: "P"
+  Couriers__FedEx__ServiceType: "FEDEX_INTERNATIONAL_PRIORITY"
+  Couriers__Shipper__CompanyName: "Example Shop LLC"
+  Couriers__Shipper__ContactName: "Warehouse"
+  Couriers__Shipper__Phone: "+995000000000"
+  Couriers__Shipper__Email: "warehouse@example.com"
+  Couriers__Shipper__Street: "1 Example St"
+  Couriers__Shipper__City: "Tbilisi"
+  Couriers__Shipper__State: ""
+  Couriers__Shipper__PostalCode: "0100"
+  Couriers__Shipper__Country: "GE"

@@ -253,7 +253,7 @@ public class SagaBlueGreenCompatibilityTests : IntegrationTestBase
         var timeout = new GracePeriodTimeout { Id = orderId };
         var logger = Substitute.For<ILogger<OrderFulfillmentSaga>>();
 
-        var (lockCommand, notification) = saga.Handle(timeout, logger);
+        var (lockCommand, notification, _) = saga.Handle(timeout, logger);
 
         lockCommand.ShouldNotBeNull("LockInventoryForPaymentCommand should be returned");
         lockCommand.OrderId.ShouldBe(orderId);

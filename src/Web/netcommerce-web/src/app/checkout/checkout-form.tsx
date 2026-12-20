@@ -4,11 +4,16 @@ import { useActionState, useMemo, useState, useTransition, type FormEvent } from
 import { loadStripe } from '@stripe/stripe-js';
 import { CardElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
 
-import { placeOrderAction, type PlaceOrderState } from '@/app/checkout/actions';
+import { createCardSetupAction, placeOrderAction, type PlaceOrderState } from '@/app/checkout/actions';
+import { countryOptions, DEFAULT_COUNTRY } from '@/lib/orders/countries';
 import type { CheckoutErrors } from '@/lib/orders/checkout';
 import { formatMoney } from '@/lib/format/money';
 
 const INITIAL: PlaceOrderState = { ok: false, message: '', errors: {} };
+
+// Computed once per module: Intl.DisplayNames gives localized names without a
+// bundled country table.
+const COUNTRIES = countryOptions('en');
 
 export interface CheckoutDefaults {
   customerName: string;
@@ -41,11 +46,13 @@ function FieldError({ message }: { message?: string }) {
  * logical order reuses it instead of creating a second order. Items and totals
  * are DISPLAY ONLY — the action re-reads the basket server-side.
  *
- * Payment: the card field is a Stripe Elements iframe. On submit the card is
- * tokenized browser → Stripe (createPaymentMethod) and only the opaque `pm_`
- * id is posted with the form, so card data never reaches this app (PCI SAQ A).
- * The order's fulfilment saga charges that payment method after the grace
- * period.
+ * Payment: the card field is a Stripe Elements iframe. On submit the server
+ * creates a SetupIntent and the browser confirms it with `confirmCardSetup`,
+ * which shows the bank's 3-D Secure challenge while the customer is still here.
+ * Only the resulting opaque `pm_` id is posted with the form, so card data never
+ * reaches this app (PCI SAQ A). The fulfilment saga charges that saved payment
+ * method off-session after the grace period; because it was set up with
+ * authentication, the bank does not ask for 3-D Secure again.
  */
 export function CheckoutForm({
   stripePublishableKey,
@@ -120,22 +127,35 @@ function CheckoutFormInner({
         formData.get('customerName') ??
         '',
     ).trim();
-    const { paymentMethod, error } = await stripe.createPaymentMethod({
-      type: 'card',
-      card,
-      billing_details: {
-        name: billingName || undefined,
-        email: String(formData.get('customerEmail') ?? '').trim() || undefined,
+    const setup = await createCardSetupAction();
+    if (!setup.ok) {
+      setTokenizing(false);
+      setCardError(setup.message);
+      return;
+    }
+
+    const { setupIntent, error } = await stripe.confirmCardSetup(setup.clientSecret, {
+      payment_method: {
+        card,
+        billing_details: {
+          name: billingName || undefined,
+          email: String(formData.get('customerEmail') ?? '').trim() || undefined,
+        },
       },
     });
     setTokenizing(false);
 
-    if (error || !paymentMethod) {
+    const paymentMethodId =
+      typeof setupIntent?.payment_method === 'string'
+        ? setupIntent.payment_method
+        : setupIntent?.payment_method?.id;
+
+    if (error || setupIntent?.status !== 'succeeded' || !paymentMethodId) {
       setCardError(error?.message ?? 'Your card could not be verified.');
       return;
     }
 
-    formData.set('paymentMethodId', paymentMethod.id);
+    formData.set('paymentMethodId', paymentMethodId);
     startTransition(() => action(formData));
   }
 
@@ -260,7 +280,7 @@ function CheckoutFormInner({
           </p>
         ) : null}
         <button className="btn" type="submit" disabled={busy}>
-          {pending ? 'Placing order…' : 'Place order'}
+          {tokenizing ? 'Verifying card…' : pending ? 'Placing order…' : 'Place order'}
         </button>
       </section>
     </form>
@@ -333,13 +353,19 @@ function AddressFields({
           <label className="field-label" htmlFor={`${prefix}-country`}>
             Country
           </label>
-          <input
+          <select
             id={`${prefix}-country`}
             name={`${prefix}.country`}
-            type="text"
             required
-            autoComplete="country-name"
-          />
+            defaultValue={DEFAULT_COUNTRY}
+            autoComplete={prefix === 'shipping' ? 'shipping country' : 'billing country'}
+          >
+            {COUNTRIES.map((country) => (
+              <option key={country.code} value={country.code}>
+                {country.name}
+              </option>
+            ))}
+          </select>
           <FieldError message={at('country')} />
         </div>
       </div>

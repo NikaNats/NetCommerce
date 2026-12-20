@@ -14,21 +14,37 @@ public interface IPaymentTransactionRepository : IRepository<PaymentTransaction,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Get pending payments older than the specified time.
-    /// Used by PaymentReconciliationJob to catch missed/delayed webhooks.
+    ///     One page of Pending payments created in <c>[notOlderThan, olderThan)</c>,
+    ///     newest first. Used by PaymentReconciliationJob to catch missed webhooks.
+    ///     The caller pages by passing the last row's CreatedAt as the next
+    ///     <paramref name="olderThan" />. (The old "oldest 100, forever" query let
+    ///     100 permanently stuck rows starve every newer payment.)
     /// </summary>
     Task<IReadOnlyList<PaymentTransaction>> GetPendingPaymentsAsync(
         DateTime olderThan,
+        DateTime notOlderThan,
+        int limit,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Get failed payments older than the given time, for ghost-charge
-    ///     rescans: a PaymentIntent can succeed at the PSP after a failed
-    ///     attempt was recorded locally (customer retries on the same
-    ///     intent), which the terminal Failed state would otherwise hide.
+    ///     Number of payments still Pending that were created before
+    ///     <paramref name="createdBefore" />: outside the reconciliation window,
+    ///     so a person has to look at them.
+    /// </summary>
+    Task<int> CountPendingCreatedBeforeAsync(
+        DateTime createdBefore,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     One page of Failed payments created in <c>[notOlderThan, olderThan)</c>,
+    ///     newest first, for ghost-charge rescans: a PaymentIntent can succeed at
+    ///     the PSP after a failed attempt was recorded locally (customer retries on
+    ///     the same intent), which the terminal Failed state would otherwise hide.
     /// </summary>
     Task<IReadOnlyList<PaymentTransaction>> GetFailedPaymentsAsync(
         DateTime olderThan,
+        DateTime notOlderThan,
+        int limit,
         CancellationToken cancellationToken = default);
 
     /// <summary>

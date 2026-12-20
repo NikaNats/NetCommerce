@@ -34,6 +34,15 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     public string? Notes { get; private set; }
 
     /// <summary>
+    ///     Address order emails go to, from the customer's verified identity token
+    ///     at checkout. Null when the token carried none: emails are then skipped.
+    /// </summary>
+    public string? CustomerEmail { get; private set; }
+
+    /// <summary>Name used to greet the customer in order emails.</summary>
+    public string? CustomerName { get; private set; }
+
+    /// <summary>
     ///     Shipping fee charged to the customer, quoted at checkout and
     ///     included in <see cref="TotalAmount"/>. Zero for free shipping.
     /// </summary>
@@ -237,6 +246,22 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    ///     Records who to email about this order. Lifecycle emails (paid, shipped,
+    ///     delivered, cancelled) are sent long after checkout, when the request
+    ///     that carried the customer's token is gone.
+    /// </summary>
+    public void SetCustomerContact(string? email, string? name)
+    {
+        CustomerEmail = string.IsNullOrWhiteSpace(email) ? null : Truncate(email.Trim(), MaxEmailLength);
+        CustomerName = string.IsNullOrWhiteSpace(name) ? null : Truncate(name.Trim(), MaxCustomerNameLength);
+    }
+
+    public const int MaxEmailLength = 320;
+    public const int MaxCustomerNameLength = 200;
+
+    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+
+    /// <summary>
     ///     Records the payment method the customer authorised at checkout.
     /// </summary>
     public void SetPaymentMethod(string paymentMethodToken)
@@ -376,6 +401,53 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    ///     Stops a paid order from shipping while a payment dispute is open.
+    ///     Returns false when the order is not in a holdable state (already
+    ///     shipped or delivered: the parcel cannot be stopped from here).
+    /// </summary>
+    public bool PlaceOnHold(string reason)
+    {
+        if (Status != OrderStatus.Paid)
+            return false;
+
+        Status = OrderStatus.OnHold;
+        var note = string.IsNullOrWhiteSpace(Notes) ? $"On hold: {reason}" : $"{Notes}\nOn hold: {reason}";
+        Notes = note.Length > 1000 ? note[..1000] : note;
+        return true;
+    }
+
+    /// <summary>
+    ///     Dispute closed in the shop's favour: the order may ship again.
+    /// </summary>
+    public bool ReleaseHold()
+    {
+        if (Status != OrderStatus.OnHold)
+            return false;
+
+        Status = OrderStatus.Paid;
+        return true;
+    }
+
+    /// <summary>
+    ///     Closes an order whose money is already gone without a refund from
+    ///     us: a lost dispute (the bank took it back) or a full refund made
+    ///     outside the order flow. Unlike <see cref="Cancel(string)"/>, no
+    ///     refund may follow. Returns false when the order already shipped.
+    /// </summary>
+    public bool CloseAfterMoneyReturned(string reason)
+    {
+        if (Status is not (OrderStatus.Paid or OrderStatus.OnHold))
+            return false;
+
+        var previousStatus = Status;
+        Status = OrderStatus.Cancelled;
+        CancelledAt = DateTime.UtcNow;
+        CancellationReason = reason.Length > 500 ? reason[..500] : reason;
+        RaiseDomainEvent(new OrderCancelledDomainEvent(Id, CancellationReason, previousStatus));
+        return true;
+    }
+
+    /// <summary>
     ///     Cancels the order.
     ///     During grace period (Submitted status), cancellation is instant and free.
     ///     After grace period, may require refunds and compensating transactions.
@@ -496,5 +568,12 @@ public enum OrderStatus
     /// <summary>
     ///     Order cancelled.
     /// </summary>
-    Cancelled = 6
+    Cancelled = 6,
+
+    /// <summary>
+    ///     Paid, but the customer's bank opened a dispute (chargeback). The
+    ///     order must not ship while the money is contested. Leaves this state
+    ///     when the dispute is won (back to Paid) or lost (Cancelled).
+    /// </summary>
+    OnHold = 7
 }

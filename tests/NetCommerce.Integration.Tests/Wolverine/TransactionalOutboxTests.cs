@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NetCommerce.Catalog.Domain.Products;
+using NetCommerce.Inventory.Domain.Stock;
 using NetCommerce.Integration.Tests.Fixtures;
 using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Domain.Orders;
@@ -213,6 +214,13 @@ public class TransactionalOutboxTests : IntegrationTestBase
 
         catalogDb.Products.Add(product);
         await catalogDb.SaveChangesAsync();
+
+        // The fulfilment saga now starts at order creation and reserves stock
+        // straight away (it used to wait out the grace period first), so a
+        // product without stock is cancelled as out of stock immediately.
+        await using var inventoryDb = Fixture.CreateInventoryDbContext();
+        inventoryDb.Stocks.Add(Stock.Create(product.Id, product.Sku, 100));
+        await inventoryDb.SaveChangesAsync();
 
         return (product.Id, product.Price.Amount);
     }

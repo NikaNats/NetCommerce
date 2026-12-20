@@ -10,6 +10,15 @@ namespace NetCommerce.Catalog.Application.Products.Queries;
 public record GetProductByIdQuery(Guid ProductId) : IQuery<ProductDto>;
 
 /// <summary>
+///     Who owns a product, any status (Draft and Archived included). Used by the
+///     write endpoints to stop one vendor from editing another vendor's product.
+/// </summary>
+public record GetProductOwnerQuery(Guid ProductId) : IQuery<ProductOwner>;
+
+/// <summary>Owner of a product; <c>VendorId</c> null means shop-owned (admin only).</summary>
+public sealed record ProductOwner(Guid ProductId, Guid? VendorId);
+
+/// <summary>
 ///     Query to get a product by slug.
 /// </summary>
 public record GetProductBySlugQuery(string Slug) : IQuery<ProductDto>;

@@ -49,7 +49,9 @@ public sealed class ShipmentRepository : BaseRepository<Shipment, Guid>, IShipme
         var cutoff = DateTime.UtcNow - minAge;
 
         return await _context.Shipments
-            .Where(s => s.Status == ShipmentStatus.InTransit)
+            // LabelCreated too: the first courier scan (pickup) is what moves a
+            // shipment to InTransit, and only polling can see it.
+            .Where(s => s.Status == ShipmentStatus.InTransit || s.Status == ShipmentStatus.LabelCreated)
             .Where(s => s.CreatedAt < cutoff)
             .OrderBy(s => s.CreatedAt)
             .Take(batchSize)

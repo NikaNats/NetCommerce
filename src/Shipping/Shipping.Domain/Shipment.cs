@@ -156,6 +156,48 @@ public sealed class Shipment : AggregateRoot<Guid>
         FailureReason = reason;
     }
 
+    /// <summary>
+    ///     Books a new label for a shipment that was cancelled before pickup
+    ///     (e.g. held for a payment dispute that the shop then won).
+    /// </summary>
+    public void Rebook(string trackingNumber, string courierProvider, DateTime? estimatedDeliveryDate)
+    {
+        if (Status != ShipmentStatus.Cancelled)
+            throw new InvalidOperationException($"Only a cancelled shipment can be rebooked, not {Status}.");
+
+        TrackingNumber = trackingNumber;
+        CourierProvider = courierProvider;
+        EstimatedDeliveryDate = estimatedDeliveryDate;
+        FailureReason = null;
+        Status = ShipmentStatus.LabelCreated;
+        CreatedAt = DateTime.UtcNow;
+
+        RaiseDomainEvent(new ShipmentCreatedDomainEvent(Id, OrderId, trackingNumber, courierProvider));
+    }
+
+    /// <summary>
+    ///     Applies a courier tracking update. A delivery scan seen while the
+    ///     shipment is still LabelCreated (the pickup scan was missed between
+    ///     polls) passes through InTransit first.
+    /// </summary>
+    /// <returns>True when the shipment became Delivered with this update.</returns>
+    public bool ApplyTrackingUpdate(bool inTransit, bool delivered)
+    {
+        if (Status is ShipmentStatus.Delivered or ShipmentStatus.Cancelled or ShipmentStatus.Failed)
+            return false;
+
+        if ((inTransit || delivered) && Status == ShipmentStatus.LabelCreated)
+            MarkPickedUp();
+
+        if (delivered && Status == ShipmentStatus.InTransit)
+        {
+            MarkDelivered();
+            return true;
+        }
+
+        return false;
+    }
+
     public void UpdateEstimatedDelivery(DateTime newEstimate)
     {
         EstimatedDeliveryDate = newEstimate;

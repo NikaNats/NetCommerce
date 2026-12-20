@@ -205,4 +205,14 @@ public sealed partial class OrderFulfillmentSaga
             @event.OrderId,
             @event.Reason);
     }
+
+    public static void NotFound(
+        RetryOrderFulfillmentStep command,
+        ILogger<OrderFulfillmentSaga> logger)
+    {
+        logger.LogWarning(
+            "Retry requested by {User} for Order {OrderId}, but its fulfilment saga is no longer running; nothing to retry.",
+            command.RequestedBy,
+            command.OrderId);
+    }
 }

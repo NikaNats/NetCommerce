@@ -34,6 +34,22 @@ public sealed record TaxCalculationResult(
     /// <summary>
     ///     Creates a no-tax result for tax-exempt scenarios.
     /// </summary>
+    /// <summary>Type marker for a destination the tax table has no rate for.</summary>
+    public const string UnsupportedType = "UNSUPPORTED";
+
+    /// <summary>True when the provider cannot tax this destination; checkout must refuse it.</summary>
+    public bool IsUnsupported => string.Equals(Type, UnsupportedType, StringComparison.Ordinal);
+
+    /// <summary>
+    ///     The destination has no configured rate. Checkout refuses the order rather
+    ///     than charging some other country's tax (the old behaviour taxed every
+    ///     unknown country at Georgian 18% VAT).
+    /// </summary>
+    public static TaxCalculationResult Unsupported(string providerName)
+    {
+        return new TaxCalculationResult(0, 0, UnsupportedType, providerName);
+    }
+
     public static TaxCalculationResult NoTax(string providerName = "NoTaxProvider")
     {
         return new TaxCalculationResult(0, 0, "NONE", providerName);

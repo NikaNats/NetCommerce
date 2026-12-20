@@ -165,7 +165,7 @@ public static class SagaPaymentHandlers
                 return new PaymentFailed(
                     command.OrderId,
                     paymentResult.ErrorMessage ?? "Payment declined",
-                    "CARD_DECLINED");
+                    paymentResult.ErrorCode ?? PaymentFailureCodes.CardDeclined);
             }
 
             // 4. Store ExternalTransactionId
@@ -275,6 +275,17 @@ public static class SagaPaymentHandlers
                 var refundTransactionId = Guid.NewGuid();
 
                 RecordRefundInLedger(ledger, command, result.Value.RefundId, logger);
+
+                if (result.Value.IsPending)
+                {
+                    // Accepted by Stripe, settled by the card network later.
+                    // A reversal arrives as a refund.failed webhook, which
+                    // raises a critical alert (see ExternalRefundLedgerHandler).
+                    logger.LogInformation(
+                        "Refund {RefundId} for Order {OrderId} is pending settlement at the PSP; treating it as accepted.",
+                        result.Value.RefundId,
+                        command.OrderId);
+                }
 
                 logger.LogInformation(
                     "Refund successful for Order {OrderId}. RefundTransactionId: {RefundTransactionId}",

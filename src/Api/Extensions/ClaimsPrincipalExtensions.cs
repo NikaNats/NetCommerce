@@ -44,4 +44,42 @@ public static class ClaimsPrincipalExtensions
         var subject = user.TryGetSubjectId();
         return Guid.TryParse(subject, out customerId);
     }
+
+    /// <summary>
+    ///     The caller's email from the identity provider (<c>email</c> claim),
+    ///     or null. Order emails go only to this address: an address typed in
+    ///     the checkout form let anyone make the shop send mail to a stranger.
+    /// </summary>
+    public static string? TryGetEmail(this ClaimsPrincipal user)
+    {
+        var email = user.FindFirst("email")?.Value ?? user.FindFirst(ClaimTypes.Email)?.Value;
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 254 || !email.Contains('@', StringComparison.Ordinal))
+            return null;
+
+        // Keycloak sets email_verified; an explicit false is not trusted.
+        var verified = user.FindFirst("email_verified")?.Value;
+        if (string.Equals(verified, "false", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return email.Trim();
+    }
+
+    /// <summary>
+    ///     The caller's display name from the identity provider, or null.
+    /// </summary>
+    public static string? TryGetDisplayName(this ClaimsPrincipal user)
+    {
+        var name = user.FindFirst("name")?.Value;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            var given = user.FindFirst("given_name")?.Value ?? user.FindFirst(ClaimTypes.GivenName)?.Value;
+            var family = user.FindFirst("family_name")?.Value ?? user.FindFirst(ClaimTypes.Surname)?.Value;
+            name = string.Join(' ', new[] { given, family }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+            name = user.FindFirst("preferred_username")?.Value;
+
+        return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+    }
 }

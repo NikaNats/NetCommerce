@@ -4,13 +4,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Internal.Generated.WolverineHandlers
 {
-    // START: OrderGracePeriodConfirmedHandlerHandler726069504
+    // START: OrderGracePeriodConfirmedIntegrationEventHandler335547720
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    public sealed class OrderGracePeriodConfirmedHandlerHandler726069504 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class OrderGracePeriodConfirmedIntegrationEventHandler335547720 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.OrderGracePeriodConfirmedIntegrationEvent> _loggerForMessage;
 
-        public OrderGracePeriodConfirmedHandlerHandler726069504(Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.OrderGracePeriodConfirmedIntegrationEvent> loggerForMessage)
+        public OrderGracePeriodConfirmedIntegrationEventHandler335547720(Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.OrderGracePeriodConfirmedIntegrationEvent> loggerForMessage)
         {
             _loggerForMessage = loggerForMessage;
         }
@@ -30,7 +30,7 @@ namespace Internal.Generated.WolverineHandlers
         }
     }
 
-    // END: OrderGracePeriodConfirmedHandlerHandler726069504
+    // END: OrderGracePeriodConfirmedIntegrationEventHandler335547720
     
     
 }

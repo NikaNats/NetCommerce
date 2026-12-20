@@ -36,9 +36,19 @@ public static class ShippingModule
         services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<CourierOptions>, CourierOptionsValidator>();
         services.AddOptions<CourierOptions>().ValidateOnStart();
 
+        // Courier REST clients (real mode). Resilience (retry, timeout,
+        // circuit breaker) comes from the ServiceDefaults HttpClient defaults.
+        services.AddHttpClient(DhlApiClient.HttpClientName);
+        services.AddHttpClient(FedExApiClient.HttpClientName);
+        services.AddSingleton<DhlApiClient>();
+        services.AddSingleton<FedExApiClient>();
+
         // Register courier adapters
         services.AddSingleton<ICourierAdapter, DhlCourierAdapter>();
         services.AddSingleton<ICourierAdapter, FedExCourierAdapter>();
+
+        // Polls couriers so shipments (and orders) reach Delivered.
+        services.AddHostedService<NetCommerce.Shipping.Infrastructure.BackgroundJobs.ShipmentTrackingJob>();
 
         // Register shipping service
         services.AddScoped<IShippingService, ShippingService>();

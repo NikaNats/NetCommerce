@@ -22,13 +22,16 @@ public sealed class ShippingService : IShippingService
     private readonly IShipmentRepository _shipmentRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<ShippingService> _logger;
+    private readonly string _defaultCourier;
 
     public ShippingService(
         IEnumerable<ICourierAdapter> courierAdapters,
         IShipmentRepository shipmentRepository,
         [Microsoft.Extensions.DependencyInjection.FromKeyedServices("ShippingDbContext")] IUnitOfWork unitOfWork,
-        ILogger<ShippingService> logger)
+        ILogger<ShippingService> logger,
+        Microsoft.Extensions.Options.IOptions<NetCommerce.Shipping.Infrastructure.Adapters.CourierOptions>? courierOptions = null)
     {
+        _defaultCourier = courierOptions?.Value.DefaultCourier ?? "DHL";
         _courierAdapters = courierAdapters.ToDictionary(a => a.CourierName, StringComparer.OrdinalIgnoreCase);
         _shipmentRepository = shipmentRepository;
         _unitOfWork = unitOfWork;
@@ -53,6 +56,13 @@ public sealed class ShippingService : IShippingService
         // on OrderId previously turned redelivery into an orphan-label +
         // poison-loop, since the courier was charged before the insert).
         var existingShipment = await _shipmentRepository.GetByOrderIdAsync(orderId, cancellationToken);
+        if (existingShipment is { Status: ShipmentStatus.Cancelled })
+        {
+            // Voided earlier (e.g. held for a payment dispute that was then
+            // won): book a fresh label on the same shipment row.
+            return await RebookAsync(existingShipment, preferredCourier, cancellationToken);
+        }
+
         if (existingShipment is not null)
         {
             _logger.LogInformation(
@@ -204,6 +214,85 @@ public sealed class ShippingService : IShippingService
         return Result.Success();
     }
 
+    private async Task<Result<ShippingLabelDto>> RebookAsync(
+        Shipment shipment,
+        string? preferredCourier,
+        CancellationToken cancellationToken)
+    {
+        var adapter = SelectCourier(preferredCourier);
+        if (adapter is null)
+            return Result.Failure<ShippingLabelDto>(
+                new Error("Shipping.CourierNotAvailable", $"Courier '{preferredCourier}' not available"));
+
+        try
+        {
+            var label = await adapter.CreateLabelAsync(
+                shipment.ShippingAddress, shipment.WeightKg, shipment.Dimensions, cancellationToken);
+
+            shipment.Rebook(label.TrackingNumber, adapter.CourierName, label.EstimatedDeliveryDate);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "Shipment {ShipmentId} for Order {OrderId} rebooked with tracking {TrackingNumber}",
+                shipment.Id, shipment.OrderId, label.TrackingNumber);
+
+            return Result<ShippingLabelDto>.Success(new ShippingLabelDto(
+                shipment.Id, label.TrackingNumber, adapter.CourierName, label.LabelUrl,
+                label.ShippingCost, label.EstimatedDeliveryDate));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Failed to rebook shipment {ShipmentId} for Order {OrderId}", shipment.Id, shipment.OrderId);
+            return Result.Failure<ShippingLabelDto>(
+                new Error("Shipping.LabelCreationFailed", $"Failed to create shipping label: {ex.Message}"));
+        }
+    }
+
+    public async Task<ShipmentDeliveredIntegrationEvent?> RefreshTrackingAsync(
+        Guid shipmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var shipment = await _shipmentRepository.GetByIdAsync(shipmentId, cancellationToken);
+        if (shipment is null
+            || shipment.Status is not (ShipmentStatus.LabelCreated or ShipmentStatus.InTransit))
+            return null;
+
+        var adapter = _courierAdapters.GetValueOrDefault(shipment.CourierProvider);
+        if (adapter is null)
+        {
+            _logger.LogWarning(
+                "No courier adapter '{Courier}' for shipment {ShipmentId}; cannot track it.",
+                shipment.CourierProvider, shipment.Id);
+            return null;
+        }
+
+        var status = await adapter.GetTrackingStatusAsync(shipment.TrackingNumber, cancellationToken);
+
+        var inTransit = status.Status == CourierTrackingCodes.InTransit;
+        if (status.Status == CourierTrackingCodes.Exception)
+        {
+            _logger.LogWarning(
+                "Courier reports an exception for shipment {ShipmentId} ({TrackingNumber}): {Description}",
+                shipment.Id, shipment.TrackingNumber, status.StatusDescription);
+        }
+
+        var delivered = shipment.ApplyTrackingUpdate(inTransit, status.IsDelivered);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (!delivered)
+            return null;
+
+        _logger.LogInformation(
+            "Shipment {ShipmentId} for Order {OrderId} delivered ({TrackingNumber}).",
+            shipment.Id, shipment.OrderId, shipment.TrackingNumber);
+
+        return new ShipmentDeliveredIntegrationEvent(
+            shipment.OrderId,
+            shipment.Id,
+            shipment.TrackingNumber,
+            shipment.DeliveredAt ?? DateTime.UtcNow);
+    }
+
     private ICourierAdapter? SelectCourier(string? preferredCourier)
     {
         if (!string.IsNullOrWhiteSpace(preferredCourier))
@@ -211,7 +300,7 @@ public sealed class ShippingService : IShippingService
             return _courierAdapters.GetValueOrDefault(preferredCourier);
         }
 
-        // Default to first available courier (in production, use smart routing)
-        return _courierAdapters.Values.FirstOrDefault();
+        return _courierAdapters.GetValueOrDefault(_defaultCourier)
+            ?? _courierAdapters.Values.FirstOrDefault();
     }
 }

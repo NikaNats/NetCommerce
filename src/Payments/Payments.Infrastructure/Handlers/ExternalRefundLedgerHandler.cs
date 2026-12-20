@@ -25,7 +25,7 @@ namespace NetCommerce.Payments.Infrastructure.Handlers;
 [WolverineHandler]
 public static class ExternalRefundLedgerHandler
 {
-    public static async Task Handle(
+    public static async Task<OrderRefundedExternally?> Handle(
         PartialRefundProcessed @event,
         PaymentsDbContext db,
         ILogger<PartialRefundProcessed> logger,
@@ -39,7 +39,7 @@ public static class ExternalRefundLedgerHandler
             logger.LogInformation(
                 "Partial refund {RefundId} for Order {OrderId}: {Total} of {Original} refunded so far; ledger unchanged.",
                 @event.RefundId, @event.OrderId, @event.TotalRefundedSoFar, @event.OriginalAmount);
-            return;
+            return null;
         }
 
         var payments = await db.Transactions
@@ -51,7 +51,7 @@ public static class ExternalRefundLedgerHandler
             logger.LogInformation(
                 "Order {OrderId} payment already marked refunded; refund {RefundId} needs no ledger change.",
                 @event.OrderId, @event.RefundId);
-            return;
+            return null;
         }
 
         var captured = payments
@@ -64,7 +64,7 @@ public static class ExternalRefundLedgerHandler
             logger.LogWarning(
                 "Full refund {RefundId} for Order {OrderId} has no completed ledger payment to mark refunded.",
                 @event.RefundId, @event.OrderId);
-            return;
+            return null;
         }
 
         captured.MarkAsRefunded(@event.RefundId);
@@ -73,5 +73,9 @@ public static class ExternalRefundLedgerHandler
         logger.LogWarning(
             "Payment {PaymentId} for Order {OrderId} marked refunded from external full refund {RefundId} ({Amount}).",
             captured.Id, @event.OrderId, @event.RefundId, captured.Amount);
+
+        // The order still showed Paid and went on to ship. Ordering cancels an
+        // unshipped order (without refunding again) and returns its stock.
+        return new OrderRefundedExternally(@event.OrderId, @event.RefundId, captured.Amount.Amount);
     }
 }

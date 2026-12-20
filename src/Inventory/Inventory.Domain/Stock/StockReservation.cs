@@ -69,6 +69,13 @@ public sealed class StockReservation : Entity<Guid>
         UpdatedAt = ReleasedAt.Value;
     }
 
+    internal void MarkRestocked(TimeProvider? timeProvider = null)
+    {
+        Status = ReservationStatus.Restocked;
+        ReleasedAt = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        UpdatedAt = ReleasedAt.Value;
+    }
+
     internal void Expire(TimeProvider? timeProvider = null)
     {
         Status = ReservationStatus.Expired;
@@ -83,5 +90,12 @@ public enum ReservationStatus
     PendingPayment = 1,
     Confirmed = 2,
     Released = 3,
-    Expired = 4
+    Expired = 4,
+
+    /// <summary>
+    ///     A confirmed (deducted) reservation whose units were put back on
+    ///     the shelf because the paid order was cancelled before shipping.
+    ///     Terminal, so a repeated restock cannot add the units twice.
+    /// </summary>
+    Restocked = 5
 }

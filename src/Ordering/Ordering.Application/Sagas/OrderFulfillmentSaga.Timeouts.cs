@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using NetCommerce.Domain.Shared.Events;
+using NetCommerce.Ordering.Application.Orders.Commands;
 
 namespace NetCommerce.Ordering.Application.Sagas;
 
@@ -25,7 +26,8 @@ public sealed partial class OrderFulfillmentSaga
     /// </summary>
     public (
         LockInventoryForPaymentCommand? LockCommand,
-        OrderStatusChanged? Notification
+        OrderStatusChanged? Notification,
+        ConfirmGracePeriodCommand? ConfirmOrder
         ) Handle(
         GracePeriodTimeout timeout,
         ILogger<OrderFulfillmentSaga> logger)
@@ -41,7 +43,7 @@ public sealed partial class OrderFulfillmentSaga
                 Id,
                 State);
             // Return null tuple - Wolverine will not cascade null messages
-            return (null, null);
+            return (null, null, null);
         }
 
         logger.LogInformation(
@@ -57,7 +59,9 @@ public sealed partial class OrderFulfillmentSaga
             "ProcessingPayment",
             $"Grace period ended. Processing payment for order {OrderNumber}.");
 
-        return (lockCommand, notification);
+        // The saga owns the single cancellation window: when it ends, the
+        // order row leaves Submitted (no longer freely cancellable).
+        return (lockCommand, notification, new ConfirmGracePeriodCommand(Id));
     }
 
     /// <summary>
@@ -163,7 +167,8 @@ public sealed partial class OrderFulfillmentSaga
         ReleaseInventoryReservationCommand ReleaseCommand,
         FailOrderCommand FailCommand,
         OrderStatusChanged Notification,
-        CompensationStalledTimeoutMessage? StallTimeout
+        CompensationStalledTimeoutMessage? StallTimeout,
+        RestockOrderInventoryCommand Restock
         )? Handle(
         InventoryConfirmationTimeoutMessage timeout,
         ILogger<OrderFulfillmentSaga> logger)
@@ -218,7 +223,12 @@ public sealed partial class OrderFulfillmentSaga
             "Error",
             "Order processing timed out. Your payment will be refunded.");
 
-        return (refundCommand, releaseCommand, new FailOrderCommand(Id, "Inventory confirmation timed out"), notification, stallTimeout);
+        // The confirmation may still have deducted stock after the timer
+        // fired. Release frees unconfirmed reservations; restock returns any
+        // that were confirmed. Both are idempotent per reservation.
+        var restock = new RestockOrderInventoryCommand(Id, "Inventory confirmation timed out");
+
+        return (refundCommand, releaseCommand, new FailOrderCommand(Id, "Inventory confirmation timed out"), notification, stallTimeout, restock);
     }
 
     /// <summary>

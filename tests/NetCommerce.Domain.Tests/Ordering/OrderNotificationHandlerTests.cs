@@ -43,7 +43,7 @@ public class OrderNotificationHandlerTests
 
         SentEmail email = sentEmails.First();
         email.To.ShouldBe("john.doe@example.com");
-        email.Subject.ShouldBe("Order Confirmed - ORD-2026-001");
+        email.Subject.ShouldBe("Order received - ORD-2026-001");
         email.HtmlBody.ShouldContain("John Doe");
         email.HtmlBody.ShouldContain("ORD-2026-001");
         email.HtmlBody.ShouldContain("150.50");
@@ -129,28 +129,70 @@ public class OrderNotificationHandlerTests
         emailProvider.GetSentEmails().ShouldHaveSingleItem();
     }
 
-    [Theory]
-    [InlineData("", "ORD-005", "Invalid Customer", 100)]
-    [InlineData("customer@test.com", "", "Valid Customer", 100)]
-    public async Task Handle_InvalidEventData_ShouldStillAttemptSend(
-        string email, string orderNumber, string customerName, decimal amount)
+    [Fact]
+    public async Task Handle_MissingCustomerEmail_ShouldSkipSend()
     {
-        // Arrange
+        // The API takes the address from the verified identity token; a token
+        // without one yields an empty address. Sending to "" only dead-letters
+        // the message, so the handler skips it instead.
         var emailProvider = new InMemoryEmailProvider(Substitute.For<ILogger<InMemoryEmailProvider>>());
-        var templateEngine = new SimpleTemplateEngine();
-        ILogger<OrderNotificationHandler>? logger = Substitute.For<ILogger<OrderNotificationHandler>>();
-        var handler = new OrderNotificationHandler(emailProvider, templateEngine, logger);
+        var handler = new OrderNotificationHandler(
+            emailProvider, new SimpleTemplateEngine(), Substitute.For<ILogger<OrderNotificationHandler>>());
 
-        var orderEvent = new OrderPlacedIntegrationEvent(
-            Guid.NewGuid(), orderNumber, email, customerName, Money.Create(amount));
+        await handler.Handle(
+            new OrderPlacedIntegrationEvent(Guid.NewGuid(), "ORD-005", "", "Invalid Customer", Money.Create(100m)),
+            CancellationToken.None);
 
-        // Act
-        await handler.Handle(orderEvent, CancellationToken.None);
+        emailProvider.GetSentEmails().ShouldBeEmpty();
+    }
 
-        // Assert
-        // Handler doesn't validate input - it's the sender's responsibility
-        // This follows "fail fast" principle - invalid emails go to dead letter queue
-        IReadOnlyCollection<SentEmail> sentEmails = emailProvider.GetSentEmails();
-        sentEmails.ShouldHaveSingleItem();
+    [Fact]
+    public async Task Handle_MissingOrderNumber_ShouldStillAttemptSend()
+    {
+        var emailProvider = new InMemoryEmailProvider(Substitute.For<ILogger<InMemoryEmailProvider>>());
+        var handler = new OrderNotificationHandler(
+            emailProvider, new SimpleTemplateEngine(), Substitute.For<ILogger<OrderNotificationHandler>>());
+
+        await handler.Handle(
+            new OrderPlacedIntegrationEvent(Guid.NewGuid(), "", "customer@test.com", "Valid Customer", Money.Create(100m)),
+            CancellationToken.None);
+
+        emailProvider.GetSentEmails().ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Template_ShouldHtmlEncodeCustomerSuppliedValues()
+    {
+        var html = await new SimpleTemplateEngine().RenderAsync(
+            "OrderConfirmation",
+            new
+            {
+                CustomerName = "<a href=\"https://evil.example\">click</a>",
+                OrderId = Guid.NewGuid(),
+                OrderNumber = "ORD-1",
+                TotalAmount = 10m,
+                Currency = "GEL"
+            });
+
+        html.ShouldNotContain("<a href=");
+        html.ShouldContain("&lt;a href=");
+    }
+
+    [Theory]
+    [InlineData(OrderEmailKind.PaymentConfirmed, "Payment received")]
+    [InlineData(OrderEmailKind.Shipped, "has shipped")]
+    [InlineData(OrderEmailKind.Delivered, "was delivered")]
+    [InlineData(OrderEmailKind.Cancelled, "cancelled")]
+    [InlineData(OrderEmailKind.Refunded, "refunded")]
+    public async Task LifecycleTemplate_ShouldRenderEachKind(OrderEmailKind kind, string subjectFragment)
+    {
+        var model = new OrderEmailModel(kind, Guid.NewGuid(), "ORD-9", "Nino <b>", 25m, "GEL", "TRK<script>");
+
+        var html = await new SimpleTemplateEngine().RenderAsync(OrderEmailModel.TemplateName, model);
+
+        model.Subject.ShouldContain(subjectFragment);
+        html.ShouldContain("ORD-9");
+        html.ShouldNotContain("<script>");
+        html.ShouldNotContain("Nino <b>");
     }
 }

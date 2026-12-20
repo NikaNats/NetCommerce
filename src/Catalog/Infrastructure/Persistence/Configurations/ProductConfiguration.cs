@@ -52,6 +52,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         builder.HasIndex(p => p.CategoryId);
 
+        builder.HasIndex(p => p.VendorId);
+
         builder.Property(p => p.Status)
             .IsRequired()
             .HasConversion<string>();

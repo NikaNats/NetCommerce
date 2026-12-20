@@ -169,6 +169,12 @@ public static class StripeErrorCodes
     public const string InvalidAmount = "invalid_amount";
     public const string RateLimitExceeded = "rate_limit";
     public const string IdempotencyError = "idempotency_error";
+
+    /// <summary>
+    ///     Returned for an off-session charge the issuer wants the cardholder
+    ///     to authenticate (3-D Secure). The customer must be brought back.
+    /// </summary>
+    public const string AuthenticationRequired = "authentication_required";
 }
 
 /// <summary>
@@ -212,6 +218,8 @@ public static class StripeExceptionExtensions
             StripeErrorCodes.IncorrectCvc => "The CVC code is incorrect. Please check and try again.",
             StripeErrorCodes.ProcessingError => "Payment processing error. Please try again later.",
             StripeErrorCodes.RateLimitExceeded => "Too many requests. Please wait a moment and try again.",
+            StripeErrorCodes.AuthenticationRequired =>
+                "Your bank asked to confirm this payment. Please place the order again and complete the card check.",
             _ => ex.StripeError?.Message ?? "An unexpected payment error occurred."
         };
     }

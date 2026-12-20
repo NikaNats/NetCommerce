@@ -29,6 +29,14 @@ public interface IShippingService
         Guid orderId,
         string reason,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Polls the courier for one shipment and applies the status. Returns
+    ///     the delivery event when this poll saw the parcel delivered.
+    /// </summary>
+    Task<ShipmentDeliveredIntegrationEvent?> RefreshTrackingAsync(
+        Guid shipmentId,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

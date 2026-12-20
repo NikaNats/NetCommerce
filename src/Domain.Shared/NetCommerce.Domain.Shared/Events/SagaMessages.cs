@@ -375,6 +375,55 @@ public sealed record DisputeResolved(
     string DisputeId,
     DisputeOutcome Outcome) : IntegrationEvent;
 
+/// <summary>
+///     A full refund was made outside the order flow (Stripe dashboard,
+///     support tooling) and the ledger now shows the payment refunded. The
+///     order must follow: an unshipped order is cancelled (no second refund)
+///     and its stock returned.
+/// </summary>
+public sealed record OrderRefundedExternally(
+    Guid OrderId,
+    string RefundId,
+    decimal Amount) : IntegrationEvent;
+
+/// <summary>
+///     Stripe reported that a refund we (or the dashboard) issued failed after
+///     it was accepted (<c>charge.refund.updated</c> with status failed). The
+///     customer has NOT got the money back; finance must act.
+/// </summary>
+public sealed record ProcessStripeRefundFailed(
+    string RefundId,
+    string? PaymentIntentId,
+    decimal Amount,
+    string Currency,
+    string? FailureReason,
+    string StripeEventId) : ICommand;
+
+/// <summary>
+///     Sent by Ordering to return stock for an order whose reservations were
+///     already confirmed (deducted): a paid order cancelled before shipping,
+///     a lost dispute, an external refund. Inventory adds the confirmed
+///     quantities back once per reservation.
+/// </summary>
+public sealed record RestockOrderInventoryCommand(
+    Guid OrderId,
+    string Reason) : ICommand;
+
+/// <summary>
+///     Admin "retry" of a stuck saga step. The saga re-sends the command of
+///     the step it is waiting on (idempotent downstream) with a fresh timeout,
+///     instead of firing the step's timeout, which cancelled the order.
+/// </summary>
+public sealed record RetryOrderFulfillmentStep(
+    [property: SagaIdentity] Guid OrderId,
+    string ExpectedState,
+    string RequestedBy) : ICommand;
+
+/// <summary>
+///     Tells the Shipping module to poll the courier for one shipment.
+/// </summary>
+public sealed record RefreshShipmentTrackingCommand(Guid ShipmentId) : ICommand;
+
 public enum DisputeOutcome
 {
     Won = 0,

@@ -41,7 +41,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers");
             
             // The actual message execution
-            await NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers.Handle(failOrderCommand, orderingDbContext, _loggerForMessage).ConfigureAwait(false);
+            await NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers.Handle(failOrderCommand, orderingDbContext, context, _loggerForMessage).ConfigureAwait(false);
 
             // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
             foreach (var scraper in domainEventScraperIEnumerable)

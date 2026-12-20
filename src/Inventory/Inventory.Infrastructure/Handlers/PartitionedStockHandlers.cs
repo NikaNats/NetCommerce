@@ -799,3 +799,77 @@ public class PartitionedReleaseInventoryHandler
         });
     }
 }
+
+/// <summary>
+///     Puts the stock of a paid-then-cancelled order back on the shelf.
+///     Releasing only frees reservations that are still holding stock; a
+///     confirmed reservation was already deducted, so cancelling a paid
+///     order used to lose those units for good.
+/// </summary>
+[WolverineHandler]
+[LocalQueue("inventory-contention")]
+public class RestockOrderInventoryHandler
+{
+    public static async Task Handle(
+        RestockOrderInventoryCommand command,
+        InventoryDbContext db,
+        ILogger<RestockOrderInventoryHandler> logger,
+        CancellationToken ct)
+    {
+        var strategy = db.Database.CreateExecutionStrategy();
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+
+            // Committed by the Wolverine pipeline (see ReserveInventoryHandler).
+            var transaction = await db.Database.BeginTransactionAsync(ct);
+            try
+            {
+                var productIds = await db.Stocks
+                    .AsNoTracking()
+                    .Where(s => s.Reservations.Any(r =>
+                        r.OrderId == command.OrderId && r.Status == Domain.Stock.ReservationStatus.Confirmed))
+                    .Select(s => s.ProductId)
+                    .OrderBy(id => id)
+                    .ToArrayAsync(ct);
+
+                if (productIds.Length == 0)
+                {
+                    logger.LogInformation(
+                        "No confirmed reservations to restock for Order {OrderId}.", command.OrderId);
+                    await transaction.RollbackAsync(ct);
+                    return;
+                }
+
+                await StockRowLocks.LockAsync(db, productIds, ct);
+
+                var stocks = await db.Stocks
+                    .Where(s => productIds.Contains(s.ProductId))
+                    .OrderBy(s => s.ProductId)
+                    .Include(s => s.Reservations.Where(r =>
+                        r.OrderId == command.OrderId && r.Status == Domain.Stock.ReservationStatus.Confirmed))
+                    .ToListAsync(ct);
+
+                var restocked = 0;
+                foreach (var stock in stocks)
+                {
+                    foreach (var reservation in stock.Reservations.ToList())
+                    {
+                        if (stock.RestockConfirmedReservation(reservation.Id, command.Reason))
+                            restocked += reservation.Quantity;
+                    }
+                }
+
+                logger.LogInformation(
+                    "Restocked {Units} units for cancelled Order {OrderId}. Reason: {Reason}",
+                    restocked, command.OrderId, command.Reason);
+            }
+            catch
+            {
+                await transaction.RollbackAsync(ct);
+                throw;
+            }
+        });
+    }
+}

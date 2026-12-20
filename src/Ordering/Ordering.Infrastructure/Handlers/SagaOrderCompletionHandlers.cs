@@ -1,3 +1,5 @@
+using NetCommerce.Ordering.Infrastructure.Notifications;
+using Wolverine;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NetCommerce.Ordering.Domain.Orders;
@@ -25,6 +27,7 @@ public static class SagaOrderCompletionHandlers
     public static async Task<OrderReadyForShipping?> Handle(
         FinalizeOrderCommand command,
         OrderingDbContext dbContext,
+        IMessageBus bus,
         ILogger<FinalizeOrderCommand> logger,
         CancellationToken cancellationToken)
     {
@@ -51,6 +54,14 @@ public static class SagaOrderCompletionHandlers
         // SaveChanges and acked the message as permanently finalized. Letting the
         // exception propagate rolls the transaction back and lets Wolverine retry /
         // dead-letter visibly; the status guards below keep redelivery idempotent.
+        // The saga confirms the grace period when its timer fires; if that
+        // message is still queued, close the window here so a paid order is
+        // never left Submitted (freely cancellable without a refund).
+        if (order.Status == OrderStatus.Submitted && order.TryConfirmGracePeriod())
+        {
+            order.ClearDomainEvents();
+        }
+
         if (order.Status == OrderStatus.AwaitingValidation)
         {
             order.ConfirmStock();
@@ -59,6 +70,9 @@ public static class SagaOrderCompletionHandlers
         if (order.Status == OrderStatus.StockConfirmed)
         {
             order.MarkAsPaid(command.PaymentTransactionId);
+
+            // Enlisted in this handler's outbox: sent only if Paid commits.
+            await bus.PublishAsync(new OrderEmailRequested(order.Id, OrderEmailKind.PaymentConfirmed));
         }
 
         // Note: Wolverine handles SaveChangesAsync automatically via AutoApplyTransactions
@@ -89,6 +103,7 @@ public static class SagaOrderCompletionHandlers
     public static async Task Handle(
         FailOrderCommand command,
         OrderingDbContext dbContext,
+        IMessageBus bus,
         ILogger<FailOrderCommand> logger)
     {
         logger.LogWarning(
@@ -111,6 +126,10 @@ public static class SagaOrderCompletionHandlers
         if (order.Status != OrderStatus.Cancelled)
         {
             order.Cancel(command.FailureReason);
+
+            // The saga's reason is technical (PSP codes, timeouts); the email
+            // tells the customer the order was cancelled and any charge returned.
+            await bus.PublishAsync(new OrderEmailRequested(order.Id, OrderEmailKind.Cancelled));
 
             // Note: Wolverine handles SaveChangesAsync automatically via AutoApplyTransactions
 

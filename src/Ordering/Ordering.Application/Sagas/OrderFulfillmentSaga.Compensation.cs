@@ -27,7 +27,8 @@ public sealed partial class OrderFulfillmentSaga
         RefundPaymentCommand? RefundCommand,
         FailOrderCommand FailCommand,
         OrderStatusChanged Notification,
-        CompensationStalledTimeoutMessage? StallTimeout
+        CompensationStalledTimeoutMessage? StallTimeout,
+        RestockOrderInventoryCommand? Restock
         ) Handle(
         CancelOrderFulfillmentCommand command,
         ILogger<OrderFulfillmentSaga> logger)
@@ -56,6 +57,14 @@ public sealed partial class OrderFulfillmentSaga
                 Id,
                 $"Order cancelled: {command.Reason}");
         }
+
+        // Once payment succeeded the stock confirmation (hard deduction) may
+        // already have run. Releasing does nothing for confirmed
+        // reservations, so the deducted units must be added back explicitly.
+        RestockOrderInventoryCommand? restock = State is OrderFulfillmentState.ConfirmingInventory
+                or OrderFulfillmentState.Compensating
+            ? new RestockOrderInventoryCommand(Id, $"Order cancelled: {command.Reason}")
+            : null;
 
         RefundPaymentCommand? refundCommand = null;
         CompensationStalledTimeoutMessage? stallTimeout = null;
@@ -86,7 +95,7 @@ public sealed partial class OrderFulfillmentSaga
             "Error",
             "Your order has been cancelled.");
 
-        return (releaseCommand, refundCommand, new FailOrderCommand(Id, command.Reason), notification, stallTimeout);
+        return (releaseCommand, refundCommand, new FailOrderCommand(Id, command.Reason), notification, stallTimeout, restock);
     }
 
     /// <summary>
@@ -198,7 +207,10 @@ public sealed partial class OrderFulfillmentSaga
         CompletedAt = DateTime.UtcNow;
         MarkCompleted();
 
-        var notification = new OrderStatusChanged(Id, "Error", "Payment failed. Please try again.");
+        var message = string.Equals(@event.ErrorCode, "AUTHENTICATION_REQUIRED", StringComparison.Ordinal)
+            ? "Your bank asked to confirm this payment. Please place the order again and complete the card check."
+            : "Payment failed. Please try again.";
+        var notification = new OrderStatusChanged(Id, "Error", message);
 
         return (releaseCommand, new FailOrderCommand(Id, @event.Reason), notification);
     }

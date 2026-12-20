@@ -41,7 +41,7 @@ namespace Internal.Generated.WolverineHandlers
                 Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("wolverine.saga.type", "NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga");
                 
                 // The actual message execution
-                (var outgoing1, var outgoing2) = orderFulfillmentSaga.Handle(gracePeriodTimeout, _loggerOfOrderFulfillmentSaga);
+                (var outgoing1, var outgoing2, var outgoing3) = orderFulfillmentSaga.Handle(gracePeriodTimeout, _loggerOfOrderFulfillmentSaga);
 
                 
                 // Outgoing, cascaded message
@@ -50,6 +50,10 @@ namespace Internal.Generated.WolverineHandlers
                 
                 // Outgoing, cascaded message
                 await context.EnqueueCascadingAsync(outgoing2).ConfigureAwait(false);
+
+                
+                // Outgoing, cascaded message
+                await context.EnqueueCascadingAsync(outgoing3).ConfigureAwait(false);
 
                 // Delete the saga if completed, otherwise update it
                 if (orderFulfillmentSaga.IsCompleted())

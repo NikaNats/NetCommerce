@@ -150,7 +150,7 @@ public sealed class ReconciliationEngine
         await _unitOfWork.SaveChangesAsync(ct);
     }
 
-    private static async Task PerformInternalToExternalComparisonAsync(
+    private async Task PerformInternalToExternalComparisonAsync(
         IReadOnlyList<PaymentTransactionSummary> internalTxns,
         IReadOnlyList<ExternalTransaction> externalTxns,
         ReconciliationSession session,
@@ -186,6 +186,13 @@ public sealed class ReconciliationEngine
 
             var matchingExternal = externalTxns.FirstOrDefault(
                 x => x.Id == internalTxn.ExternalTransactionId);
+
+            // Midnight boundary: our CompletedAt and the PSP's created time are
+            // stamped by different clocks at different moments, so a charge made
+            // at 23:59:58 can land in the neighbouring day's PSP ledger. Look the
+            // charge up directly before calling it missing; a charge the PSP knows
+            // about within a day of the business date is the same money.
+            matchingExternal ??= await FindAdjacentDayChargeAsync(internalTxn.ExternalTransactionId!, session.CalculatedForDate, ct);
 
             if (matchingExternal == null)
             {
@@ -236,6 +243,13 @@ public sealed class ReconciliationEngine
         // duplicated PSP row hide behind a single internal record.
         var externalOccurrences = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        // Lazily loaded internal rows of the neighbouring days, for the midnight
+        // boundary: a payment we completed at 00:00:01 belongs to tomorrow's
+        // internal set while Stripe stamped it 23:59:59 today. Without this the
+        // same honest payment was reported as a ghost charge AND, tomorrow, as
+        // missing in the PSP.
+        HashSet<string>? adjacentInternalIds = null;
+
         foreach (var external in externalTxns)
         {
             externalOccurrences.TryGetValue(external.Id, out var occurrence);
@@ -246,6 +260,19 @@ public sealed class ReconciliationEngine
                 x => x.ExternalTransactionId == external.Id);
 
             var hasMatchingInternal = occurrence <= internalCount;
+
+            if (!hasMatchingInternal && internalCount == 0)
+            {
+                adjacentInternalIds ??= await LoadAdjacentInternalIdsAsync(session.CalculatedForDate, ct);
+                hasMatchingInternal = adjacentInternalIds.Contains(external.Id);
+
+                if (hasMatchingInternal)
+                {
+                    _logger.LogInformation(
+                        "PSP charge {ExternalId} matched an internal payment on an adjacent day (midnight boundary).",
+                        external.Id);
+                }
+            }
 
             if (!hasMatchingInternal)
             {
@@ -261,6 +288,52 @@ public sealed class ReconciliationEngine
                     external.Id, external.Amount, external.Currency);
             }
         }
+    }
+
+    private async Task<ExternalTransaction?> FindAdjacentDayChargeAsync(
+        string externalTransactionId,
+        DateTime businessDate,
+        CancellationToken ct)
+    {
+        ExternalTransaction? charge;
+        try
+        {
+            charge = await _pspGateway.GetTransactionDetailsAsync(externalTransactionId, ct);
+        }
+#pragma warning disable CA1031 // A failed lookup must degrade to "missing" (which alerts), never abort the whole run
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex,
+                "Could not look up PSP charge {ExternalId} for the midnight-boundary check; reporting it as missing.",
+                externalTransactionId);
+            return null;
+        }
+#pragma warning restore CA1031
+
+        if (charge is null)
+            return null;
+
+        var dayDistance = Math.Abs((charge.ProcessedAt.Date - businessDate.Date).TotalDays);
+        return dayDistance <= 1 ? charge : null;
+    }
+
+    private async Task<HashSet<string>> LoadAdjacentInternalIdsAsync(DateTime businessDate, CancellationToken ct)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var day in new[] { businessDate.Date.AddDays(-1), businessDate.Date.AddDays(1) })
+        {
+            var rows = await _internalRepo.GetCompletedByDateAsync(day, ct);
+            if (rows is null)
+                continue;
+
+            foreach (var row in rows)
+            {
+                if (!string.IsNullOrEmpty(row.ExternalTransactionId))
+                    ids.Add(row.ExternalTransactionId);
+            }
+        }
+
+        return ids;
     }
 
     private async Task PublishCriticalAlertsAsync(ReconciliationSession session, CancellationToken ct)

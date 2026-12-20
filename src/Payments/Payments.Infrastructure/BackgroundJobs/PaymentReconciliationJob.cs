@@ -26,6 +26,20 @@ public class PaymentReconciliationJob : BackgroundService
     private readonly TimeSpan _interval = TimeSpan.FromMinutes(5); // Run every 5 minutes
     private readonly ILogger<PaymentReconciliationJob> _logger;
     private readonly TimeSpan _pendingThreshold = TimeSpan.FromMinutes(10); // Check payments >10 minutes old
+
+    // Pending payments are polled for a week; anything older is beyond what
+    // Stripe will still move on its own and is alerted on for a person instead.
+    private static readonly TimeSpan PendingWindow = TimeSpan.FromDays(7);
+
+    // A PaymentIntent that succeeds after we recorded Failed does so within
+    // minutes or hours (a customer retry on the same intent); two days covers it.
+    private static readonly TimeSpan FailedRescanWindow = TimeSpan.FromHours(48);
+
+    private const int PageSize = 100;
+
+    // Hard stop per cycle so a backlog cannot turn one run into thousands of
+    // PSP calls; the next cycle continues (newest first, so fresh orders win).
+    private const int MaxPagesPerCycle = 10;
     private readonly IServiceProvider _services;
 
     public PaymentReconciliationJob(
@@ -73,27 +87,33 @@ public class PaymentReconciliationJob : BackgroundService
 
         try
         {
-            // Find payments stuck in Pending for >10 minutes
-            IReadOnlyList<PaymentTransaction>? stuckPayments =
-                await repository.GetPendingPaymentsAsync(olderThan, cancellationToken);
+            var stuckCount = 0;
+            await ForEachPageAsync(
+                (cursor, ct) => repository.GetPendingPaymentsAsync(cursor, olderThan - PendingWindow, PageSize, ct),
+                olderThan,
+                async (payment, ct) =>
+                {
+                    stuckCount++;
+                    await ReconcilePaymentAsync(payment, gateway, bus, ct);
+                },
+                cancellationToken);
 
-            if (stuckPayments.Count == 0)
-            {
+            if (stuckCount == 0)
                 _logger.LogDebug("Reconciliation: No stuck payments found");
-                return;
-            }
+            else
+                _logger.LogWarning(
+                    "Reconciliation: checked {Count} payments stuck in Pending status for >{Threshold} minutes",
+                    stuckCount,
+                    _pendingThreshold.TotalMinutes);
 
-            _logger.LogWarning(
-                "Reconciliation: Found {Count} payments stuck in Pending status for >{Threshold} minutes",
-                stuckPayments.Count,
-                _pendingThreshold.TotalMinutes);
-
-            foreach (PaymentTransaction payment in stuckPayments)
+            var stale = await repository.CountPendingCreatedBeforeAsync(olderThan - PendingWindow, cancellationToken);
+            if (stale > 0)
             {
-                if (cancellationToken.IsCancellationRequested)
-                    break;
-
-                await ReconcilePaymentAsync(payment, gateway, bus, cancellationToken);
+                _logger.LogCritical(
+                    "Reconciliation: {Count} payments have been Pending for more than {Days} days and are no longer " +
+                    "polled. Review them manually in the Stripe dashboard.",
+                    stale,
+                    PendingWindow.TotalDays);
             }
 
             // Ghost-charge rescan: a Succeeded webhook arriving after a
@@ -102,33 +122,59 @@ public class PaymentReconciliationJob : BackgroundService
             // released/failed the order. Surface it as critical for manual
             // intervention instead of letting it stay invisible. We do not
             // auto-complete: the saga has already compensated.
-            var failedPayments = await repository.GetFailedPaymentsAsync(olderThan, cancellationToken)
-                ?? [];
-
-            foreach (PaymentTransaction payment in failedPayments)
-            {
-                if (cancellationToken.IsCancellationRequested)
-                    break;
-
-                if (string.IsNullOrEmpty(payment.ExternalTransactionId))
-                    continue;
-
-                var statusResult = await gateway.GetPaymentStatusAsync(
-                    payment.ExternalTransactionId, cancellationToken);
-
-                if (statusResult.IsSuccess && statusResult.Value.Status == PaymentResultStatus.Succeeded)
+            await ForEachPageAsync(
+                (cursor, ct) => repository.GetFailedPaymentsAsync(cursor, olderThan - FailedRescanWindow, PageSize, ct),
+                olderThan,
+                async (payment, ct) =>
                 {
-                    _logger.LogCritical(
-                        "GHOST CHARGE AFTER FAILURE: Payment {PaymentId} for Order {OrderId} is Failed locally " +
-                        "but Succeeded at the PSP (ExternalId: {ExternalId}). Customer may have been charged " +
-                        "for a failed order — manual intervention required.",
-                        payment.Id, payment.OrderId, payment.ExternalTransactionId);
-                }
-            }
+                    if (string.IsNullOrEmpty(payment.ExternalTransactionId))
+                        return;
+
+                    var statusResult = await gateway.GetPaymentStatusAsync(payment.ExternalTransactionId, ct);
+
+                    if (statusResult.IsSuccess && statusResult.Value.Status == PaymentResultStatus.Succeeded)
+                    {
+                        _logger.LogCritical(
+                            "GHOST CHARGE AFTER FAILURE: Payment {PaymentId} for Order {OrderId} is Failed locally " +
+                            "but Succeeded at the PSP (ExternalId: {ExternalId}). Customer may have been charged " +
+                            "for a failed order — manual intervention required.",
+                            payment.Id, payment.OrderId, payment.ExternalTransactionId);
+                    }
+                },
+                cancellationToken);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error querying pending payments for reconciliation");
+        }
+    }
+
+    private static async Task ForEachPageAsync(
+        Func<DateTime, CancellationToken, Task<IReadOnlyList<PaymentTransaction>>> fetchPage,
+        DateTime start,
+        Func<PaymentTransaction, CancellationToken, Task> process,
+        CancellationToken cancellationToken)
+    {
+        var cursor = start;
+        for (var page = 0; page < MaxPagesPerCycle; page++)
+        {
+            var batch = await fetchPage(cursor, cancellationToken) ?? [];
+            foreach (var payment in batch)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                await process(payment, cancellationToken);
+            }
+
+            if (batch.Count < PageSize)
+                return;
+
+            var next = batch.Min(p => p.CreatedAt);
+            if (next >= cursor)
+                return;
+
+            cursor = next;
         }
     }
 

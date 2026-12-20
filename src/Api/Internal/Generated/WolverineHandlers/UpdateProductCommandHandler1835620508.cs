@@ -38,7 +38,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Catalog.Infrastructure.Handlers.UpdateProductHandler");
             
             // The actual message execution
-            var outgoing1 = await NetCommerce.Catalog.Infrastructure.Handlers.UpdateProductHandler.HandleAsync(updateProductCommand, catalogDbContext, cancellation).ConfigureAwait(false);
+            var outgoing1 = await NetCommerce.Catalog.Infrastructure.Handlers.UpdateProductHandler.HandleAsync(updateProductCommand, catalogDbContext, context, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

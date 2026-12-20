@@ -293,7 +293,10 @@ public class SagaClockSkewTests : IntegrationTestBase
             .Include(s => s.Reservations)
             .FirstOrDefaultAsync(s => s.ProductId == productId);
 
-        if (stock != null)
+        // The fulfilment saga now starts at checkout and reserves stock itself
+        // (it used to wait out the grace period first), so the reservation is
+        // usually there already. Only add it when the saga has not.
+        if (stock != null && stock.Reservations.All(r => r.OrderId != orderId))
         {
             stock.Reserve(orderId, quantity);
             await db.SaveChangesAsync();

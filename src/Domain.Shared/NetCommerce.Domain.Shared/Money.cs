@@ -85,9 +85,16 @@ public sealed class Money : ValueObject
     }
 
     /// <summary>
-    ///     Converts the amount to minor currency units (e.g., cents) using banker-safe rounding.
+    ///     Converts the amount to the currency's minor units (cents for USD/GEL,
+    ///     whole yen for JPY, fils ×1000 for KWD), rounding half away from zero.
     /// </summary>
-    public long ToSubunits() => Convert.ToInt64(Math.Round(Amount * 100, 0, MidpointRounding.AwayFromZero));
+    public long ToSubunits() => CurrencyMinorUnits.ToMinorUnits(Amount, Currency);
+
+    /// <summary>
+    ///     Creates money from provider minor units in the given currency.
+    /// </summary>
+    public static Money FromSubunits(long subunits, string currency) =>
+        new(CurrencyMinorUnits.FromMinorUnits(subunits, currency), currency);
 
     private void EnsureSameCurrency(Money other)
     {

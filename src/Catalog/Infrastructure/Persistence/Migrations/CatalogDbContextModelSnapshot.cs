@@ -121,6 +121,9 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<Guid?>("VendorId")
+                    .HasColumnType("uuid");
+
                 b.Property<uint>("Version")
                     .IsConcurrencyToken()
                     .ValueGeneratedOnAddOrUpdate()
@@ -142,6 +145,8 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.HasIndex("Slug");
+
+                b.HasIndex("VendorId");
 
                 b.ToTable("products", "catalog");
             });

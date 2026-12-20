@@ -99,3 +99,20 @@ export async function cancelOrder(
     { method: 'DELETE', cache: 'no-store', idempotencyKey },
   );
 }
+
+/**
+ * POST /api/v1/payments/setup-intents — CustomerOnly.
+ *
+ * Creates a Stripe SetupIntent for the signed-in customer. The browser confirms
+ * it with Stripe.js (`confirmCardSetup`), which runs the bank's 3-D Secure check
+ * while the customer is present, and the resulting payment method is saved for
+ * the off-session charge the order saga makes after the grace period. Without
+ * this, every card that needs 3-D Secure failed when the saga charged it.
+ */
+export async function createCardSetup(): Promise<{ setupIntentId: string; clientSecret: string }> {
+  return apiFetch<{ setupIntentId: string; clientSecret: string }>('/api/v1/payments/setup-intents', {
+    method: 'POST',
+    body: {},
+    cache: 'no-store',
+  });
+}

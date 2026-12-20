@@ -41,7 +41,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Catalog.Infrastructure.Handlers.ArchiveProductHandler");
             
             // The actual message execution
-            var outgoing1 = await NetCommerce.Catalog.Infrastructure.Handlers.ArchiveProductHandler.HandleAsync(archiveProductCommand, catalogDbContext, _loggerForMessage, cancellation).ConfigureAwait(false);
+            var outgoing1 = await NetCommerce.Catalog.Infrastructure.Handlers.ArchiveProductHandler.HandleAsync(archiveProductCommand, catalogDbContext, context, _loggerForMessage, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

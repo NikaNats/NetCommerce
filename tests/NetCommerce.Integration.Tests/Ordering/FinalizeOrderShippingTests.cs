@@ -62,20 +62,30 @@ public sealed class FinalizeOrderShippingTests : IntegrationTestBase
         (await GetStatusAsync(orderId)).ShouldBe(OrderStatus.AwaitingValidation);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task OrderCannotBecomePaid_ShouldNotPublishOrderReadyForShipping(bool cancelled)
+    [Fact]
+    public async Task CancelledOrder_ShouldNotBecomePaidOrPublishOrderReadyForShipping()
     {
-        var orderId = await CreateOrderAsync(order =>
-        {
-            if (cancelled) order.Cancel("Customer changed their mind");
-        });
+        var orderId = await CreateOrderAsync(order => order.Cancel("Customer changed their mind"));
 
         var session = await FinalizeAsync(orderId);
 
         session.Sent.MessagesOf<OrderReadyForShipping>().ShouldBeEmpty();
-        (await GetStatusAsync(orderId)).ShouldBe(cancelled ? OrderStatus.Cancelled : OrderStatus.Submitted);
+        (await GetStatusAsync(orderId)).ShouldBe(OrderStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task SubmittedOrder_WhoseGraceConfirmIsStillQueued_ShouldBeClosedAndPaid()
+    {
+        // The saga only charges after its grace timer fired, and that timer also
+        // sends ConfirmGracePeriodCommand. If the confirm has not run yet when
+        // the charge succeeds, finalization closes the window itself, so a paid
+        // order is never left Submitted (cancellable as if nothing was charged).
+        var orderId = await CreateOrderAsync(_ => { });
+
+        var session = await FinalizeAsync(orderId);
+
+        session.Sent.MessagesOf<OrderReadyForShipping>().ShouldHaveSingleItem();
+        (await GetStatusAsync(orderId)).ShouldBe(OrderStatus.Paid);
     }
 
     // The fixture registers no IShippingService, so the downstream shipping handler may fail:

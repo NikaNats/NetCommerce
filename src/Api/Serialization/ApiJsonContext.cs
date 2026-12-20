@@ -76,6 +76,7 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(PaginatedResponse<ProductListItemDto>))]
 [JsonSerializable(typeof(PaginationMetadata))]
 [JsonSerializable(typeof(CreatedResponse))]
+[JsonSerializable(typeof(NetCommerce.Api.Endpoints.Payments.PaymentSetupResponse))]
 [JsonSerializable(typeof(OrderMessageResponse))]
 // The order-read projection consumed by the storefront. MUST be listed here: under
 // Native AOT only types registered on this context have generated serializers, so an
