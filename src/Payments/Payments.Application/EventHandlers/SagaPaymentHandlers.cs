@@ -201,11 +201,21 @@ public static class SagaPaymentHandlers
 
     /// <summary>
     ///     Handles refund request from the OrderFulfillmentSaga.
-    ///     This is a compensating action when inventory confirmation fails.
+    ///     This is a compensating action when inventory confirmation fails,
+    ///     the customer cancels after payment, or a payment lands after the
+    ///     order was already cancelled.
+    ///     <para>
+    ///     The internal ledger is updated in the same transaction as the
+    ///     outcome event: previously the PSP refund ran but the
+    ///     PaymentTransaction stayed Completed, so the ledger, the admin views
+    ///     and reconciliation all still reported the money as captured.
+    ///     </para>
     /// </summary>
+    [Transactional]
     public static async Task<object> Handle(
         RefundPaymentCommand command,
         IPaymentGateway paymentGateway,
+        IPaymentTransactionRepository repository,
         ILogger<RefundPaymentCommand> logger)
     {
         logger.LogWarning(
@@ -229,6 +239,21 @@ public static class SagaPaymentHandlers
                 return new RefundFailed(command.OrderId, "Invalid refund amount or transaction id.");
             }
 
+            var ledger = await repository.GetByExternalIdAsync(command.PaymentTransactionId);
+
+            // Already settled: a second compensation path (cancel + late
+            // payment, redelivery after unknown success) must not call the
+            // PSP again; report the refund as done so the saga can close.
+            if (ledger is { Status: PaymentStatus.Refunded })
+            {
+                logger.LogInformation(
+                    "Payment {TransactionId} for Order {OrderId} is already refunded; skipping PSP call.",
+                    command.PaymentTransactionId,
+                    command.OrderId);
+
+                return new RefundCompleted(command.OrderId, ledger.Id, command.Amount);
+            }
+
             // DDIA duplicate suppression: the saga can emit RefundPaymentCommand
             // for one order more than once across compensation paths, and
             // Wolverine redelivers after unknown success (crash between PSP
@@ -248,6 +273,8 @@ public static class SagaPaymentHandlers
             if (result.IsSuccess && result.Value.Success)
             {
                 var refundTransactionId = Guid.NewGuid();
+
+                RecordRefundInLedger(ledger, command, result.Value.RefundId, logger);
 
                 logger.LogInformation(
                     "Refund successful for Order {OrderId}. RefundTransactionId: {RefundTransactionId}",
@@ -293,6 +320,53 @@ public static class SagaPaymentHandlers
             return new RefundFailed(command.OrderId, ex.Message);
         }
 #pragma warning restore CA1031
+    }
+
+    /// <summary>
+    ///     Marks the captured payment Refunded when the refund covers the full
+    ///     captured amount. Partial amounts and in-flight payments are left as
+    ///     they are (logged) rather than misreporting the ledger.
+    /// </summary>
+    private static void RecordRefundInLedger(
+        PaymentTransaction? ledger,
+        RefundPaymentCommand command,
+        string? externalRefundId,
+        ILogger logger)
+    {
+        if (ledger is null)
+        {
+            logger.LogWarning(
+                "Refund for Order {OrderId} succeeded but no ledger row matches transaction {TransactionId}.",
+                command.OrderId,
+                command.PaymentTransactionId);
+            return;
+        }
+
+        if (ledger.Status != PaymentStatus.Completed)
+        {
+            logger.LogWarning(
+                "Refund for Order {OrderId} succeeded while ledger payment {PaymentId} is {Status}; ledger not changed.",
+                command.OrderId,
+                ledger.Id,
+                ledger.Status);
+            return;
+        }
+
+        if (ledger.Amount != command.Amount)
+        {
+            logger.LogWarning(
+                "Refund of {Refunded} for Order {OrderId} differs from captured {Captured}; ledger left Completed.",
+                command.Amount,
+                command.OrderId,
+                ledger.Amount);
+            return;
+        }
+
+        ledger.MarkAsRefunded(externalRefundId ?? string.Empty);
+
+        // Nothing subscribes to PaymentRefundedDomainEvent; RefundCompleted is
+        // the outbound contract.
+        ((IHasDomainEvents)ledger).ClearDomainEvents();
     }
 
     private static bool IsProductionLikeEnvironment()

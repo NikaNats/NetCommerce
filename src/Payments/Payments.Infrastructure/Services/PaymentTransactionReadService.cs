@@ -44,7 +44,10 @@ public sealed class PaymentTransactionReadService : IPaymentTransactionReadServi
 
         return await _context.Set<PaymentTransaction>()
             .AsNoTracking()
-            .Where(pt => pt.Status == PaymentStatus.Completed &&
+            // Refunded payments were still captured that day (Stripe keeps
+            // the charge as "succeeded"); leaving them out made every refund
+            // surface as a GHOST CHARGE in the next reconciliation run.
+            .Where(pt => (pt.Status == PaymentStatus.Completed || pt.Status == PaymentStatus.Refunded) &&
                          pt.CompletedAt >= startOfDay &&
                          pt.CompletedAt < endOfDay)
             .OrderBy(pt => pt.CompletedAt)

@@ -147,6 +147,7 @@ public class SagaCompensationTests
             new(Guid.NewGuid(), saga.Items[0].ProductId, saga.Items[0].Quantity)
         };
         saga.Handle(new InventoryReserved(orderId, reservedItems), _logger);
+        saga.Handle(new GracePeriodTimeout { Id = orderId }, _logger);
         saga.Handle(new InventoryLocked(orderId, reservedItems), _logger);
 
         // Simulate: Payment Succeeded
@@ -253,6 +254,7 @@ public class SagaCompensationTests
             new(Guid.NewGuid(), saga.Items[0].ProductId, saga.Items[0].Quantity)
         };
         saga.Handle(new InventoryReserved(saga.Id, reservedItems), _logger);
+        saga.Handle(new GracePeriodTimeout { Id = saga.Id }, _logger);
         saga.Handle(new InventoryLocked(saga.Id, reservedItems), _logger);
         saga.Handle(new PaymentSucceeded(saga.Id, "txn_test_123", saga.TotalAmount), _logger);
 

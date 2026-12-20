@@ -127,7 +127,7 @@ public static class SagaOrderCompletionHandlers
         }
     }
 
-    private static OrderReadyForShipping ToOrderReadyForShipping(Order order) => new(
+    internal static OrderReadyForShipping ToOrderReadyForShipping(Order order) => new(
         order.Id,
         order.OrderNumber,
         order.Items.Select(item => new ShippingItem(
