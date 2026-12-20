@@ -245,9 +245,11 @@ jobs:
           # must bind 0.0.0.0 to be reachable through the port mapping.
           # NOTE: the image lives at azure-storage/azurite (not azure-storage-azurite)
           # and is version-pinned: MCR keeps no 'latest' tag for this repository.
+          # --skipApiVersionCheck: Azure.Storage.Blobs sends a newer service API
+          # version than this Azurite release knows, which it rejects otherwise.
           docker run -d --name azurite -p 10000:10000 \
             mcr.microsoft.com/azure-storage/azurite:3.37.0 \
-            azurite-blob --blobHost 0.0.0.0 --blobPort 10000
+            azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --skipApiVersionCheck
           for i in {1..20}; do
             if curl -s -o /dev/null http://127.0.0.1:10000/devstoreaccount1; then
               echo "Azurite is up."

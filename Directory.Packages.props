@@ -88,7 +88,7 @@
     <PackageVersion Include="RedLock.net" Version="2.3.2" />
   </ItemGroup>
   <ItemGroup Label="Search">
-    <PackageVersion Include="MeiliSearch" Version="0.21.0" />
+    <PackageVersion Include="MeiliSearch" Version="0.20.0" />
   </ItemGroup>
   <ItemGroup Label="Cloud Storage">
     <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
