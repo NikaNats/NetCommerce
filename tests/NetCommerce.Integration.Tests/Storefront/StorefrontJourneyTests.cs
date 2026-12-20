@@ -79,7 +79,7 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
             [new OrderItemRequest(apple.Id, 2)],
             new AddressDto("5 Rustaveli Ave", "Tbilisi", "TB", "0105", "GE", "Journey User", "+995500000000"),
             new AddressDto("5 Rustaveli Ave", "Tbilisi", "TB", "0105", "GE", "Journey User", "+995500000000"),
-            "card",
+            "pm_card_visa",
             idempotencyKey);
 
         var created = await bus.InvokeAsync<Result<Guid>>(checkout);
@@ -92,7 +92,8 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
         var orders = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
         var persisted = await orders.GetByIdAsync(created.Value);
         persisted.ShouldNotBeNull();
-        persisted!.TotalAmount.Amount.ShouldBe(21.80m);
+        // Plus domestic shipping at the default tariff: 5.00 base + 1.50/kg × 0 kg.
+        persisted!.TotalAmount.Amount.ShouldBe(26.80m);
         persisted.TotalAmount.Currency.ShouldBe("GEL");
 
         // ── RECONCILE: storefront re-reads authoritative state ──────────────

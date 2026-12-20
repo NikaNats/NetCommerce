@@ -52,6 +52,14 @@ export default async function CheckoutPage() {
 
   const lines = basket?.items.filter((item) => item.quantity > 0) ?? [];
 
+  // Read at request time (this page is force-dynamic), so one image serves any
+  // environment. A publishable key is public by design; the secret key stays
+  // with the API.
+  const stripePublishableKey =
+    process.env.STRIPE_PUBLISHABLE_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() ||
+    null;
+
   return (
     <main id="main" className="stack rail">
       <header className="stack" style={{ gap: '0.5rem' }}>
@@ -108,6 +116,7 @@ export default async function CheckoutPage() {
             customerEmail: sessionInfo?.email ?? '',
             idempotencyKey,
           }}
+          stripePublishableKey={stripePublishableKey}
         />
       ) : null}
     </main>

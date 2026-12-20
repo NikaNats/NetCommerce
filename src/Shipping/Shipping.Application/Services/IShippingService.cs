@@ -19,6 +19,16 @@ public interface IShippingService
         IReadOnlyList<ShippingItemDto> items,
         string? preferredCourier = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Voids the order's shipment (label and courier booking) because the
+    ///     order was cancelled. No-op when there is no shipment yet or it is
+    ///     already terminal.
+    /// </summary>
+    Task<Result> CancelShipmentAsync(
+        Guid orderId,
+        string reason,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

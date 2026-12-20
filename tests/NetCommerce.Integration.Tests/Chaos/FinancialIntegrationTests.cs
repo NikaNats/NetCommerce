@@ -401,7 +401,7 @@ public class FinancialIntegrationTests : IntegrationTestBase
             Items: [new NetCommerce.Ordering.Application.Orders.Commands.OrderItemRequest(productId, quantity, productPrice)],
             ShippingAddress: CreateTestAddressDto(),
             BillingAddress: CreateTestAddressDto(),
-            PaymentMethod: "CreditCard",
+            PaymentMethod: "pm_card_visa",
             IdempotencyKey: Guid.NewGuid().ToString());
     }
 

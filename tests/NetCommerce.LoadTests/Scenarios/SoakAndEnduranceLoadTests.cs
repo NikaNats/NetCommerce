@@ -262,7 +262,7 @@ public sealed class SoakAndEnduranceLoadTests
                     postalCode = "0108",
                     country = "GE"
                 },
-                paymentMethod = "CreditCard",
+                paymentMethod = "pm_card_visa",
                 idempotencyKey = idempotencyKey.ToString()
             };
 

@@ -144,7 +144,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
                     $"{i}00 Test St", "Test City", "TS", $"0000{i}", "USA", $"Customer {i}", string.Empty),
                 BillingAddress: new AddressDto(
                     $"{i}00 Test St", "Test City", "TS", $"0000{i}", "USA", $"Customer {i}", string.Empty),
-                PaymentMethod: "CreditCard",
+                PaymentMethod: "pm_card_visa",
                 IdempotencyKey: Guid.NewGuid().ToString());
 
             var (_, result) = await Fixture.Host.InvokeMessageAndWaitAsync<Result<Guid>>(command);
@@ -183,7 +183,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
                 "789 Cascade Dr", "Cascade City", "CA", "90210", "USA", "Cascade Test", string.Empty),
             BillingAddress: new AddressDto(
                 "789 Cascade Dr", "Cascade City", "CA", "90210", "USA", "Cascade Test", string.Empty),
-            PaymentMethod: "CreditCard",
+            PaymentMethod: "pm_card_visa",
             IdempotencyKey: Guid.NewGuid().ToString());
 
         // Act - Use InvokeMessageAndWaitAsync to get the result properly

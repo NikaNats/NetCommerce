@@ -48,14 +48,23 @@ public static class GracePeriodConfirmedSagaInitiator
                 @event.OrderId);
         }
 
-        // Order aggregate does not persist the client payment-method token,
-        // so the saga starts without one; the payment handler falls back to
-        // a dev mock token when PaymentMethodId is empty.
+        // The customer's Stripe payment method (captured at checkout and stored
+        // on the order) is what the saga charges after the grace period.
+        // Previously it was dropped here, so production refused every payment
+        // with NO_PAYMENT_METHOD.
+        if (string.IsNullOrWhiteSpace(order.PaymentMethodToken))
+        {
+            logger.LogWarning(
+                "Order {OrderId} has no stored payment method; payment will be refused outside development.",
+                @event.OrderId);
+        }
+
         return new StartOrderFulfillmentCommand(
             @event.OrderId,
             @event.CustomerId,
             @event.OrderNumber,
             @event.TotalAmount,
-            items);
+            items,
+            order.PaymentMethodToken ?? string.Empty);
     }
 }

@@ -336,7 +336,7 @@ public class ChaosEngineeringTests : IntegrationTestBase
             Items: [new OrderItemRequest(productId, 5, productPrice)],
             ShippingAddress: CreateTestAddress(),
             BillingAddress: CreateTestAddress(),
-            PaymentMethod: "CreditCard",
+            PaymentMethod: "pm_card_visa",
             IdempotencyKey: idempotencyKey);
 
         // Act: Send the same command twice
@@ -486,7 +486,7 @@ public class ChaosEngineeringTests : IntegrationTestBase
             Items: [new OrderItemRequest(productId, quantity, productPrice)],
             ShippingAddress: CreateTestAddress(),
             BillingAddress: CreateTestAddress(),
-            PaymentMethod: "CreditCard",
+            PaymentMethod: "pm_card_visa",
             IdempotencyKey: Guid.NewGuid().ToString());
     }
 

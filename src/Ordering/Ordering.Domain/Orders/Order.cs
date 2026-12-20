@@ -34,6 +34,29 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     public string? Notes { get; private set; }
 
     /// <summary>
+    ///     Shipping fee charged to the customer, quoted at checkout and
+    ///     included in <see cref="TotalAmount"/>. Zero for free shipping.
+    /// </summary>
+    public Money ShippingCost { get; private set; } = default!;
+
+    /// <summary>
+    ///     PSP payment-method reference (Stripe <c>pm_…</c>) the customer
+    ///     authorised at checkout. Not card data: an opaque single-use token
+    ///     the fulfilment saga charges once the grace period ends.
+    /// </summary>
+    public string? PaymentMethodToken { get; private set; }
+
+    /// <summary>Coupon code redeemed on this order, for audit and reuse rules.</summary>
+    public string? CouponCode { get; private set; }
+
+    /// <summary>
+    ///     True when the order redeemed a first-order-only coupon. A partial
+    ///     unique index (one live order per customer) makes concurrent
+    ///     "first" orders impossible at the database level.
+    /// </summary>
+    public bool UsedFirstOrderCoupon { get; private set; }
+
+    /// <summary>
     ///     Idempotency key for preventing duplicate order creation.
     /// </summary>
     public string IdempotencyKey { get; private set; } = string.Empty;
@@ -80,7 +103,8 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
             CreatedAt = DateTime.UtcNow,
             IdempotencyKey = idempotencyKey,
             Notes = notes,
-            TotalAmount = Money.Zero()
+            TotalAmount = Money.Zero(),
+            ShippingCost = Money.Zero()
         };
 
         // Triggers "Soft Reservation" in Inventory module via integration event
@@ -129,6 +153,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
             IdempotencyKey = IdempotencyKeys.ForShadowOrder(externalTxnId),
             Notes = $"[SHADOW ORDER] Created during reconciliation by {resolvedBy}. {notes}",
             TotalAmount = amount,
+            ShippingCost = Money.Zero(amount.Currency),
             IsShadowOrder = true,
             SourceDiscrepancyTxnId = externalTxnId,
             PaymentTransactionId = externalTxnId,
@@ -208,6 +233,52 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
             _items.Add(item);
         }
 
+        RecalculateTotal();
+    }
+
+    /// <summary>
+    ///     Records the payment method the customer authorised at checkout.
+    /// </summary>
+    public void SetPaymentMethod(string paymentMethodToken)
+    {
+        if (Status != OrderStatus.Submitted)
+            throw new InvalidOperationException("Payment method can only be set on a submitted order.");
+        if (string.IsNullOrWhiteSpace(paymentMethodToken))
+            throw new ArgumentException("Payment method is required.", nameof(paymentMethodToken));
+
+        PaymentMethodToken = paymentMethodToken.Trim();
+    }
+
+    /// <summary>
+    ///     Records the coupon redeemed on this order.
+    /// </summary>
+    public void ApplyCoupon(string couponCode, bool firstOrderOnly)
+    {
+        if (Status != OrderStatus.Submitted)
+            throw new InvalidOperationException("Coupons can only be applied to a submitted order.");
+        if (string.IsNullOrWhiteSpace(couponCode))
+            throw new ArgumentException("Coupon code is required.", nameof(couponCode));
+
+        CouponCode = couponCode.Trim().ToUpperInvariant();
+        UsedFirstOrderCoupon = firstOrderOnly;
+    }
+
+    /// <summary>
+    ///     Sets the shipping fee (quoted at checkout) and folds it into the total.
+    ///     Must share the items' currency.
+    /// </summary>
+    public void SetShippingCost(Money shippingCost)
+    {
+        ArgumentNullException.ThrowIfNull(shippingCost);
+        if (IsShadowOrder)
+            throw new InvalidOperationException("Cannot charge shipping on a reconciliation shadow order.");
+        if (Status != OrderStatus.Submitted)
+            throw new InvalidOperationException("Shipping can only be set on a submitted order.");
+        if (_items.Count > 0 && _items[0].AppliedPrice.Currency != shippingCost.Currency)
+            throw new InvalidOperationException(
+                $"Shipping must be charged in the order currency {_items[0].AppliedPrice.Currency}, not {shippingCost.Currency}.");
+
+        ShippingCost = shippingCost;
         RecalculateTotal();
     }
 
@@ -345,6 +416,14 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         var total = _items.Aggregate(
             Money.Zero(currency),
             (sum, item) => sum.Add(LineCharge(item)));
+
+        if (ShippingCost is { Amount: > 0 })
+        {
+            if (ShippingCost.Currency != currency)
+                throw new InvalidOperationException(
+                    $"Shipping currency {ShippingCost.Currency} does not match order currency {currency}.");
+            total = total.Add(ShippingCost);
+        }
 
         TotalAmount = total;
     }

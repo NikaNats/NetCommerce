@@ -142,6 +142,20 @@ public sealed class Shipment : AggregateRoot<Guid>
         RaiseDomainEvent(new ShipmentFailedDomainEvent(Id, OrderId, reason));
     }
 
+    /// <summary>
+    ///     Voids the shipment before the courier picks it up. Only a label that
+    ///     has not left the warehouse can be cancelled; a parcel in transit
+    ///     needs a courier intercept/return instead.
+    /// </summary>
+    public void Cancel(string reason)
+    {
+        if (Status != ShipmentStatus.LabelCreated)
+            throw new InvalidOperationException($"Cannot cancel shipment from status {Status}");
+
+        Status = ShipmentStatus.Cancelled;
+        FailureReason = reason;
+    }
+
     public void UpdateEstimatedDelivery(DateTime newEstimate)
     {
         EstimatedDeliveryDate = newEstimate;
@@ -156,7 +170,10 @@ public enum ShipmentStatus
     LabelCreated = 0,
     InTransit = 1,
     Delivered = 2,
-    Failed = 3
+    Failed = 3,
+
+    /// <summary>Label voided before pickup because the order was cancelled.</summary>
+    Cancelled = 4
 }
 
 /// <summary>

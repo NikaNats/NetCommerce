@@ -36,7 +36,9 @@ public sealed record OrderDetailsDto(
     // decomposed like StuckSagaInfoDto. The storefront previously showed no
     // amount anywhere, so customers could never see what they were charged.
     decimal TotalAmount = 0m,
-    string? Currency = null);
+    string? Currency = null,
+    // Shipping fee included in TotalAmount.
+    decimal ShippingAmount = 0m);
 
 /// <summary>
 ///     Get one order, enforcing that the requestor owns it.

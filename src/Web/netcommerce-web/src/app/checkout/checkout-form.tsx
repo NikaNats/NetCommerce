@@ -1,6 +1,8 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useMemo, useState, useTransition, type FormEvent } from 'react';
+import { loadStripe } from '@stripe/stripe-js';
+import { CardElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
 
 import { placeOrderAction, type PlaceOrderState } from '@/app/checkout/actions';
 import type { CheckoutErrors } from '@/lib/orders/checkout';
@@ -38,8 +40,48 @@ function FieldError({ message }: { message?: string }) {
  * page (one per page load) and rides in a hidden field, so retrying the same
  * logical order reuses it instead of creating a second order. Items and totals
  * are DISPLAY ONLY — the action re-reads the basket server-side.
+ *
+ * Payment: the card field is a Stripe Elements iframe. On submit the card is
+ * tokenized browser → Stripe (createPaymentMethod) and only the opaque `pm_`
+ * id is posted with the form, so card data never reaches this app (PCI SAQ A).
+ * The order's fulfilment saga charges that payment method after the grace
+ * period.
  */
 export function CheckoutForm({
+  stripePublishableKey,
+  ...props
+}: {
+  lines: CheckoutLine[];
+  totalPrice: number;
+  currency?: string | null;
+  defaults: CheckoutDefaults;
+  stripePublishableKey: string | null;
+}) {
+  // loadStripe must run once per key, not on every render.
+  const stripePromise = useMemo(
+    () => (stripePublishableKey ? loadStripe(stripePublishableKey) : null),
+    [stripePublishableKey],
+  );
+
+  if (!stripePromise) {
+    return (
+      <section className="notice" role="status">
+        <strong>Card payments are not configured</strong>
+        <p style={{ margin: 0 }}>
+          Set <span className="figure">STRIPE_PUBLISHABLE_KEY</span> for the storefront to take orders.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <Elements stripe={stripePromise}>
+      <CheckoutFormInner {...props} />
+    </Elements>
+  );
+}
+
+function CheckoutFormInner({
   lines,
   totalPrice,
   currency,
@@ -51,15 +93,59 @@ export function CheckoutForm({
   defaults: CheckoutDefaults;
 }) {
   const [state, action, pending] = useActionState(placeOrderAction, INITIAL);
+  const [, startTransition] = useTransition();
   const [sameAsBilling, setSameAsBilling] = useState(true);
+  const [tokenizing, setTokenizing] = useState(false);
+  const [cardError, setCardError] = useState<string | null>(null);
+  const stripe = useStripe();
+  const elements = useElements();
+
+  const busy = pending || tokenizing;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    // Read the form before any await: the event is not usable afterwards.
+    const formData = new FormData(event.currentTarget);
+
+    const card = elements?.getElement(CardElement);
+    if (!stripe || !card) {
+      setCardError('The payment form is still loading. Try again in a moment.');
+      return;
+    }
+
+    setCardError(null);
+    setTokenizing(true);
+    const billingName = String(
+      formData.get(sameAsBilling ? 'shipping.recipientName' : 'billing.recipientName') ??
+        formData.get('customerName') ??
+        '',
+    ).trim();
+    const { paymentMethod, error } = await stripe.createPaymentMethod({
+      type: 'card',
+      card,
+      billing_details: {
+        name: billingName || undefined,
+        email: String(formData.get('customerEmail') ?? '').trim() || undefined,
+      },
+    });
+    setTokenizing(false);
+
+    if (error || !paymentMethod) {
+      setCardError(error?.message ?? 'Your card could not be verified.');
+      return;
+    }
+
+    formData.set('paymentMethodId', paymentMethod.id);
+    startTransition(() => action(formData));
+  }
 
   const errors: CheckoutErrors = state.errors;
 
   return (
-    <form action={action} className="stack">
+    <form onSubmit={handleSubmit} className="stack">
       <input type="hidden" name="idempotencyKey" value={defaults.idempotencyKey} />
 
-      <fieldset className="panel stack" disabled={pending}>
+      <fieldset className="panel stack" disabled={busy}>
         <legend className="heading-minor">Contact</legend>
         <div className="field">
           <label className="field-label" htmlFor="checkout-name">
@@ -91,12 +177,12 @@ export function CheckoutForm({
         </div>
       </fieldset>
 
-      <fieldset className="panel stack" disabled={pending}>
+      <fieldset className="panel stack" disabled={busy}>
         <legend className="heading-minor">Shipping address</legend>
         <AddressFields prefix="shipping" errors={errors} />
       </fieldset>
 
-      <fieldset className="panel stack" disabled={pending}>
+      <fieldset className="panel stack" disabled={busy}>
         <legend className="heading-minor">Billing address</legend>
         <label className="row" style={{ gap: '0.5rem' }}>
           <input
@@ -110,7 +196,7 @@ export function CheckoutForm({
         {sameAsBilling ? null : <AddressFields prefix="billing" errors={errors} />}
       </fieldset>
 
-      <fieldset className="panel stack" disabled={pending}>
+      <fieldset className="panel stack" disabled={busy}>
         <legend className="heading-minor">Discount</legend>
         <div className="field">
           <label className="field-label" htmlFor="checkout-coupon">
@@ -124,6 +210,22 @@ export function CheckoutForm({
             placeholder="WELCOME10"
           />
           <FieldError message={errors.couponCode} />
+        </div>
+      </fieldset>
+
+      <fieldset className="panel stack" disabled={busy}>
+        <legend className="heading-minor">Payment</legend>
+        <div className="field">
+          <label className="field-label" htmlFor="checkout-card">
+            Card
+          </label>
+          <div id="checkout-card" className="input" style={{ padding: '0.75rem' }}>
+            <CardElement options={{ hidePostalCode: true, disabled: busy }} />
+          </div>
+          <FieldError message={cardError ?? undefined} />
+          <p className="field-label" style={{ margin: 0 }}>
+            Your card is charged after a 5-minute window in which you can still cancel for free.
+          </p>
         </div>
       </fieldset>
 
@@ -148,16 +250,16 @@ export function CheckoutForm({
           </p>
         </div>
         <p className="field-label" style={{ margin: 0 }}>
-          Taxes are calculated by the server at order time and coupon discounts
-          are applied there too, so the amount charged may differ from this
-          subtotal. The charged amount is shown on your order afterwards.
+          Taxes, shipping and coupon discounts are calculated by the server at
+          order time, so the amount charged may differ from this subtotal. The
+          charged amount, including shipping, is shown on your order afterwards.
         </p>
         {state.message ? (
           <p className="notice" role="status" style={{ margin: 0 }}>
             {state.message}
           </p>
         ) : null}
-        <button className="btn" type="submit" disabled={pending}>
+        <button className="btn" type="submit" disabled={busy}>
           {pending ? 'Placing order…' : 'Place order'}
         </button>
       </section>

@@ -4,6 +4,7 @@ using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Application.Orders.Services;
 using NetCommerce.Ordering.Domain.Orders;
 using NetCommerce.Ordering.Infrastructure.Persistence;
+using NetCommerce.Ordering.Infrastructure.Persistence.Configurations;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Kernel.Core.Results;
@@ -22,7 +23,9 @@ public sealed record CreateOrderContext(
     Dictionary<Guid, PromotionResult> PromotionResults,
     Dictionary<Guid, TaxCalculationResult> TaxResults,
     Guid? ExistingOrderId,
-    string? CouponError = null);
+    string? CouponError = null,
+    bool CouponFirstOrderOnly = false,
+    ShippingQuote? ShippingQuote = null);
 
 /// <summary>
 ///     Wolverine Compound Handler for CreateOrderCommand implementing Triple-Pass Pricing Pattern.
@@ -53,6 +56,7 @@ public static class CreateOrderHandler
         IPriceLookupService priceLookup,
         IPromotionEngine promotionEngine,
         ITaxProvider taxProvider,
+        IShippingQuoteService shippingQuotes,
         ILogger<CreateOrderCommand> logger,
         CancellationToken cancellationToken)
     {
@@ -92,7 +96,7 @@ public static class CreateOrderHandler
         // through to NoDiscount: the customer was charged full price for an
         // order they placed believing the discount applied. First-order-only
         // codes (FIRSTORDER, 25%) were redeemable on every order.
-        var couponError = await ValidateCouponAsync(command, db, promotionEngine, cancellationToken);
+        var (couponError, couponFirstOrderOnly) = await ValidateCouponAsync(command, db, promotionEngine, cancellationToken);
         if (couponError is not null)
             return new CreateOrderContext([], [], [], null, couponError);
 
@@ -132,7 +136,30 @@ public static class CreateOrderHandler
             taxResults[item.ProductId] = taxResult;
         }
 
-        return new CreateOrderContext(priceMap, promotionResults, taxResults, null);
+        // PASS 4: Shipping fee, charged to the customer as part of the total.
+        // Quoted on the post-discount merchandise total (free-shipping
+        // thresholds) and the snapshotted item weights.
+        ShippingQuote? shippingQuote = null;
+        var priced = mergedItems.Where(i => priceMap.ContainsKey(i.ProductId)).ToList();
+        if (priced.Count > 0)
+        {
+            var currency = priceMap[priced[0].ProductId].Price.Currency;
+            var merchandise = priced.Sum(i =>
+                (priceMap[i.ProductId].Price.Amount * i.Quantity) - promotionResults[i.ProductId].DiscountAmount);
+            var weight = priced.Sum(i => priceMap[i.ProductId].WeightKg * i.Quantity);
+
+            shippingQuote = await shippingQuotes.QuoteAsync(
+                new ShippingQuoteRequest(
+                    command.ShippingAddress.Country,
+                    weight,
+                    Money.Create(Math.Max(merchandise, 0m), currency)),
+                cancellationToken);
+        }
+
+        return new CreateOrderContext(
+            priceMap, promotionResults, taxResults, null,
+            CouponFirstOrderOnly: couponFirstOrderOnly,
+            ShippingQuote: shippingQuote);
     }
 
     /// <summary>
@@ -165,6 +192,13 @@ public static class CreateOrderHandler
         // (HTTP 500) instead of a client-visible validation failure.
         if (command.ShippingAddress is null || command.BillingAddress is null)
             return Result.Failure<Guid>(Error.Validation("Shipping and billing addresses are required."));
+
+        // The fulfilment saga charges this token after the grace period. A
+        // missing/placeholder value ("card") previously reached Stripe as no
+        // payment method at all, so every production order failed payment.
+        if (!IsPaymentMethodToken(command.PaymentMethod))
+            return Result.Failure<Guid>(Error.Validation(
+                "A card payment method (Stripe pm_ token) is required to place the order."));
 
         var (mergedItems, validationError, conflictError) = ConsolidateItems(command.Items);
         if (conflictError is not null)
@@ -255,6 +289,16 @@ public static class CreateOrderHandler
                     priceBreakdown,
                     catalogMeta.Sku);
             }
+
+            if (context.ShippingQuote is not { IsAvailable: true } quote)
+                return Result.Failure<Guid>(Error.Validation(
+                    context.ShippingQuote?.UnavailableReason ?? "Shipping could not be quoted for this order."));
+
+            order.SetShippingCost(quote.Cost!);
+            order.SetPaymentMethod(command.PaymentMethod);
+
+            if (!string.IsNullOrWhiteSpace(command.CouponCode))
+                order.ApplyCoupon(command.CouponCode, context.CouponFirstOrderOnly);
         }
         catch (ArgumentException ex)
         {
@@ -299,6 +343,14 @@ public static class CreateOrderHandler
             // though this path recovers by returning the existing order.
             db.Entry(order).State = EntityState.Detached;
 
+            // A concurrent checkout already redeemed this customer's
+            // first-order coupon (the application check raced).
+            if (ex.InnerException is PostgresException { ConstraintName: OrderConfiguration.FirstOrderCouponIndexName })
+            {
+                return Result.Failure<Guid>(Error.Validation(
+                    $"Coupon code '{command.CouponCode}' is only valid on your first order."));
+            }
+
             // The composite unique index (IdempotencyKey, CustomerId) guarantees
             // the conflicting row belongs to THIS customer — still scope the
             // lookup defensively and handle the race where it is not yet visible.
@@ -331,23 +383,23 @@ public static class CreateOrderHandler
     ///     cancelled (cancelled orders never received the discount's benefit).
     ///     Null when there is no coupon or it may be used.
     /// </summary>
-    private static async Task<string?> ValidateCouponAsync(
+    private static async Task<(string? Error, bool FirstOrderOnly)> ValidateCouponAsync(
         CreateOrderCommand command,
         OrderingDbContext db,
         IPromotionEngine promotionEngine,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(command.CouponCode))
-            return null;
+            return (null, false);
 
         var code = command.CouponCode.Trim();
         var coupon = promotionEngine.ValidateCoupon(code);
 
         if (!coupon.IsKnown)
-            return $"Coupon code '{code}' is not valid.";
+            return ($"Coupon code '{code}' is not valid.", false);
 
         if (!coupon.FirstOrderOnly)
-            return null;
+            return (null, false);
 
         var hasEarlierOrder = await db.Orders
             .AsNoTracking()
@@ -356,9 +408,14 @@ public static class CreateOrderHandler
                 && !o.IsShadowOrder, cancellationToken);
 
         return hasEarlierOrder
-            ? $"Coupon code '{code}' is only valid on your first order."
-            : null;
+            ? ($"Coupon code '{code}' is only valid on your first order.", true)
+            : (null, true);
     }
+
+    private static bool IsPaymentMethodToken(string? paymentMethod) =>
+        !string.IsNullOrWhiteSpace(paymentMethod)
+        && paymentMethod.Trim().StartsWith("pm_", StringComparison.Ordinal)
+        && paymentMethod.Trim().Length <= 255;
 
     /// <summary>
     ///     Merges duplicate product lines (summing quantities, preserving
@@ -505,6 +562,16 @@ public static class CancelOrderHandler
                     command.OrderId);
             }
 
+            // A paid order may already be with Shipping (label created or
+            // OrderReadyForShipping queued). Void it so a refunded order is
+            // not dispatched; a label created later is caught by ShipOrderHandler.
+            if (previousStatus == OrderStatus.Paid)
+            {
+                await messageBus.PublishAsync(new CancelShipmentCommand(
+                    command.OrderId,
+                    $"Order cancelled: {command.Reason}"));
+            }
+
             logger.LogInformation(
                 "Order {OrderId} cancelled. Reason: {Reason}",
                 command.OrderId, command.Reason);
@@ -565,6 +632,7 @@ public static class ShipOrderHandler
     public static async Task<Result> HandleAsync(
         ShipOrderCommand command,
         OrderingDbContext db,
+        IMessageBus messageBus,
         ILogger<ShipOrderCommand> logger,
         CancellationToken cancellationToken)
     {
@@ -572,6 +640,21 @@ public static class ShipOrderHandler
 
         if (order is null)
             return Result.Failure(Error.NotFound("Order", command.OrderId));
+
+        // The label was created after the customer cancelled (and was
+        // refunded): void it instead of letting the parcel go out.
+        if (order.Status == OrderStatus.Cancelled)
+        {
+            logger.LogWarning(
+                "Shipment {TrackingNumber} created for cancelled Order {OrderId}; requesting cancellation.",
+                command.TrackingNumber, command.OrderId);
+
+            await messageBus.PublishAsync(new CancelShipmentCommand(
+                command.OrderId,
+                "Label created after the order was cancelled"));
+
+            return Result.Failure(Error.Conflict("Order was cancelled before shipment."));
+        }
 
         try
         {

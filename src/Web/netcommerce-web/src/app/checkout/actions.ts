@@ -27,6 +27,9 @@ export interface PlaceOrderState {
 
 const INITIAL_ERRORS: CheckoutErrors = {};
 
+/** Stripe PaymentMethod ids: `pm_` followed by alphanumerics/underscores. */
+const PAYMENT_METHOD_ID = /^pm_[A-Za-z0-9_]{1,250}$/;
+
 function field(formData: FormData, name: string): string {
   return String(formData.get(name) ?? '').trim();
 }
@@ -73,6 +76,17 @@ export async function placeOrderAction(
 
   if (hasCheckoutErrors(errors)) {
     return { ok: false, message: 'Check the highlighted fields.', errors };
+  }
+
+  // Stripe payment method created in the browser by Stripe Elements. Only
+  // the opaque pm_ id is posted; card data never reaches this server.
+  const paymentMethodId = field(formData, 'paymentMethodId');
+  if (!PAYMENT_METHOD_ID.test(paymentMethodId)) {
+    return {
+      ok: false,
+      message: 'Enter your card details to place the order.',
+      errors: INITIAL_ERRORS,
+    };
   }
 
   // The form's key identifies this logical order across retries. A tampered or
@@ -123,11 +137,10 @@ export async function placeOrderAction(
           recipientName: billing.recipientName,
           phoneNumber: '',
         },
-        // No card data is collected here by design: payment is resolved
-        // server-side by the fulfillment saga (which falls back to a mock
-        // token in development), so the storefront stays out of PCI scope.
-        // The command record requires the field, hence the constant.
-        paymentMethod: 'card',
+        // The fulfilment saga charges this payment method once the grace
+        // period ends. Previously a 'card' constant was sent, which Stripe
+        // cannot charge, so every production order failed payment.
+        paymentMethod: paymentMethodId,
         couponCode: field(formData, 'couponCode') || undefined,
       },
       idempotencyKey,

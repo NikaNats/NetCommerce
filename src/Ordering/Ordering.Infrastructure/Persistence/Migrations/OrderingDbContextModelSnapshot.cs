@@ -13,6 +13,11 @@ namespace Ordering.Infrastructure.Persistence.Migrations;
 [DbContext(typeof(OrderingDbContext))]
 partial class OrderingDbContextModelSnapshot : ModelSnapshot
 {
+    // If you encounter a merge conflict in the line below, it means you need to
+    // discard one of the migration branches and recreate its migrations on top of
+    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
+    public override string LastMigrationId => "20261220182529_AddCheckoutPaymentShippingAndCoupon";
+
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
@@ -124,6 +129,11 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("cancelled_at");
 
+                b.Property<string>("CouponCode")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("coupon_code");
+
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
@@ -160,6 +170,11 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("paid_at");
 
+                b.Property<string>("PaymentMethodToken")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("payment_method_token");
+
                 b.Property<string>("PaymentTransactionId")
                     .HasColumnType("text");
 
@@ -181,6 +196,12 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)")
                     .HasColumnName("tenant_id");
+
+                b.Property<bool>("UsedFirstOrderCoupon")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("used_first_order_coupon");
 
                 b.Property<uint>("Version")
                     .IsConcurrencyToken()
@@ -204,6 +225,10 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("Status", "CreatedAt")
                     .HasDatabaseName("IX_Orders_Status_CreatedAt");
+
+                b.HasIndex(new[] { "CustomerId" }, "IX_orders_customer_id_first_order_coupon")
+                    .IsUnique()
+                    .HasFilter("used_first_order_coupon AND status <> 'Cancelled'");
 
                 b.ToTable("orders", "ordering");
             });
@@ -267,6 +292,10 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("ExecutionTime")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("execution_time");
+
+                b.Property<string>("GroupId")
+                    .HasColumnType("text")
+                    .HasColumnName("group_id");
 
                 b.Property<DateTimeOffset?>("KeepUntil")
                     .HasColumnType("timestamp with time zone")
@@ -391,6 +420,34 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                             .HasForeignKey("OrderId");
                     });
 
+                b.OwnsOne("NetCommerce.Domain.Shared.Money", "ShippingCost", b1 =>
+                    {
+                        b1.Property<Guid>("OrderId")
+                            .HasColumnType("uuid");
+
+                        b1.Property<decimal>("Amount")
+                            .ValueGeneratedOnAdd()
+                            .HasPrecision(18, 2)
+                            .HasColumnType("numeric(18,2)")
+                            .HasDefaultValue(0m)
+                            .HasColumnName("shipping_amount");
+
+                        b1.Property<string>("Currency")
+                            .IsRequired()
+                            .ValueGeneratedOnAdd()
+                            .HasMaxLength(3)
+                            .HasColumnType("character varying(3)")
+                            .HasDefaultValue("GEL")
+                            .HasColumnName("shipping_currency");
+
+                        b1.HasKey("OrderId");
+
+                        b1.ToTable("orders", "ordering");
+
+                        b1.WithOwner()
+                            .HasForeignKey("OrderId");
+                    });
+
                 b.OwnsOne("NetCommerce.Domain.Shared.Money", "TotalAmount", b1 =>
                     {
                         b1.Property<Guid>("OrderId")
@@ -473,6 +530,9 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("BillingAddress");
 
                 b.Navigation("ShippingAddress")
+                    .IsRequired();
+
+                b.Navigation("ShippingCost")
                     .IsRequired();
 
                 b.Navigation("TotalAmount")

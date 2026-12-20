@@ -161,6 +161,8 @@ secret store, never from committed files. Key settings:
 | `RealtimeHub__SigningKey` | Shared HMAC secret for BFF-minted hub tokens (min. 32 chars) |
 | `Stripe__SecretKey`, `Stripe__WebhookSecret` | Stripe integration (webhook secret verified on every call) |
 | `REALTIME_HUB_SIGNING_KEY` (web) | Must match `RealtimeHub__SigningKey` above |
+| `STRIPE_PUBLISHABLE_KEY` (web) | Stripe publishable key (`pk_...`) for the checkout card field; checkout is disabled without it |
+| `Shipping__Rates__*` | Shipping quote: `Currency`, `DomesticCountry`, `BaseRate`, `PerKgRate`, `InternationalSurcharge`, `FreeShippingThreshold` (defaults GEL / GE / 5 / 1.5 / 25 / 200) |
 
 ## Project structure
 

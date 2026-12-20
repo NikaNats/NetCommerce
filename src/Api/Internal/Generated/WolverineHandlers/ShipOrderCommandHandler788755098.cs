@@ -41,7 +41,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Infrastructure.Handlers.ShipOrderHandler");
             
             // The actual message execution
-            var outgoing1 = await NetCommerce.Ordering.Infrastructure.Handlers.ShipOrderHandler.HandleAsync(shipOrderCommand, orderingDbContext, _loggerForMessage, cancellation).ConfigureAwait(false);
+            var outgoing1 = await NetCommerce.Ordering.Infrastructure.Handlers.ShipOrderHandler.HandleAsync(shipOrderCommand, orderingDbContext, context, _loggerForMessage, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

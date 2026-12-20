@@ -88,7 +88,7 @@ public class CreateOrderHandlerAuditTests : IDisposable
         Items: items,
         ShippingAddress: Address(),
         BillingAddress: Address(),
-        PaymentMethod: "card",
+        PaymentMethod: "pm_card_visa",
         IdempotencyKey: Guid.NewGuid().ToString());
 
     private CreateOrderContext ContextForMergedLine(
@@ -110,7 +110,9 @@ public class CreateOrderHandlerAuditTests : IDisposable
         };
 
         _ = mergedQuantity;
-        return new CreateOrderContext(priceMap, promotionResults, taxResults, null);
+        return new CreateOrderContext(
+            priceMap, promotionResults, taxResults, null,
+            ShippingQuote: ShippingQuote.Of(Money.Zero("GEL")));
     }
 
     [Fact]
@@ -199,9 +201,12 @@ public class CreateOrderHandlerAuditTests : IDisposable
         tax.GetTaxAsync(Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(TaxCalculationResult.NoTax("test"));
         var engine = new NetCommerce.Ordering.Infrastructure.Services.SimplePromotionEngine();
+        var shipping = Substitute.For<IShippingQuoteService>();
+        shipping.QuoteAsync(Arg.Any<ShippingQuoteRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call => ShippingQuote.Of(Money.Zero(call.Arg<ShippingQuoteRequest>().MerchandiseTotal.Currency)));
 
         var context = await CreateOrderHandler.LoadAsync(
-            command, _db, prices, engine, tax, _logger, CancellationToken.None);
+            command, _db, prices, engine, tax, shipping, _logger, CancellationToken.None);
         var result = await CreateOrderHandler.Handle(
             command, context, _db, _bus, _logger, CancellationToken.None);
         return (result, context);
@@ -278,5 +283,63 @@ public class CreateOrderHandlerAuditTests : IDisposable
         result.IsSuccess.ShouldBeFalse();
         result.Error.StatusCode.ShouldBe(422);
         (await _db.Orders.AsNoTracking().CountAsync()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Handle_PlaceholderPaymentMethod_ShouldBeRejected()
+    {
+        // "card" (the old storefront constant) reached Stripe as no payment
+        // method, failing every production payment after the grace period.
+        var command = CommandWithItems([new OrderItemRequest(_productId, 1)]) with { PaymentMethod = "card" };
+
+        var result = await CreateOrderHandler.Handle(
+            command,
+            ContextForMergedLine(basePrice: 100m, mergedQuantity: 1, lineDiscountTotal: 0m),
+            _db, _bus, _logger, CancellationToken.None);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.Error.StatusCode.ShouldBe(422);
+    }
+
+    [Fact]
+    public async Task Handle_ShouldStorePaymentMethodAndChargeShipping()
+    {
+        var command = CommandWithItems([new OrderItemRequest(_productId, 2)]);
+        var context = ContextForMergedLine(basePrice: 100m, mergedQuantity: 2, lineDiscountTotal: 0m)
+            with { ShippingQuote = ShippingQuote.Of(Money.Create(12.50m, "GEL")) };
+
+        var result = await CreateOrderHandler.Handle(command, context, _db, _bus, _logger, CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue(result.Error?.Description);
+        var order = await _db.Orders.AsNoTracking().SingleAsync();
+        order.PaymentMethodToken.ShouldBe("pm_card_visa");
+        order.ShippingCost.Amount.ShouldBe(12.50m);
+        order.TotalAmount.Amount.ShouldBe(212.50m);
+    }
+
+    [Fact]
+    public async Task Handle_ShippingUnavailable_ShouldReturnValidationFailure()
+    {
+        var command = CommandWithItems([new OrderItemRequest(_productId, 1)]);
+        var context = ContextForMergedLine(basePrice: 100m, mergedQuantity: 1, lineDiscountTotal: 0m)
+            with { ShippingQuote = ShippingQuote.Unavailable("Shipping is not available for orders in USD.") };
+
+        var result = await CreateOrderHandler.Handle(command, context, _db, _bus, _logger, CancellationToken.None);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.Error.Description.ShouldContain("not available");
+        (await _db.Orders.AsNoTracking().CountAsync()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Checkout_FirstOrderCoupon_ShouldBeRecordedOnOrder()
+    {
+        var (result, _) = await PlaceAsync(
+            CommandWithItems([new OrderItemRequest(_productId, 1)]) with { CouponCode = "firstorder" });
+
+        result.IsSuccess.ShouldBeTrue(result.Error?.Description);
+        var order = await _db.Orders.AsNoTracking().SingleAsync();
+        order.CouponCode.ShouldBe("FIRSTORDER");
+        order.UsedFirstOrderCoupon.ShouldBeTrue();
     }
 }
