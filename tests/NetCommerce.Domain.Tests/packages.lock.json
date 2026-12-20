@@ -92,9 +92,9 @@
       },
       "Stripe.net": {
         "type": "Direct",
-        "requested": "[53.2.1, )",
-        "resolved": "53.2.1",
-        "contentHash": "TQydW7b05JvO0xTAyCdRNVTnWt681QGc9twdiSdbkmhtwg5KGHmbiOBeNYUsKr9MAddV9z7EpypLrxv/gKkKDw==",
+        "requested": "[53.3.0, )",
+        "resolved": "53.3.0",
+        "contentHash": "Od86Nr6Uo9kDRV9KgoF0Hv3vfuO6w1UboFJ3E8aPvK8uacTv77Q3TwsQLirnx+PeR3WojOYYeF1YoVzbzw4kDA==",
         "dependencies": {
           "Newtonsoft.Json": "13.0.3",
           "System.Configuration.ConfigurationManager": "10.0.0"
@@ -1012,7 +1012,7 @@
           "Catalog.Application": "[1.0.0, )",
           "Catalog.Domain": "[1.0.0, )",
           "FluentValidation.DependencyInjectionExtensions": "[12.2.0, )",
-          "MeiliSearch": "[0.20.0, )",
+          "MeiliSearch": "[0.21.0, )",
           "Microsoft.EntityFrameworkCore": "[11.0.1, )",
           "Microsoft.Extensions.Caching.Hybrid": "[11.1.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
@@ -1047,7 +1047,7 @@
           "NetCommerce.Kernel.Compliance": "[1.0.0, )",
           "NetCommerce.Kernel.EfCore": "[1.0.0, )",
           "NetCommerce.Kernel.Stripe": "[1.0.0, )",
-          "Stripe.net": "[53.2.1, )",
+          "Stripe.net": "[53.3.0, )",
           "WolverineFx.EntityFrameworkCore": "[6.68.2, )"
         }
       },
@@ -1143,7 +1143,7 @@
         "dependencies": {
           "Microsoft.Extensions.Http.Resilience": "[11.1.0, )",
           "NetCommerce.Kernel.Core": "[1.0.0, )",
-          "Stripe.net": "[53.2.1, )"
+          "Stripe.net": "[53.3.0, )"
         }
       },
       "netcommerce.kernel.wolverine": {
@@ -1204,7 +1204,7 @@
           "NetCommerce.Kernel.Stripe": "[1.0.0, )",
           "Payments.Application": "[1.0.0, )",
           "Polly": "[8.9.1, )",
-          "Stripe.net": "[53.2.1, )"
+          "Stripe.net": "[53.3.0, )"
         }
       },
       "shipping.application": {
@@ -1290,9 +1290,9 @@
       },
       "MeiliSearch": {
         "type": "CentralTransitive",
-        "requested": "[0.20.0, )",
-        "resolved": "0.20.0",
-        "contentHash": "vXE3+hRop/DF8a00BFQ4f/y2xdQ/14jGwQmxLjHh+tuqVl9qN+uMu5DrIAKL1qBSLFsDoYcmopf4M+nunPhMRA==",
+        "requested": "[0.21.0, )",
+        "resolved": "0.21.0",
+        "contentHash": "qQBqs8wxUltz+HWFBO1zlww2n+qq6Hb9NG9MQg9teZT2cqeSYK9OJ6wvIStrojH1lO+PZxS+co32Iv904zEW7g==",
         "dependencies": {
           "System.IdentityModel.Tokens.Jwt": "8.16.0"
         }

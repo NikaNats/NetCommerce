@@ -42,9 +42,9 @@
       },
       "Stripe.net": {
         "type": "Direct",
-        "requested": "[53.2.1, )",
-        "resolved": "53.2.1",
-        "contentHash": "TQydW7b05JvO0xTAyCdRNVTnWt681QGc9twdiSdbkmhtwg5KGHmbiOBeNYUsKr9MAddV9z7EpypLrxv/gKkKDw==",
+        "requested": "[53.3.0, )",
+        "resolved": "53.3.0",
+        "contentHash": "Od86Nr6Uo9kDRV9KgoF0Hv3vfuO6w1UboFJ3E8aPvK8uacTv77Q3TwsQLirnx+PeR3WojOYYeF1YoVzbzw4kDA==",
         "dependencies": {
           "Newtonsoft.Json": "13.0.3",
           "System.Configuration.ConfigurationManager": "10.0.0"
@@ -698,7 +698,7 @@
         "dependencies": {
           "Microsoft.Extensions.Http.Resilience": "[11.1.0, )",
           "NetCommerce.Kernel.Core": "[1.0.0, )",
-          "Stripe.net": "[53.2.1, )"
+          "Stripe.net": "[53.3.0, )"
         }
       },
       "payments.application": {

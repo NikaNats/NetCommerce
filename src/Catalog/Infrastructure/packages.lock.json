@@ -19,9 +19,9 @@
       },
       "MeiliSearch": {
         "type": "Direct",
-        "requested": "[0.20.0, )",
-        "resolved": "0.20.0",
-        "contentHash": "vXE3+hRop/DF8a00BFQ4f/y2xdQ/14jGwQmxLjHh+tuqVl9qN+uMu5DrIAKL1qBSLFsDoYcmopf4M+nunPhMRA==",
+        "requested": "[0.21.0, )",
+        "resolved": "0.21.0",
+        "contentHash": "qQBqs8wxUltz+HWFBO1zlww2n+qq6Hb9NG9MQg9teZT2cqeSYK9OJ6wvIStrojH1lO+PZxS+co32Iv904zEW7g==",
         "dependencies": {
           "System.IdentityModel.Tokens.Jwt": "8.16.0"
         }
