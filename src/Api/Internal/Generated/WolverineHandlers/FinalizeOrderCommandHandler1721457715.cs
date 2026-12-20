@@ -5,14 +5,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Internal.Generated.WolverineHandlers
 {
-    // START: SagaOrderCompletionHandlersHandler660572699
+    // START: FinalizeOrderCommandHandler1721457715
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    public sealed class SagaOrderCompletionHandlersHandler660572699 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class FinalizeOrderCommandHandler1721457715 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.FinalizeOrderCommand> _loggerForMessage;
 
-        public SagaOrderCompletionHandlersHandler660572699(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.FinalizeOrderCommand> loggerForMessage)
+        public FinalizeOrderCommandHandler1721457715(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.FinalizeOrderCommand> loggerForMessage)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerForMessage = loggerForMessage;
@@ -41,7 +41,11 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers");
             
             // The actual message execution
-            await NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers.Handle(finalizeOrderCommand, orderingDbContext, _loggerForMessage).ConfigureAwait(false);
+            var outgoing1 = await NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers.Handle(finalizeOrderCommand, orderingDbContext, _loggerForMessage, cancellation).ConfigureAwait(false);
+
+            
+            // Outgoing, cascaded message
+            await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
 
             // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
             foreach (var scraper in domainEventScraperIEnumerable)
@@ -61,7 +65,7 @@ namespace Internal.Generated.WolverineHandlers
         }
     }
 
-    // END: SagaOrderCompletionHandlersHandler660572699
+    // END: FinalizeOrderCommandHandler1721457715
     
     
 }

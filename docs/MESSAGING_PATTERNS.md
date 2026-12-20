@@ -91,7 +91,7 @@ The `OrderFulfillmentSaga` orchestrates the complete order lifecycle across Inve
 | `ReleaseInventoryReservationCommand` | Inventory | Release reserved stock |
 | `RequestPaymentCommand` | Payments | Initiate Stripe payment |
 | `RefundPaymentCommand` | Payments | Refund on compensation |
-| `FinalizeOrderCommand` | Ordering | Mark order completed |
+| `FinalizeOrderCommand` | Ordering | Mark order Paid, then publish `OrderReadyForShipping` |
 | `FailOrderCommand` | Ordering | Mark order failed |
 
 #### Events (Modules → Saga)

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NetCommerce.Ordering.Domain.Orders;
 using NetCommerce.Ordering.Infrastructure.Persistence;
@@ -15,26 +16,33 @@ public static class SagaOrderCompletionHandlers
 {
     /// <summary>
     ///     Handles successful order fulfillment.
-    ///     Marks the order as paid in the domain.
+    ///     Marks the order as paid and hands it to the Shipping module.
+    ///     Both effects belong in this one handler: Wolverine runs each handler type of a
+    ///     message in its own transaction, so a separate publisher could ship an order whose
+    ///     Paid transition failed. The returned message goes through the outbox and is only
+    ///     released once SaveChanges has committed the Paid status.
     /// </summary>
-    public static async Task Handle(
+    public static async Task<OrderReadyForShipping?> Handle(
         FinalizeOrderCommand command,
         OrderingDbContext dbContext,
-        ILogger<FinalizeOrderCommand> logger)
+        ILogger<FinalizeOrderCommand> logger,
+        CancellationToken cancellationToken)
     {
         logger.LogInformation(
             "Finalizing order {OrderId}. PaymentTransactionId: {TransactionId}",
             command.OrderId,
             command.PaymentTransactionId);
 
-        var order = await dbContext.Orders.FindAsync(command.OrderId);
+        var order = await dbContext.Orders
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.Id == command.OrderId, cancellationToken);
 
         if (order is null)
         {
             logger.LogWarning(
                 "Order {OrderId} not found for finalization. May have been deleted.",
                 command.OrderId);
-            return;
+            return null;
         }
 
         // Update order status to reflect successful payment and inventory confirmation.
@@ -55,10 +63,23 @@ public static class SagaOrderCompletionHandlers
 
         // Note: Wolverine handles SaveChangesAsync automatically via AutoApplyTransactions
 
+        // Ship only a paid order. A customer cancel racing finalization, or an order still in
+        // its grace period, must not get a label. A redelivery of an already Paid order
+        // publishes again; ShippingService returns the existing label for it.
+        if (order.Status != OrderStatus.Paid)
+        {
+            logger.LogWarning(
+                "Order {OrderId} is {Status}, not Paid. Not publishing OrderReadyForShipping.",
+                command.OrderId,
+                order.Status);
+            return null;
+        }
+
         logger.LogInformation(
-            "Order {OrderId} finalized successfully. Status: {Status}",
-            command.OrderId,
-            order.Status);
+            "Order {OrderId} finalized successfully. Publishing OrderReadyForShipping.",
+            command.OrderId);
+
+        return ToOrderReadyForShipping(order);
     }
 
     /// <summary>
@@ -105,4 +126,21 @@ public static class SagaOrderCompletionHandlers
                 command.OrderId);
         }
     }
+
+    private static OrderReadyForShipping ToOrderReadyForShipping(Order order) => new(
+        order.Id,
+        order.OrderNumber,
+        order.Items.Select(item => new ShippingItem(
+            item.ProductId,
+            item.AppliedTitle,
+            item.Quantity,
+            item.AppliedWeightKg)).ToList(),
+        new ShippingAddressDto(
+            order.ShippingAddress.RecipientName,
+            order.ShippingAddress.Street,
+            order.ShippingAddress.City,
+            order.ShippingAddress.State,
+            order.ShippingAddress.Country,
+            order.ShippingAddress.PostalCode,
+            order.ShippingAddress.Phone));
 }
