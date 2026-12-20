@@ -148,7 +148,7 @@ public class PaymentWebhookEndpoints : IEndpoint
                     "payment_intent.canceled" => CreateCancellationCommand(stripeEvent, logger),
 
                     // Refund events (partial or full refunds from Stripe dashboard/API)
-                    "charge.refunded" => CreateRefundCommand(stripeEvent, logger),
+                    "charge.refunded" => CreateRefundCommand(stripeEvent, json, logger),
 
                     // Dispute events (chargebacks — CRITICAL)
                     "charge.dispute.created" => CreateDisputeCreatedCommand(stripeEvent, logger),
@@ -165,18 +165,35 @@ public class PaymentWebhookEndpoints : IEndpoint
                     await bus.InvokeAsync(commandToDispatch);
                     logger.LogInformation("Dispatched command for event type: {Type}", stripeEvent.Type);
                 }
-
-                // Mark event as successfully processed
-                await webhookStore.MarkProcessedAsync(stripeEvent.Id);
-
-                return Results.Ok(new WebhookEventResponse("processed", stripeEvent.Id));
             }
             catch (Exception ex)
             {
-                // Mark as failed — Stripe will retry
+                // Dispatch failed: nothing was committed by the handler, so mark
+                // the claim Failed (re-claimable) and let Stripe retry via 500.
                 await webhookStore.MarkFailedAsync(stripeEvent.Id, ex.Message);
                 throw; // Re-throw to trigger 500 response
             }
+
+            // The handler's transaction has COMMITTED at this point. A failure to
+            // record the bookkeeping status must NOT flip the claim to Failed and
+            // return 500: that made Stripe retry, the Failed row was re-claimed,
+            // and the (already applied) command ran a second time — duplicating
+            // non-idempotent side effects such as refund/dispute audit entries.
+            // Leaving the row in Processing is safe: the work is durable and a
+            // retry inside the stale-claim window is acked as a duplicate.
+            try
+            {
+                await webhookStore.MarkProcessedAsync(stripeEvent.Id);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex,
+                    "Webhook event {EventId} was dispatched and committed, but marking it Processed failed. " +
+                    "Acknowledging to Stripe to avoid a duplicate re-dispatch.",
+                    stripeEvent.Id);
+            }
+
+            return Results.Ok(new WebhookEventResponse("processed", stripeEvent.Id));
         }
         catch (StripeException ex)
         {
@@ -273,26 +290,68 @@ public class PaymentWebhookEndpoints : IEndpoint
     // Refund & Dispute Command Factory Methods
     // ============================================================================
 
-    private static ProcessStripeRefundWebhook CreateRefundCommand(Event stripeEvent, ILogger logger)
+    private static ProcessStripeRefundWebhook CreateRefundCommand(Event stripeEvent, string rawJson, ILogger logger)
     {
         var charge = (Charge)stripeEvent.Data.Object;
+
+        // Since Stripe API 2022-11-15 the Charge.refunds list is NOT included in
+        // webhook payloads, so charge.Refunds is null here. The old fallback then
+        // reported the CUMULATIVE charge.amount_refunded as this event's refund
+        // amount (double-counting every partial refund after the first) under the
+        // shared RefundId "unknown". The increment is derived from the event's
+        // data.previous_attributes.amount_refunded instead.
         var refund = charge.Refunds?.Data?.FirstOrDefault();
+        long refundedSubunits = refund?.Amount
+                                ?? (TryGetPreviousAmountRefunded(rawJson, out var previous)
+                                    ? charge.AmountRefunded - previous
+                                    : charge.AmountRefunded);
+        if (refundedSubunits < 0) refundedSubunits = 0;
 
         logger.LogInformation(
             "Refund webhook received: ChargeId={ChargeId}, AmountRefunded={Amount}, TotalRefundedSoFar={Total}",
             charge.Id,
-            refund?.Amount / 100.0m ?? 0,
+            refundedSubunits / 100.0m,
             charge.AmountRefunded / 100.0m);
 
         return new ProcessStripeRefundWebhook(
             ChargeId: charge.Id,
-            RefundId: refund?.Id ?? "unknown",
-            AmountRefunded: refund?.Amount / 100.0m ?? charge.AmountRefunded / 100.0m,
+            // Event id is unique per refund notification; never collapse distinct
+            // refunds onto one shared placeholder id.
+            RefundId: refund?.Id ?? $"evt:{stripeEvent.Id}",
+            AmountRefunded: refundedSubunits / 100.0m,
             TotalRefundedSoFar: charge.AmountRefunded / 100.0m,
             Currency: charge.Currency.ToUpperInvariant(),
             StripeEventId: stripeEvent.Id,
             PaymentIntentId: charge.PaymentIntentId,
             Reason: refund?.Reason);
+    }
+
+    /// <summary>
+    ///     Reads data.previous_attributes.amount_refunded from the raw (already
+    ///     signature-verified) event JSON. AOT-safe: JsonDocument, no reflection.
+    /// </summary>
+    internal static bool TryGetPreviousAmountRefunded(string rawJson, out long previousAmountRefunded)
+    {
+        previousAmountRefunded = 0;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(rawJson);
+            if (doc.RootElement.TryGetProperty("data", out var data)
+                && data.TryGetProperty("previous_attributes", out var prev)
+                && prev.ValueKind == System.Text.Json.JsonValueKind.Object
+                && prev.TryGetProperty("amount_refunded", out var amount)
+                && amount.TryGetInt64(out previousAmountRefunded))
+            {
+                return true;
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // Fall through: caller uses the cumulative amount.
+        }
+
+        previousAmountRefunded = 0;
+        return false;
     }
 
     private static ProcessStripeDisputeCreated CreateDisputeCreatedCommand(Event stripeEvent, ILogger logger)

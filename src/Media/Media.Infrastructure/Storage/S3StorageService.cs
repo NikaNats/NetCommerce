@@ -43,7 +43,9 @@ public sealed class S3StorageService : IStorageService
                 return Result.Failure<string>(validationResult.Error);
 
             var validatedImage = validationResult.Value;
-            var key = GenerateKey(folder, validatedImage.SafeFileName);
+            // SECURITY: sanitize the caller-supplied folder (drops ".."/"." segments),
+            // matching the presigned-URL path; previously "../" reached the object key.
+            var key = GenerateKey(ImageInspector.SanitizeFolder(folder), validatedImage.SafeFileName);
 
             var request = new PutObjectRequest
             {

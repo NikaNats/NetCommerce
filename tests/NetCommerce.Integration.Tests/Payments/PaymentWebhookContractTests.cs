@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NetCommerce.Api.Endpoints.Payments;
+using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Finance.Domain.Webhooks;
 using NetCommerce.Kernel.Stripe;
 using NSubstitute;
@@ -196,6 +197,99 @@ public class PaymentWebhookContractTests
 
         statusCode.ShouldBe(200,
             "Unknown event types should still return 200 to prevent Stripe retries");
+    }
+
+    #endregion
+
+    #region Commit/Bookkeeping Separation & Refund Amounts
+
+    [Fact]
+    public async Task MarkProcessedFailure_AfterSuccessfulDispatch_ShouldAck200AndNotMarkFailed()
+    {
+        // The handler already committed; a bookkeeping failure must not turn
+        // into a 500 + Failed row, which made Stripe retry and re-run the command.
+        _mockWebhookStore
+            .MarkProcessedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("db blip")));
+
+        var payload = CreateStripeWebhookPayload("payment_intent.succeeded", "pi_markfail");
+        var signature = GenerateStripeSignature(payload, WebhookSecret);
+
+        var (statusCode, _) = await InvokeHandler(payload, signature);
+
+        statusCode.ShouldBe(200);
+        await _mockBus.Received(1).InvokeAsync(Arg.Any<object>(), Arg.Any<CancellationToken>());
+        await _mockWebhookStore.DidNotReceive()
+            .MarkFailedAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DispatchFailure_ShouldMarkFailedAndReturn500()
+    {
+        _mockBus
+            .InvokeAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("handler failed")));
+
+        var payload = CreateStripeWebhookPayload("payment_intent.succeeded", "pi_dispatchfail");
+        var signature = GenerateStripeSignature(payload, WebhookSecret);
+
+        var (statusCode, _) = await InvokeHandler(payload, signature);
+
+        statusCode.ShouldBe(500);
+        await _mockWebhookStore.Received(1)
+            .MarkFailedAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _mockWebhookStore.DidNotReceive()
+            .MarkProcessedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ChargeRefunded_WithoutRefundsList_ShouldUseIncrementFromPreviousAttributes()
+    {
+        // Second partial refund: 30.00 already refunded, now 50.00 cumulative.
+        // Modern API versions omit charge.refunds from the payload.
+        var eventId = $"evt_{Guid.NewGuid():N}";
+        var payload = JsonSerializer.Serialize(new
+        {
+            id = eventId,
+            @object = "event",
+            type = "charge.refunded",
+            api_version = "2024-06-20",
+            created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            livemode = false,
+            pending_webhooks = 1,
+            data = new
+            {
+                @object = new
+                {
+                    id = "ch_partial_2",
+                    @object = "charge",
+                    amount = 10000,
+                    amount_refunded = 5000,
+                    currency = "usd",
+                    payment_intent = "pi_partial_2",
+                    refunded = false
+                },
+                previous_attributes = new { amount_refunded = 3000 }
+            }
+        });
+        var signature = GenerateStripeSignature(payload, WebhookSecret);
+
+        var (statusCode, _) = await InvokeHandler(payload, signature);
+
+        statusCode.ShouldBe(200);
+        await _mockBus.Received(1).InvokeAsync(
+            Arg.Is<ProcessStripeRefundWebhook>(r => r.AmountRefunded == 20.00m
+                            && r.TotalRefundedSoFar == 50.00m
+                            && r.RefundId == "evt:" + eventId),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void TryGetPreviousAmountRefunded_MissingPreviousAttributes_ReturnsFalse()
+    {
+        PaymentWebhookEndpoints.TryGetPreviousAmountRefunded("""{"data":{"object":{}}}""", out var prev)
+            .ShouldBeFalse();
+        prev.ShouldBe(0);
     }
 
     #endregion
