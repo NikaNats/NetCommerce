@@ -22,6 +22,7 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: NetCommerce.Shipping.Application.Repositories.IShipmentRepository Lifetime: Scoped ImplementationType: NetCommerce.Shipping.Infrastructure.Persistence.Repositories.ShipmentRepository
@@ -43,14 +44,13 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var shippingDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var orderReadyForShipping = (NetCommerce.Domain.Shared.Events.OrderReadyForShipping)context.Envelope.Message;
 
             
             // GH-3291: enroll the DbContext & IMessagingContext in the outbox so cascaded messages buffer
             // and flush AFTER SaveChangesAsync commits. No explicit transaction is started (Lightweight mode).
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(shippingDbContext, context, domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(shippingDbContext, context);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Shipping.Application.Handlers.OrderReadyForShippingHandler");
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Shipping.Application.Handlers.OrderReadyForShippingHandler");

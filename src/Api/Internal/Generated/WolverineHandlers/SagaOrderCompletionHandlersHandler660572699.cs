@@ -5,62 +5,43 @@ using Microsoft.Extensions.Logging;
 
 namespace Internal.Generated.WolverineHandlers
 {
-    // START: FinalizeOrderCommandHandler1721457715
+    // START: SagaOrderCompletionHandlersHandler660572699
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    public sealed class FinalizeOrderCommandHandler1721457715 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class SagaOrderCompletionHandlersHandler660572699 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.FinalizeOrderCommand> _loggerForMessage;
-        private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Ordering.Application.Handlers.PublishOrderReadyForShippingHandler> _loggerOfPublishOrderReadyForShippingHandler;
 
-        public FinalizeOrderCommandHandler1721457715(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.FinalizeOrderCommand> loggerForMessage, Microsoft.Extensions.Logging.ILogger<NetCommerce.Ordering.Application.Handlers.PublishOrderReadyForShippingHandler> loggerOfPublishOrderReadyForShippingHandler)
+        public SagaOrderCompletionHandlersHandler660572699(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.FinalizeOrderCommand> loggerForMessage)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerForMessage = loggerForMessage;
-            _loggerOfPublishOrderReadyForShippingHandler = loggerOfPublishOrderReadyForShippingHandler;
         }
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
-            
-            /*
-            * Dependency: Descriptor: ServiceType: NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext Lifetime: Scoped ImplementationType: NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext
-            * 
-            * Dependency: Descriptor: ServiceType: Microsoft.EntityFrameworkCore.DbContextOptions"1[NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext] Lifetime: Scoped ImplementationFactory: ?.?
-            * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
-            */
-            var orderRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Ordering.Domain.Orders.IOrderRepository>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: Microsoft.EntityFrameworkCore.DbContextOptions"1[NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext] Lifetime: Scoped ImplementationFactory: ?.?
             * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var orderingDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var finalizeOrderCommand = (NetCommerce.Domain.Shared.Events.FinalizeOrderCommand)context.Envelope.Message;
 
             
             // GH-3291: enroll the DbContext & IMessagingContext in the outbox so cascaded messages buffer
             // and flush AFTER SaveChangesAsync commits. No explicit transaction is started (Lightweight mode).
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(orderingDbContext, context, domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(orderingDbContext, context);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Application.Handlers.PublishOrderReadyForShippingHandler, NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers");
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Application.Handlers.PublishOrderReadyForShippingHandler, NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers");
-            var publishOrderReadyForShippingHandler = new NetCommerce.Ordering.Application.Handlers.PublishOrderReadyForShippingHandler(orderRepository, _loggerOfPublishOrderReadyForShippingHandler);
-            
-            // The actual message execution
-            var outgoing1 = await publishOrderReadyForShippingHandler.Handle(finalizeOrderCommand, cancellation).ConfigureAwait(false);
-
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers");
             
             // The actual message execution
             await NetCommerce.Ordering.Infrastructure.Handlers.SagaOrderCompletionHandlers.Handle(finalizeOrderCommand, orderingDbContext, _loggerForMessage).ConfigureAwait(false);
-
-            
-            // Outgoing, cascaded message
-            await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
 
             // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
             foreach (var scraper in domainEventScraperIEnumerable)
@@ -80,7 +61,7 @@ namespace Internal.Generated.WolverineHandlers
         }
     }
 
-    // END: FinalizeOrderCommandHandler1721457715
+    // END: SagaOrderCompletionHandlersHandler660572699
     
     
 }

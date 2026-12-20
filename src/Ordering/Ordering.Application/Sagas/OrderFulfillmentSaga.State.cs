@@ -113,14 +113,12 @@ public sealed partial class OrderFulfillmentSaga : Saga
 
     /// <summary>
     ///     Timestamp when the saga completed (success or failure).
-    ///     NOTE: WolverineFx 7's <c>Saga</c> base class gained a lifecycle
-    ///     <c>CompletedAt</c> property (GH-5572); on the pinned WolverineFx 6.68.x
-    ///     this domain property is the only <c>CompletedAt</c> and is the one
-    ///     persisted in saga state JSON. If/when Wolverine 7 is adopted, this
-    ///     member will need a <c>new</c> keyword (it then hides the base member,
-    ///     which stays null for non-retained sagas).
+    ///     NOTE: deliberately hides WolverineFx 7's lifecycle <c>Saga.CompletedAt</c> (GH-5572),
+    ///     which stays null because completed sagas are deleted, not retained. This domain property
+    ///     is the one persisted in saga state JSON. Do not enable RetainCompletedSagas() without
+    ///     renaming it first.
     /// </summary>
-    public DateTime? CompletedAt { get; set; }
+    public new DateTime? CompletedAt { get; set; }
 
     /// <summary>
     ///     Starts the order fulfillment saga.

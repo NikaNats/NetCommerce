@@ -10,19 +10,21 @@
   </PropertyGroup>
   <ItemGroup Label="Core">
     <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="11.1.0" />
-    <!-- JasperFx host-bootstrap interop for WebApplicationFactory suites; aligned with WolverineFx 6.68.x.
-         WolverineFx 7.0.0-rc.10 was rejected: its runtime (TypeLoadMode.Auto) saga codegen emits
-         Wolverine.Postgresql.Internals.DatabaseSagaSchema, a type deleted in v7. -->
-    <PackageVersion Include="JasperFx" Version="2.102.0" />
+    <!-- JasperFx host-bootstrap interop for WebApplicationFactory suites; aligned with WolverineFx 7.2.x;
+         upgrade the two together. After any WolverineFx bump, regenerate the static handlers
+         ('codegen write', see docs/DEPLOYMENT.md): production runs TypeLoadMode.Static.
+         The saga codegen failure that ruled out 7.0.0-rc.10 (DatabaseSagaSchema missing at
+         runtime) does not occur on 7.2.0. -->
+    <PackageVersion Include="JasperFx" Version="3.32.1" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Process" Version="1.22.0-rc.1" />
     <PackageVersion Include="OpenTelemetry.Resources.Process" Version="1.22.0-rc.1" />
-    <PackageVersion Include="WolverineFx" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.Postgresql" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.FluentValidation" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.Http" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.68.2" />
-    <PackageVersion Include="WolverineFx.SignalR" Version="6.68.2" />
+    <PackageVersion Include="WolverineFx" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.Postgresql" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.FluentValidation" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.Http" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx.SignalR" Version="7.2.0" />
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
   </ItemGroup>
