@@ -43,6 +43,9 @@ data:
   Finance__Reconciliation__RunAtUtcHour: "3"
   # Couriers: real APIs (mock labels are refused in Production). Credentials
   # are in the Secret; the shipper address is printed on every label.
+  # No courier contract yet? Set ManualShipping to "true": no credentials are needed, and
+  # staff enter the courier and tracking number at /admin/orders.
+  Couriers__ManualShipping: "false"
   Couriers__UseMockMode: "false"
   Couriers__DefaultCourier: "DHL"
   Couriers__TrackingPollMinutes: "30"
