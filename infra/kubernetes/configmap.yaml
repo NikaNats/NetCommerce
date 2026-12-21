@@ -21,6 +21,13 @@ data:
   # S3-compatible object storage (MinIO/AWS) when ConnectionStrings__blobs is unset.
   Storage__BucketName: "netcommerce"
   Storage__CdnBaseUrl: "https://cdn.example.com/netcommerce"
+  # Telemetry: logs, metrics and traces are exported over OTLP only when an
+  # endpoint is set (point it at your collector / Grafana Alloy / Datadog agent).
+  # Unset = no export, stdout JSON logs only.
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc:4317"
+  # Keep 20% of traces that start at the API (parent-sampled requests are
+  # always kept). 1.0 = everything; raise while investigating an incident.
+  OpenTelemetry__TraceSamplingRatio: "0.2"
   # Operational knobs (non-secret; tune per environment).
   GracePeriod__GracePeriodMinutes: "5"
   ReservationCleanup__Enabled: "true"

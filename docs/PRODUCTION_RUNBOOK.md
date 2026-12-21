@@ -293,6 +293,7 @@ When it's running "like prod", these are the properties I'd sign off on:
 - ✅ Idempotency: orders require `X-Idempotency-Key` (GUID); webhooks deduplicated via `ON CONFLICT DO NOTHING`
 - ✅ Rate limiting: Global 100/min, `AuthStrict` 5/min, `AdminStrict` 10/min, `PerUser` token bucket (now with `ForwardedHeaders` + `GetRateLimitPartitionKey` for ALB/IPv6)
 - ✅ Inventory: `SELECT ... FOR UPDATE` pessimistic locking, deterministic ordering, no overselling under concurrency, plus `ReservationCleanupJob` circuit breaker → `CleanupJobHealthCheck` → readiness fail
+- ✅ Right to erasure: `POST /api/admin/customers/{id}/erase-personal-data` scrubs closed orders, shipments and basket (see §7)
 - ✅ Fail-closed on missing infra (Redis down → no un-locked reservations) and `NpgsqlPoolingExtensions` strict pools (130/pod → 390/3pods → `max_connections` 400 or PgBouncer)
 
 ---
@@ -322,6 +323,45 @@ Local `docker run` above proves the artifact; this is how it ships:
 5. **Recover search after a Meili loss.** `POST /api/admin/search/rebuild`
    (AdminElevated + AdminStrict, 10-min timeout) reprojects every product from
    PostgreSQL — the per-event projection cannot heal a wiped volume.
+6. **Cluster requirements the manifests assume.** Kubernetes **1.30+** (the
+   API's `preStop` uses the native `sleep` action because the chiseled image
+   has no shell), a CNI that enforces `NetworkPolicy` (otherwise
+   `network-policy.yaml` is silently ignored), metrics-server for the HPAs,
+   and the ingress controller in the `ingress-nginx` namespace (edit the
+   namespace label in `network-policy.yaml` if not). Rollouts are
+   `maxUnavailable: 0`; PodDisruptionBudgets keep 2 API / 1 web pod through
+   node drains.
+7. **Telemetry.** Set `OTEL_EXPORTER_OTLP_ENDPOINT` in the ConfigMap to your
+   collector; without it nothing is exported (stdout JSON logs only).
+   `OpenTelemetry__TraceSamplingRatio` (default 1.0 in code, 0.2 in the
+   ConfigMap) bounds trace volume. `/health/*` bodies carry only per-check
+   status outside Development; the cause of a failing check is in the logs.
+
+### Personal data erasure (right to erasure requests)
+
+A customer asks to have their data deleted:
+
+1. Verify the requester owns the account and that no legal hold, chargeback
+   or open dispute applies. Find their Keycloak user id (the `sub`, a GUID).
+2. Call the API (AdminElevated token, AdminStrict rate limit):
+
+   ```bash
+   curl -X POST https://api.example.com/api/admin/customers/<sub>/erase-personal-data \
+     -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+     -d '{"reason":"Erasure request TICKET-123"}'
+   ```
+
+   - `200` — name, e-mail, phone, street and notes are erased from every
+     order; shipments of those orders follow through the outbox; the Redis
+     basket is deleted. Country, city, postal code, amounts and line items
+     stay for tax and accounting records.
+   - `409` — the customer still has an open order (not delivered or
+     cancelled). Nothing changed; retry when it closes.
+3. Delete (or disable and anonymise) the user in Keycloak. The API does not
+   touch the identity provider.
+4. Stripe keeps its own copy of billing details under its own retention;
+   delete the Stripe customer from the Stripe dashboard if the request
+   covers it.
 
 ---
 

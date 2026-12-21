@@ -67,6 +67,26 @@ public sealed class ShippingAddress : ValueObject
             phone?.Trim() ?? string.Empty);
     }
 
+    /// <summary>Placeholder written over erased personal fields.</summary>
+    public const string RedactedValue = "[erased]";
+
+    /// <summary>
+    ///     Copy with the recipient, street and phone erased. Country, city,
+    ///     state and postal code are kept for tax and accounting records.
+    /// </summary>
+    public static ShippingAddress Redacted(ShippingAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        return new ShippingAddress(
+            RedactedValue,
+            RedactedValue,
+            address.City,
+            address.State,
+            address.Country,
+            address.PostalCode,
+            string.Empty);
+    }
+
     protected override IEnumerable<object?> GetEqualityComponents()
     {
         yield return RecipientName;
@@ -122,6 +142,22 @@ public sealed class BillingAddress : ValueObject
             state?.Trim() ?? string.Empty,
             country?.Trim() ?? string.Empty,
             postalCode?.Trim() ?? string.Empty);
+    }
+
+    /// <summary>
+    ///     Copy with the name and street erased. Country, city, state and
+    ///     postal code are kept for tax and accounting records.
+    /// </summary>
+    public static BillingAddress Redacted(BillingAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        return new BillingAddress(
+            ShippingAddress.RedactedValue,
+            ShippingAddress.RedactedValue,
+            address.City,
+            address.State,
+            address.Country,
+            address.PostalCode);
     }
 
     protected override IEnumerable<object?> GetEqualityComponents()

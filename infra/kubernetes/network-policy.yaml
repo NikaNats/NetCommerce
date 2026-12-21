@@ -1,0 +1,62 @@
+# Inbound traffic allowlist. Everything not listed here is dropped, so a
+# compromised pod elsewhere in the cluster cannot reach the API or storefront
+# directly, and the API's /health and admin routes are only reachable through
+# the ingress. Requires a CNI that enforces NetworkPolicy (Calico, Cilium,
+# AWS VPC CNI with policy enabled, GKE Dataplane V2, AKS with network policy).
+#
+# Egress stays open: managed Postgres/Redis, Keycloak, Stripe, SendGrid, DHL
+# and FedEx live outside the cluster on addresses that change. Tighten egress
+# per environment once those endpoints are fixed (or use an egress gateway).
+#
+# Adjust the ingress controller namespace label if it is not ingress-nginx.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: netcommerce
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-from-ingress
+  namespace: netcommerce
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: web
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 3000
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-from-ingress-and-web
+  namespace: netcommerce
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        # The storefront's server side (BFF) calls the API in-cluster
+        # (API_BASE_URL=http://netcommerce-api:8080).
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: web
+      ports:
+        - port: 8080
+          protocol: TCP

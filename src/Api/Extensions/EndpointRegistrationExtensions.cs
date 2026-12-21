@@ -61,6 +61,7 @@ public static class EndpointRegistrationExtensions
         new AdminOrderRecoveryEndpoints().MapEndpoints(app, versionSet);
         new AdminDlqEndpoints().MapEndpoints(app, versionSet);
         new AdminSearchEndpoints().MapEndpoints(app, versionSet);
+        new AdminCustomerDataEndpoints().MapEndpoints(app, versionSet);
 
         return app;
     }

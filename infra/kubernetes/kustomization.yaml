@@ -13,6 +13,7 @@ resources:
   - web-deployment.yaml
   - migrate-job.yaml
   - ingress.yaml
+  - network-policy.yaml
 images:
   - name: ghcr.io/REPLACE-OWNER/netcommerce-api
     newName: ghcr.io/REPLACE-OWNER/netcommerce-api

@@ -95,3 +95,21 @@ public record AddressDto(
     string Country,
     string RecipientName,
     string PhoneNumber);
+
+/// <summary>
+///     Erases a customer's personal data (right to erasure) from all of their
+///     orders and, through Shipping, from the matching shipments. Refused while
+///     any order is still open, because fulfilment and refunds need the data.
+///     Audited: WHO asked, for WHICH customer, and WHY.
+/// </summary>
+public record ErasePersonalDataCommand(
+    Guid CustomerId,
+    string RequestedBy,
+    string Reason) : ICommand, IAuditableCommand
+{
+    public string GetResourceId() => CustomerId.ToString();
+    public string Module => "Ordering";
+}
+
+/// <summary>Outcome of <see cref="ErasePersonalDataCommand"/>.</summary>
+public sealed record PersonalDataErasureResult(Guid CustomerId, int OrdersErased);

@@ -19,3 +19,13 @@ public record CreateShadowOrderCommand(
     string Currency,
     string ResolvedBy,
     string Reason) : ICommand<Guid>;
+
+/// <summary>
+///     Cross-module command: Ordering has erased a customer's personal data from
+///     their closed orders; Shipping erases the recipient details from the
+///     shipments of those orders. Sent through the outbox in the same
+///     transaction as the Ordering erasure, so the two cannot drift apart.
+/// </summary>
+public sealed record EraseShipmentPersonalDataCommand(
+    Guid CustomerId,
+    IReadOnlyList<Guid> OrderIds) : ICommand;
