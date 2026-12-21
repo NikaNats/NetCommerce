@@ -282,7 +282,7 @@ public class ReservationCleanupJobTests : IDisposable
         // Advance to T=30 (All expired)
         _timeProvider.Advance(TimeSpan.FromMinutes(20));
 
-        // Batch Size = 1, IntervalMs = 10 to trigger ticks immediately
+        // Batch Size = 1, so one cycle may release only one of the three
         var options = Options.Create(new ReservationCleanupOptions { Enabled = true, BatchSize = 1, IntervalMs = 10 });
         var job = new ReservationCleanupJob(
             provider.GetRequiredService<IServiceScopeFactory>(),
@@ -292,14 +292,13 @@ public class ReservationCleanupJobTests : IDisposable
 
         using var cts = new CancellationTokenSource();
 
-        // Act - Run once
+        // Act - Only the initial cycle can run: the fake clock is never advanced, so the
+        // periodic timer cannot tick.
         await job.StartAsync(cts.Token);
-
-        // 1. Advance fake time provider to trigger any mock timer ticks
-        _timeProvider.Advance(TimeSpan.FromMilliseconds(50));
-
-        // 2. Generous delay to prevent thread-scheduling races on slow CI environments
-        await Task.Delay(500);
+        await WaitUntilAsync(
+            () => Task.FromResult(HasLog(LogLevel.Information, "Cleaned up")),
+            TimeSpan.FromSeconds(10),
+            "the 'Cleaned up' log of the first cycle");
 
         await job.StopAsync(CancellationToken.None);
 
@@ -313,6 +312,9 @@ public class ReservationCleanupJobTests : IDisposable
                 .ToListAsync();
 
             released.Count.ShouldBe(1);
+
+            var earliestExpiry = await ctx.StockReservations.MinAsync(r => r.ExpiresAt);
+            released[0].ExpiresAt.ShouldBe(earliestExpiry);
         }
     }
 
