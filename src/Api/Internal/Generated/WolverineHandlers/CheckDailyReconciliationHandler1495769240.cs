@@ -65,7 +65,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Finance.Infrastructure.Handlers.ReconciliationSchedulerHandler");
             
             // The actual message execution
-            await NetCommerce.Finance.Infrastructure.Handlers.ReconciliationSchedulerHandler.Handle(checkDailyReconciliation, reconciliationEngine, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
+            await NetCommerce.Finance.Infrastructure.Handlers.ReconciliationSchedulerHandler.Handle(checkDailyReconciliation, reconciliationEngine, financeDbContext, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
 
             // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
             foreach (var scraper in domainEventScraperIEnumerable)

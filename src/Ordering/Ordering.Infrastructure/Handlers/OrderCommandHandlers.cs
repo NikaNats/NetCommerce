@@ -12,6 +12,8 @@ using Npgsql;
 using Wolverine;
 using Wolverine.Attributes;
 
+using NetCommerce.Ordering.Infrastructure.Notifications;
+
 namespace NetCommerce.Ordering.Infrastructure.Handlers;
 
 /// <summary>
@@ -25,7 +27,8 @@ public sealed record CreateOrderContext(
     Guid? ExistingOrderId,
     string? CouponError = null,
     bool CouponFirstOrderOnly = false,
-    ShippingQuote? ShippingQuote = null);
+    ShippingQuote? ShippingQuote = null,
+    string? DestinationError = null);
 
 /// <summary>
 ///     Wolverine Compound Handler for CreateOrderCommand implementing Triple-Pass Pricing Pattern.
@@ -100,6 +103,15 @@ public static class CreateOrderHandler
         if (couponError is not null)
             return new CreateOrderContext([], [], [], null, couponError);
 
+        // Destination gate: tax rates, shipping rates and courier APIs all key
+        // on the ISO country code. Free text used to reach them unchanged (and
+        // was then taxed at the Georgian rate).
+        if (!CountryCodes.TryNormalize(command.ShippingAddress?.Country, out var destinationCountry))
+        {
+            return new CreateOrderContext([], [], [], null,
+                DestinationError: "Shipping country must be a valid ISO 3166 country code (for example GE).");
+        }
+
         // PASS 1: Fetch RAW prices from Catalog (Source of Truth)
         var productIds = mergedItems.Select(x => x.ProductId).Distinct();
         var priceMap = await priceLookup.GetPricesAsync(productIds, cancellationToken);
@@ -130,10 +142,16 @@ public static class CreateOrderHandler
             // PASS 3: Calculate Taxes based on Shipping Address
             var taxResult = await taxProvider.GetTaxAsync(
                 subTotal,
-                command.ShippingAddress.Country,
+                destinationCountry,
                 catalogMeta.Category,
                 cancellationToken);
             taxResults[item.ProductId] = taxResult;
+
+            if (taxResult.IsUnsupported)
+            {
+                return new CreateOrderContext([], [], [], null,
+                    DestinationError: $"We cannot deliver to country '{destinationCountry}' yet.");
+            }
         }
 
         // PASS 4: Shipping fee, charged to the customer as part of the total.
@@ -150,7 +168,7 @@ public static class CreateOrderHandler
 
             shippingQuote = await shippingQuotes.QuoteAsync(
                 new ShippingQuoteRequest(
-                    command.ShippingAddress.Country,
+                    destinationCountry,
                     weight,
                     Money.Create(Math.Max(merchandise, 0m), currency)),
                 cancellationToken);
@@ -181,6 +199,9 @@ public static class CreateOrderHandler
 
         if (context.CouponError is not null)
             return Result.Failure<Guid>(Error.Validation(context.CouponError));
+
+        if (context.DestinationError is not null)
+            return Result.Failure<Guid>(Error.Validation(context.DestinationError));
 
         // Validate idempotency key
         if (string.IsNullOrWhiteSpace(command.IdempotencyKey))
@@ -296,6 +317,7 @@ public static class CreateOrderHandler
 
             order.SetShippingCost(quote.Cost!);
             order.SetPaymentMethod(command.PaymentMethod);
+            order.SetCustomerContact(command.CustomerEmail, command.CustomerName);
 
             if (!string.IsNullOrWhiteSpace(command.CouponCode))
                 order.ApplyCoupon(command.CouponCode, context.CouponFirstOrderOnly);
@@ -321,6 +343,14 @@ public static class CreateOrderHandler
             // not be caught here — the catch below was dead code and the loser
             // of the race got a 500/DLQ instead of the existing order id.
             await db.SaveChangesAsync(cancellationToken);
+
+            // Start fulfilment NOW, in the same outbox transaction. The saga
+            // reserves stock immediately and runs the single 5-minute
+            // cancellation window itself (GracePeriodTimeout). Previously the
+            // saga only started after a separate 5-minute wait on the order
+            // row, so stock was unreserved for the first 5-6 minutes and the
+            // customer then waited another 5 inside the saga.
+            await messageBus.PublishAsync(OrderFulfillmentStart.ForOrder(order));
 
             // Publish OrderPlacedIntegrationEvent via Wolverine Outbox
             await messageBus.PublishAsync(new OrderPlacedIntegrationEvent(
@@ -570,7 +600,17 @@ public static class CancelOrderHandler
                 await messageBus.PublishAsync(new CancelShipmentCommand(
                     command.OrderId,
                     $"Order cancelled: {command.Reason}"));
+
+                // Paid means the stock confirmation already deducted the
+                // units. Releasing cannot return confirmed reservations, so
+                // cancelling a paid order used to lose that stock for good.
+                await messageBus.PublishAsync(new RestockOrderInventoryCommand(
+                    command.OrderId,
+                    $"Order cancelled after payment: {command.Reason}"));
             }
+
+            await messageBus.PublishAsync(new OrderEmailRequested(
+                command.OrderId, OrderEmailKind.Cancelled, command.Reason));
 
             logger.LogInformation(
                 "Order {OrderId} cancelled. Reason: {Reason}",
@@ -643,22 +683,26 @@ public static class ShipOrderHandler
 
         // The label was created after the customer cancelled (and was
         // refunded): void it instead of letting the parcel go out.
-        if (order.Status == OrderStatus.Cancelled)
+        // Same for an order put on hold by a payment dispute.
+        if (order.Status is OrderStatus.Cancelled or OrderStatus.OnHold)
         {
             logger.LogWarning(
-                "Shipment {TrackingNumber} created for cancelled Order {OrderId}; requesting cancellation.",
-                command.TrackingNumber, command.OrderId);
+                "Shipment {TrackingNumber} created for {Status} Order {OrderId}; requesting cancellation.",
+                command.TrackingNumber, order.Status, command.OrderId);
 
             await messageBus.PublishAsync(new CancelShipmentCommand(
                 command.OrderId,
-                "Label created after the order was cancelled"));
+                $"Label created while the order was {order.Status}"));
 
-            return Result.Failure(Error.Conflict("Order was cancelled before shipment."));
+            return Result.Failure(Error.Conflict($"Order is {order.Status}; it must not ship."));
         }
 
         try
         {
             order.MarkAsShipped(command.TrackingNumber);
+
+            await messageBus.PublishAsync(new OrderEmailRequested(
+                command.OrderId, OrderEmailKind.Shipped, command.TrackingNumber));
 
             logger.LogInformation(
                 "Order {OrderId} shipped with tracking {TrackingNumber}",
@@ -794,6 +838,7 @@ public static class DeliverOrderHandler
     public static async Task<Result> HandleAsync(
         DeliverOrderCommand command,
         OrderingDbContext db,
+        IMessageBus messageBus,
         ILogger<DeliverOrderCommand> logger,
         CancellationToken cancellationToken)
     {
@@ -805,6 +850,8 @@ public static class DeliverOrderHandler
         try
         {
             order.MarkAsDelivered();
+
+            await messageBus.PublishAsync(new OrderEmailRequested(command.OrderId, OrderEmailKind.Delivered));
 
             logger.LogInformation("Order {OrderId} delivered", command.OrderId);
 

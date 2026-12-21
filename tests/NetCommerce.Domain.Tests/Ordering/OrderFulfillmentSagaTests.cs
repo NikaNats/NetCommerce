@@ -142,7 +142,12 @@ public class OrderFulfillmentSagaTests
         var timeout = new GracePeriodTimeout { Id = saga.Id };
 
         // Act
-        var (lockCommand, notification) = saga.Handle(timeout, _logger);
+        var (lockCommand, notification, confirmGracePeriod) = saga.Handle(timeout, _logger);
+
+        // The order row's grace period is closed by the saga's own timer
+        // (there is no second 5-minute wait on the order).
+        confirmGracePeriod.ShouldNotBeNull();
+        confirmGracePeriod.OrderId.ShouldBe(saga.Id);
 
         // Assert - Should transition to LockingInventory
         saga.State.ShouldBe(OrderFulfillmentState.LockingInventory);
@@ -492,12 +497,16 @@ public class OrderFulfillmentSagaTests
         saga.State.ShouldBe(OrderFulfillmentState.Compensating);
         saga.CompletedAt.ShouldBeNull();
 
-        var (refundCommand, releaseCommand, failCommand, notification, stallTimeout) = result.Value;
+        var (refundCommand, releaseCommand, failCommand, notification, stallTimeout, restockCommand) = result.Value;
 
         // Must refund since payment was taken
         refundCommand.ShouldNotBeNull();
         refundCommand.PaymentTransactionId.ShouldBe(saga.PaymentTransactionId!);
         stallTimeout.ShouldNotBeNull();
+
+        // Stock was already deducted at confirmation; it must be put back.
+        restockCommand.ShouldNotBeNull();
+        restockCommand.OrderId.ShouldBe(saga.Id);
 
         releaseCommand.ShouldNotBeNull();
         failCommand.ShouldNotBeNull();

@@ -43,7 +43,7 @@ public sealed class CourierOptionsValidator : IValidateOptions<CourierOptions>
 
         if (!options.UseMockMode)
         {
-            if (string.IsNullOrWhiteSpace(options.Dhl.ApiKey) && string.IsNullOrWhiteSpace(options.FedEx.ClientId))
+            if (!options.Dhl.IsConfigured && !options.FedEx.IsConfigured)
             {
                 _logger.LogCritical(
                     "FATAL: Couriers:UseMockMode is disabled in {Environment} but neither DHL nor FedEx " +
@@ -51,8 +51,27 @@ public sealed class CourierOptionsValidator : IValidateOptions<CourierOptions>
                     _environment.EnvironmentName);
 
                 return ValidateOptionsResult.Fail(
-                    "Real courier mode requires DHL (Couriers:Dhl:ApiKey) or FedEx (Couriers:FedEx:ClientId) credentials.");
+                    "Real courier mode requires DHL (Couriers:Dhl:ApiKey, ApiSecret, AccountNumber) or " +
+                    "FedEx (Couriers:FedEx:ClientId, ClientSecret, AccountNumber) credentials.");
             }
+
+            if (!options.Shipper.IsConfigured)
+                return ValidateOptionsResult.Fail(
+                    "Real courier mode requires the sender address: Couriers:Shipper:CompanyName, Phone, Street, City, Country.");
+
+            var defaultConfigured = options.DefaultCourier.Trim().ToUpperInvariant() switch
+            {
+                "DHL" => options.Dhl.IsConfigured,
+                "FEDEX" => options.FedEx.IsConfigured,
+                _ => false
+            };
+            if (!defaultConfigured)
+                return ValidateOptionsResult.Fail(
+                    $"Couriers:DefaultCourier '{options.DefaultCourier}' must be DHL or FedEx and have credentials configured.");
+
+            if (options.Dhl.IsConfigured && string.IsNullOrWhiteSpace(options.Dhl.TrackingApiKey))
+                _logger.LogWarning(
+                    "Couriers:Dhl:TrackingApiKey is not set: DHL shipments will not move to Delivered automatically.");
         }
 
         return ValidateOptionsResult.Success;

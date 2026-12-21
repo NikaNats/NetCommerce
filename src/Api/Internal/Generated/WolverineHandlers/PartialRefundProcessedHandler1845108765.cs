@@ -41,7 +41,11 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Payments.Infrastructure.Handlers.ExternalRefundLedgerHandler");
             
             // The actual message execution
-            await NetCommerce.Payments.Infrastructure.Handlers.ExternalRefundLedgerHandler.Handle(partialRefundProcessed, paymentsDbContext, _loggerForMessage, cancellation).ConfigureAwait(false);
+            var outgoing1 = await NetCommerce.Payments.Infrastructure.Handlers.ExternalRefundLedgerHandler.Handle(partialRefundProcessed, paymentsDbContext, _loggerForMessage, cancellation).ConfigureAwait(false);
+
+            
+            // Outgoing, cascaded message
+            await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
 
             // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
             foreach (var scraper in domainEventScraperIEnumerable)

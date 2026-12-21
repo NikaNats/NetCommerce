@@ -147,3 +147,26 @@ public static class SearchProductsHandler
             pageSize));
     }
 }
+
+/// <summary>
+///     Wolverine handler for <see cref="GetProductOwnerQuery" />.
+/// </summary>
+[WolverineHandler]
+public static class GetProductOwnerHandler
+{
+    public static async Task<Result<ProductOwner>> HandleAsync(
+        GetProductOwnerQuery query,
+        CatalogDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var owner = await db.Products
+            .AsNoTracking()
+            .Where(p => p.Id == query.ProductId)
+            .Select(p => new ProductOwner(p.Id, p.VendorId))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return owner is null
+            ? Result.Failure<ProductOwner>(Error.NotFound("Product", query.ProductId))
+            : owner;
+    }
+}

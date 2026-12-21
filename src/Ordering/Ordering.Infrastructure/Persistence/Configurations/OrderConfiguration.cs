@@ -105,6 +105,14 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .IsUnique()
             .HasFilter("used_first_order_coupon AND status <> 'Cancelled'");
 
+        builder.Property(o => o.CustomerEmail)
+            .HasColumnName("customer_email")
+            .HasMaxLength(Order.MaxEmailLength);
+
+        builder.Property(o => o.CustomerName)
+            .HasColumnName("customer_name")
+            .HasMaxLength(Order.MaxCustomerNameLength);
+
         builder.Property(o => o.Notes)
             .HasColumnName("notes")
             .HasMaxLength(1000);

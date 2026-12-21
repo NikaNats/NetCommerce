@@ -17,6 +17,16 @@ public sealed class CourierOptions
     public FedExOptions FedEx { get; set; } = new();
 
     /// <summary>
+    ///     The sender printed on every label (the warehouse). Required in real mode.
+    /// </summary>
+    public ShipperOptions Shipper { get; set; } = new();
+
+    /// <summary>
+    ///     Courier used for new labels ("DHL" or "FedEx").
+    /// </summary>
+    public string DefaultCourier { get; set; } = "DHL";
+
+    /// <summary>
     ///     When true, use mock responses instead of real API calls.
     ///     Useful for development and testing.
     ///     MUST be false in Production unless <see cref="AllowMockInProduction"/>
@@ -30,37 +40,107 @@ public sealed class CourierOptions
     ///     Production-like environments with <see cref="UseMockMode"/> fails fast.
     /// </summary>
     public bool AllowMockInProduction { get; set; }
+
+    /// <summary>
+    ///     How often the tracking job polls couriers for shipments on the way.
+    /// </summary>
+    public int TrackingPollMinutes { get; set; } = 30;
 }
 
+/// <summary>
+///     DHL Express (MyDHL API) for labels and the DHL Shipment Tracking
+///     (unified) API for status. Credentials come from the DHL developer
+///     portal: an Express API key/secret pair and a tracking API key.
+/// </summary>
 public sealed class DhlOptions
 {
-    public string ApiUrl { get; set; } = "https://api.dhl.com/";
+    /// <summary>MyDHL API base. Test: https://express.api.dhl.com/mydhlapi/test/</summary>
+    public string ApiUrl { get; set; } = "https://express.api.dhl.com/mydhlapi/";
+
+    /// <summary>MyDHL API username (key).</summary>
     public string ApiKey { get; set; } = string.Empty;
+
+    /// <summary>MyDHL API password (secret).</summary>
+    public string ApiSecret { get; set; } = string.Empty;
+
+    /// <summary>DHL Express shipper account number billed for labels.</summary>
     public string AccountNumber { get; set; } = string.Empty;
+
+    /// <summary>Global product code (P = Express Worldwide, N = domestic express).</summary>
+    public string ProductCode { get; set; } = "P";
+
+    public string TrackingApiUrl { get; set; } = "https://api-eu.dhl.com/track/";
+
+    /// <summary>Key for the DHL Shipment Tracking (unified) API.</summary>
+    public string TrackingApiKey { get; set; } = string.Empty;
+
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(ApiKey)
+        && !string.IsNullOrWhiteSpace(ApiSecret)
+        && !string.IsNullOrWhiteSpace(AccountNumber);
 }
 
+/// <summary>
+///     FedEx REST APIs (OAuth client credentials, Ship v1, Track v1).
+///     Sandbox: https://apis-sandbox.fedex.com/
+/// </summary>
 public sealed class FedExOptions
 {
     public string ApiUrl { get; set; } = "https://apis.fedex.com/";
     public string ClientId { get; set; } = string.Empty;
     public string ClientSecret { get; set; } = string.Empty;
     public string AccountNumber { get; set; } = string.Empty;
+
+    /// <summary>Service for labels, e.g. FEDEX_INTERNATIONAL_PRIORITY or FEDEX_GROUND.</summary>
+    public string ServiceType { get; set; } = "FEDEX_INTERNATIONAL_PRIORITY";
+
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(ClientId)
+        && !string.IsNullOrWhiteSpace(ClientSecret)
+        && !string.IsNullOrWhiteSpace(AccountNumber);
 }
 
 /// <summary>
-///     DHL courier adapter implementation.
-///     Supports both mock mode (development) and real API mode (production).
+///     Sender (warehouse) address and contact printed on labels.
+/// </summary>
+public sealed class ShipperOptions
+{
+    public string CompanyName { get; set; } = string.Empty;
+    public string ContactName { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Street { get; set; } = string.Empty;
+    public string City { get; set; } = string.Empty;
+    public string State { get; set; } = string.Empty;
+    public string PostalCode { get; set; } = string.Empty;
+
+    /// <summary>ISO 3166-1 alpha-2, e.g. GE.</summary>
+    public string Country { get; set; } = string.Empty;
+
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(CompanyName)
+        && !string.IsNullOrWhiteSpace(Phone)
+        && !string.IsNullOrWhiteSpace(Street)
+        && !string.IsNullOrWhiteSpace(City)
+        && !string.IsNullOrWhiteSpace(Country);
+}
+
+/// <summary>
+///     DHL courier adapter: mock mode for development, MyDHL API otherwise.
 /// </summary>
 public sealed class DhlCourierAdapter : ICourierAdapter
 {
     private readonly CourierOptions _options;
+    private readonly DhlApiClient _api;
     private readonly ILogger<DhlCourierAdapter> _logger;
 
     public DhlCourierAdapter(
         IOptions<CourierOptions> options,
+        DhlApiClient api,
         ILogger<DhlCourierAdapter> logger)
     {
         _options = options.Value;
+        _api = api;
         _logger = logger;
     }
 
@@ -73,72 +153,32 @@ public sealed class DhlCourierAdapter : ICourierAdapter
         CancellationToken cancellationToken = default)
     {
         _logger.LogInformation(
-            "Creating DHL shipping label for {RecipientName} at {City}, {Country}. MockMode: {MockMode}",
-            shippingAddress.RecipientName,
+            "Creating DHL shipping label for {City}, {Country}. MockMode: {MockMode}",
             shippingAddress.City,
             shippingAddress.Country,
             _options.UseMockMode);
 
         if (_options.UseMockMode)
-        {
             return await CreateMockLabelAsync(shippingAddress, weightKg, cancellationToken);
-        }
 
-        return await CreateRealLabelAsync(shippingAddress, weightKg, dimensions, cancellationToken);
+        return await _api.CreateShipmentAsync(shippingAddress, weightKg, dimensions, cancellationToken);
     }
 
-    private async Task<CourierLabelResult> CreateMockLabelAsync(
+    private static async Task<CourierLabelResult> CreateMockLabelAsync(
         Address shippingAddress,
         decimal weightKg,
         CancellationToken cancellationToken)
     {
-        // Simulate API latency
         await Task.Delay(100, cancellationToken);
 
         var trackingNumber = $"DHL{Guid.NewGuid():N}"[..16].ToUpperInvariant();
-        var estimatedDelivery = DateTime.UtcNow.AddDays(3);
-
-        _logger.LogDebug(
-            "Mock DHL label created: {TrackingNumber}",
-            trackingNumber);
 
         return new CourierLabelResult(
             TrackingNumber: trackingNumber,
             LabelUrl: $"https://mock.dhl.example.com/labels/{trackingNumber}.pdf",
-            ShippingCost: CalculateShippingCost(weightKg, shippingAddress.Country),
+            ShippingCost: 10.0m + weightKg * 2.5m + (shippingAddress.Country != "US" ? 15.0m : 0m),
             Currency: "USD",
-            EstimatedDeliveryDate: estimatedDelivery);
-    }
-
-    private async Task<CourierLabelResult> CreateRealLabelAsync(
-        Address shippingAddress,
-        decimal weightKg,
-        ShipmentDimensions dimensions,
-        CancellationToken cancellationToken)
-    {
-        // Production implementation:
-        // 1. Build DHL API request payload
-        // 2. Call DHL Express API (shipment/v1/shipments)
-        // 3. Parse response and return result
-        //
-        // Example with HttpClient (inject IHttpClientFactory in production):
-        // var request = new DhlShipmentRequest
-        // {
-        //     CustomerAccountId = _options.Dhl.AccountNumber,
-        //     ReceiverDetails = MapAddress(shippingAddress),
-        //     Weight = weightKg,
-        //     Dimensions = new { dimensions.LengthCm, dimensions.WidthCm, dimensions.HeightCm }
-        // };
-        // var response = await _httpClient.PostAsJsonAsync(
-        //     $"{_options.Dhl.ApiUrl}shipments", request, cancellationToken);
-
-        _logger.LogWarning(
-            "DHL real API integration not yet implemented. " +
-            "Configure Couriers:UseMockMode=true or implement API calls.");
-
-        throw new InvalidOperationException(
-            "DHL API integration requires valid API credentials. " +
-            "Set Couriers:UseMockMode=true for development.");
+            EstimatedDeliveryDate: DateTime.UtcNow.AddDays(3));
     }
 
     public async Task<bool> CancelLabelAsync(
@@ -154,19 +194,20 @@ public sealed class DhlCourierAdapter : ICourierAdapter
             return true;
         }
 
-        // Production: Call DHL API to cancel shipment
-        throw new InvalidOperationException(
-            "DHL cancel API requires valid API credentials. " +
-            "Set Couriers:UseMockMode=true for development.");
+        // MyDHL has no "void shipment" operation: an Express label that is
+        // never handed over is not billed. Pickups are booked separately and
+        // this integration requests none (pickup.isRequested=false), so there
+        // is nothing to cancel at DHL. The shipment is cancelled on our side.
+        _logger.LogInformation(
+            "DHL label {TrackingNumber} voided locally; unused MyDHL labels are not charged.",
+            trackingNumber);
+        return true;
     }
 
     public async Task<CourierTrackingStatus> GetTrackingStatusAsync(
         string trackingNumber,
         CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Fetching tracking status for {TrackingNumber}. MockMode: {MockMode}",
-            trackingNumber, _options.UseMockMode);
-
         if (_options.UseMockMode)
         {
             await Task.Delay(50, cancellationToken);
@@ -178,37 +219,26 @@ public sealed class DhlCourierAdapter : ICourierAdapter
                 IsDelivered: false);
         }
 
-        // Production: Call DHL Tracking API
-        throw new InvalidOperationException(
-            "DHL tracking API requires valid API credentials. " +
-            "Set Couriers:UseMockMode=true for development.");
-    }
-
-    private static decimal CalculateShippingCost(decimal weightKg, string destinationCountry)
-    {
-        // Simple mock calculation
-        var baseCost = 10.0m;
-        var weightCost = weightKg * 2.5m;
-        var internationalSurcharge = destinationCountry != "US" ? 15.0m : 0m;
-
-        return baseCost + weightCost + internationalSurcharge;
+        return await _api.GetTrackingAsync(trackingNumber, cancellationToken);
     }
 }
 
 /// <summary>
-///     FedEx courier adapter implementation.
-///     Supports both mock mode (development) and real API mode (production).
+///     FedEx courier adapter: mock mode for development, FedEx REST otherwise.
 /// </summary>
 public sealed class FedExCourierAdapter : ICourierAdapter
 {
     private readonly CourierOptions _options;
+    private readonly FedExApiClient _api;
     private readonly ILogger<FedExCourierAdapter> _logger;
 
     public FedExCourierAdapter(
         IOptions<CourierOptions> options,
+        FedExApiClient api,
         ILogger<FedExCourierAdapter> logger)
     {
         _options = options.Value;
+        _api = api;
         _logger = logger;
     }
 
@@ -221,19 +251,13 @@ public sealed class FedExCourierAdapter : ICourierAdapter
         CancellationToken cancellationToken = default)
     {
         _logger.LogInformation(
-            "Creating FedEx shipping label for {RecipientName}. MockMode: {MockMode}",
-            shippingAddress.RecipientName,
+            "Creating FedEx shipping label for {City}, {Country}. MockMode: {MockMode}",
+            shippingAddress.City,
+            shippingAddress.Country,
             _options.UseMockMode);
 
         if (!_options.UseMockMode)
-        {
-            _logger.LogWarning(
-                "FedEx real API integration not yet implemented. " +
-                "Configure Couriers:UseMockMode=true or implement API calls.");
-            throw new InvalidOperationException(
-                "FedEx API integration requires valid credentials. " +
-                "Set Couriers:UseMockMode=true for development.");
-        }
+            return await _api.CreateShipmentAsync(shippingAddress, weightKg, dimensions, cancellationToken);
 
         await Task.Delay(100, cancellationToken);
 
@@ -260,18 +284,13 @@ public sealed class FedExCourierAdapter : ICourierAdapter
             return true;
         }
 
-        throw new InvalidOperationException(
-            "FedEx cancel API requires valid credentials. " +
-            "Set Couriers:UseMockMode=true for development.");
+        return await _api.CancelShipmentAsync(trackingNumber, cancellationToken);
     }
 
     public async Task<CourierTrackingStatus> GetTrackingStatusAsync(
         string trackingNumber,
         CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Fetching FedEx tracking for {TrackingNumber}. MockMode: {MockMode}",
-            trackingNumber, _options.UseMockMode);
-
         if (_options.UseMockMode)
         {
             await Task.Delay(50, cancellationToken);
@@ -283,8 +302,6 @@ public sealed class FedExCourierAdapter : ICourierAdapter
                 IsDelivered: false);
         }
 
-        throw new InvalidOperationException(
-            "FedEx tracking API requires valid credentials. " +
-            "Set Couriers:UseMockMode=true for development.");
+        return await _api.GetTrackingAsync(trackingNumber, cancellationToken);
     }
 }

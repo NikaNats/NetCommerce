@@ -18,8 +18,14 @@ public static class OrderCancellationPolicy
     ///     paths are wired: the live saga compensates, and the cancel handler
     ///     triggers the ledger refund when the saga is already gone.
     /// </remarks>
+    /// <para>
+    ///     OnHold (open payment dispute) is excluded too: refunding a disputed
+    ///     charge pays the customer twice, once by us and once by the bank.
+    ///     The dispute outcome closes the order instead.
+    /// </para>
     public static bool CanCancel(OrderStatus status) =>
-        status is not OrderStatus.Shipped and not OrderStatus.Delivered and not OrderStatus.Cancelled;
+        status is not OrderStatus.Shipped and not OrderStatus.Delivered and not OrderStatus.Cancelled
+            and not OrderStatus.OnHold;
 
     /// <summary>
     ///     Whether cancelling from <paramref name="previousStatus"/> requires

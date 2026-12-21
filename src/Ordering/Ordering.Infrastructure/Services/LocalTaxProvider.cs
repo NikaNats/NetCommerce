@@ -37,19 +37,21 @@ public sealed class LocalTaxProvider : ITaxProvider
         string? category,
         CancellationToken cancellationToken = default)
     {
-        if (amount <= 0)
-            return Task.FromResult(TaxCalculationResult.NoTax("LocalTaxProvider"));
-
         if (string.IsNullOrWhiteSpace(countryCode))
-            countryCode = "GE"; // Default to Georgia
+            return Task.FromResult(TaxCalculationResult.Unsupported("LocalTaxProvider"));
 
         countryCode = NormalizeCountryCode(countryCode);
 
-        // Get base tax rate for country. Unknown countries fall back to the
-        // GE rate (documented behavior) — but a missing GE key must degrade
-        // to no-tax instead of throwing KeyNotFoundException mid-checkout.
+        if (amount <= 0)
+            return Task.FromResult(_taxRates.ContainsKey(countryCode)
+                ? TaxCalculationResult.NoTax("LocalTaxProvider")
+                : TaxCalculationResult.Unsupported("LocalTaxProvider"));
+
+        // A country without a configured rate is not taxable by this table.
+        // It used to fall back to the GE rate, so an order to, say, Japan was
+        // charged Georgian VAT. Report it as unsupported; checkout refuses it.
         if (!_taxRates.TryGetValue(countryCode, out decimal baseRate))
-            baseRate = _taxRates.GetValueOrDefault("GE", 0m);
+            return Task.FromResult(TaxCalculationResult.Unsupported("LocalTaxProvider"));
 
         // Apply category adjustment if applicable
         decimal adjustedRate = baseRate;
@@ -78,8 +80,8 @@ public sealed class LocalTaxProvider : ITaxProvider
     {
         var trimmed = countryCode.Trim();
 
-        // Already a short code (let the rate table decide; unknown codes
-        // keep the documented GE fallback rather than guessing).
+        // Already a short code: the rate table decides (unknown codes are
+        // reported unsupported rather than guessed).
         if (trimmed.Length <= 3)
             return trimmed.ToUpperInvariant();
 

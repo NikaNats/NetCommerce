@@ -57,7 +57,7 @@ public sealed class OrderReadyForShippingHandler
                 @event.OrderNumber,
                 @event.Address,
                 items,
-                preferredCourier: "DHL", // Could be configurable per customer
+                preferredCourier: null, // Couriers:DefaultCourier
                 cancellationToken);
 
             if (!result.IsSuccess)

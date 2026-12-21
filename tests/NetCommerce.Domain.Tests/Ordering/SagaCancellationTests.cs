@@ -149,10 +149,11 @@ public class SagaCancellationTests
         var timeout = new GracePeriodTimeout { Id = saga.Id };
 
         // Act
-        var (lockCommand, notification) = saga.Handle(timeout, _logger);
+        var (lockCommand, notification, confirmGracePeriod) = saga.Handle(timeout, _logger);
 
         // Assert
         lockCommand.ShouldBeNull();
+        confirmGracePeriod.ShouldBeNull();
         notification.ShouldBeNull();
         saga.State.ShouldBe(OrderFulfillmentState.Failed);
     }

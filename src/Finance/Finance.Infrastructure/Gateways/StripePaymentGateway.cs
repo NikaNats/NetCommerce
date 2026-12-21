@@ -1,5 +1,6 @@
 #nullable enable
 using Microsoft.Extensions.Logging;
+using NetCommerce.Domain.Shared;
 using NetCommerce.Finance.Domain.Gateways;
 using NetCommerce.Kernel.Stripe;
 using Stripe;
@@ -170,6 +171,13 @@ public class StripeReconciliationGateway : IPaymentGateway
                 "RECONCILIATION REFUND: Processing refund for ghost charge {TransactionId}, Amount: {Amount}, Reason: {Reason}",
                 externalTransactionId, amount, reason);
 
+            // The amount is a decimal without a currency; the charge's own
+            // currency decides how many minor units it has (JPY has none).
+            var details = await GetTransactionDetailsAsync(externalTransactionId, cancellationToken)
+                ?? throw new InvalidOperationException(
+                    $"Cannot refund {externalTransactionId}: the transaction was not found at Stripe.");
+            var currency = details.Currency;
+
             var refundService = _stripeFactory.CreateRefundService();
             var options = new RefundCreateOptions
             {
@@ -182,7 +190,7 @@ public class StripeReconciliationGateway : IPaymentGateway
                 Charge = externalTransactionId.StartsWith("pi_", StringComparison.Ordinal)
                     ? null
                     : externalTransactionId,
-                Amount = (long)Math.Round(amount * 100, MidpointRounding.AwayFromZero),
+                Amount = CurrencyMinorUnits.ToMinorUnits(amount, currency),
                 Reason = RefundReasons.Duplicate, // Ghost charges are duplicates
                 Metadata = new Dictionary<string, string>
                 {
@@ -240,15 +248,7 @@ public class StripeReconciliationGateway : IPaymentGateway
     }
 
     /// <summary>
-    ///     ISO 4217 minor-unit exponent: 0 for zero-decimal currencies (JPY…),
-    ///     3 for three-decimal currencies (BHD…), 2 otherwise. Dividing every
-    ///     currency by 100 mis-scales zero/three-decimal amounts by 100x.
+    ///     Minor-unit exponent shared with Payments (see <see cref="CurrencyMinorUnits"/>).
     /// </summary>
-    private static int MinorUnitExponent(string currency) => currency switch
-    {
-        "BIF" or "CLP" or "DJF" or "GNF" or "ISK" or "JPY" or "KMF" or "KRW"
-            or "PYG" or "RWF" or "UGX" or "VND" or "VUV" or "XAF" or "XOF" or "XPF" => 0,
-        "BHD" or "IQD" or "JOD" or "KWD" or "LYD" or "OMR" or "TND" => 3,
-        _ => 2
-    };
+    private static int MinorUnitExponent(string currency) => CurrencyMinorUnits.Exponent(currency);
 }

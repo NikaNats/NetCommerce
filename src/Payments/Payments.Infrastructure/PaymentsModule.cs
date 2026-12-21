@@ -70,6 +70,7 @@ public static class PaymentsModule
 
         services.AddSingleton(stripeResiliencePipeline);
         services.AddScoped<IPaymentGateway, StripePaymentGateway>();
+        services.AddScoped<IPaymentSetupService, StripePaymentSetupService>();
 
         // Background Jobs
         services.AddHostedService<PaymentReconciliationJob>();

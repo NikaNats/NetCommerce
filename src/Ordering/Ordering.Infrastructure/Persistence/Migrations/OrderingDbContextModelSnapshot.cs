@@ -138,9 +138,19 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
+                b.Property<string>("CustomerEmail")
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)")
+                    .HasColumnName("customer_email");
+
                 b.Property<Guid>("CustomerId")
                     .HasColumnType("uuid")
                     .HasColumnName("customer_id");
+
+                b.Property<string>("CustomerName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("customer_name");
 
                 b.Property<DateTime?>("DeliveredAt")
                     .HasColumnType("timestamp with time zone")

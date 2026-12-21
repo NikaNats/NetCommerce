@@ -15,6 +15,7 @@
  */
 
 import { isGuid } from '@/lib/validation/guid';
+import { isCountryCode } from '@/lib/orders/countries';
 
 export interface CheckoutAddressInput {
   recipientName: string;
@@ -60,6 +61,7 @@ function checkAddress(
   if (!address.street.trim()) errors[`${prefix}.street`] = 'Street is required.';
   if (!address.city.trim()) errors[`${prefix}.city`] = 'City is required.';
   if (!address.country.trim()) errors[`${prefix}.country`] = 'Country is required.';
+  else if (!isCountryCode(address.country)) errors[`${prefix}.country`] = 'Choose a country from the list.';
 }
 
 /**

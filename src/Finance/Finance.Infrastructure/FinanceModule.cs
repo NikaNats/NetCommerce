@@ -44,6 +44,10 @@ public static class FinanceModule
         services.AddSingleton<PiiAccessAuditChannel>();
         services.AddHostedService<PiiAccessAuditFlusher>();
 
+        // T+1 reconciliation: nothing sent CheckDailyReconciliation on a schedule.
+        services.Configure<DailyReconciliationOptions>(configuration.GetSection(DailyReconciliationOptions.SectionName));
+        services.AddHostedService<DailyReconciliationScheduler>();
+
         // ============================================================================
         // Alerting Configuration
         // ============================================================================

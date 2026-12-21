@@ -210,11 +210,11 @@ public class GracePeriodIntegrationTests : IntegrationTestBase
     ///     was never dispatched, and the integration event that starts the saga was
     ///     constructed nowhere — orders sat in AwaitingValidation forever and
     ///     fulfilment never started. The manager must now publish
-    ///     ConfirmGracePeriodCommand, whose transactional handler cascades into
-    ///     GracePeriodConfirmedSagaInitiator and starts OrderFulfillmentSaga.
+    ///     ConfirmGracePeriodCommand, whose transactional handler closes the
+    ///     window. (Fulfilment itself now starts at checkout.)
     /// </summary>
     [Fact]
-    public async Task GracePeriodManagerTick_ShouldStartFulfilmentSagaEndToEnd()
+    public async Task GracePeriodManagerTick_ShouldCloseTheGraceWindow()
     {
         // Arrange: an order aged past the grace window + stock for its item.
         var order = CreateTestOrder();
@@ -252,30 +252,25 @@ public class GracePeriodIntegrationTests : IntegrationTestBase
             }));
         await manager.ProcessGracePeriodOrdersAsync(CancellationToken.None);
 
-        // Assert: order transitioned AND the saga started (its row exists in
-        // Wolverine's saga store). Poll: bus delivery + saga start are async -
-        // the manager only PUBLISHES the command, the handler runs afterwards.
+        // Assert: the order's grace window is closed. The saga is no longer
+        // started here: CreateOrderHandler starts it at checkout and the saga's
+        // own GracePeriodTimeout confirms the window, so this tick is only the
+        // safety net for an order whose timer message was lost. Poll: the
+        // manager only PUBLISHES the command, the handler runs afterwards.
         var deadline = DateTime.UtcNow.AddSeconds(30);
-        var sagaStarted = false;
         var transitioned = false;
-        while (DateTime.UtcNow < deadline && !(transitioned && sagaStarted))
+        while (DateTime.UtcNow < deadline && !transitioned)
         {
             await using var assertContext = Fixture.CreateOrderingDbContext();
             transitioned = await assertContext.Orders.AsNoTracking()
                 .Where(o => o.Id == order.Id && o.Status == OrderStatus.AwaitingValidation)
                 .AnyAsync();
-
-            var sagas = await WolverineSagaStateReader.QuerySagasAsync(assertContext);
-            sagaStarted = sagas.Any(s => s.OrderId == order.Id);
-            if (!(transitioned && sagaStarted))
+            if (!transitioned)
                 await Task.Delay(250);
         }
 
         transitioned.ShouldBeTrue(
             "GracePeriodManagerService tick must cascade ConfirmGracePeriodCommand -> handler transition to AwaitingValidation.");
-        sagaStarted.ShouldBeTrue(
-            "GracePeriodManagerService tick must cascade ConfirmGracePeriodCommand -> " +
-            "OrderGracePeriodConfirmedIntegrationEvent -> OrderFulfillmentSaga start.");
     }
 
     private static Order CreateTestOrder()

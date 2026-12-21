@@ -13,7 +13,7 @@ const address = {
   city: 'London',
   state: '',
   postalCode: 'E1 6AN',
-  country: 'UK',
+  country: 'GB',
   phone: '',
 };
 
@@ -54,6 +54,12 @@ describe('validateCheckoutInput', () => {
     expect(errors['shipping.recipientName']).toBeTruthy();
     expect(errors['shipping.street']).toBeTruthy();
     expect(errors['shipping.city']).toBeTruthy();
+    expect(errors['shipping.country']).toBeTruthy();
+  });
+
+  it('accepts only ISO 3166 country codes (the API prices and ships by code)', () => {
+    expect(validateCheckoutInput(valid({ shipping: { ...address, country: 'ge' } }))).toEqual({});
+    const errors = validateCheckoutInput(valid({ shipping: { ...address, country: 'Georgia' } }));
     expect(errors['shipping.country']).toBeTruthy();
   });
 

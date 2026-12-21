@@ -6,6 +6,7 @@ using NetCommerce.Catalog.Infrastructure.Persistence;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Kernel.Core.Domain;
 using NetCommerce.Kernel.Core.Results;
+using Wolverine;
 using Wolverine.Attributes;
 
 namespace NetCommerce.Catalog.Infrastructure.Handlers;
@@ -20,6 +21,7 @@ public static class CreateProductHandler
     public static async Task<Result<Guid>> HandleAsync(
         CreateProductCommand command,
         CatalogDbContext db,
+        IMessageBus bus,
         ILogger<CreateProductCommand> logger,
         CancellationToken cancellationToken)
     {
@@ -55,9 +57,11 @@ public static class CreateProductHandler
             command.Sku,
             price,
             command.CategoryId,
-            command.WeightKg);
+            command.WeightKg,
+            command.VendorId);
 
         db.Products.Add(product);
+        await CatalogDomainEvents.PublishAndClearAsync(bus, product);
 
         logger.LogInformation(
             "Product {ProductId} created with SKU {Sku}",
@@ -76,6 +80,7 @@ public static class UpdateProductHandler
     public static async Task<Result> HandleAsync(
         UpdateProductCommand command,
         CatalogDbContext db,
+        IMessageBus bus,
         CancellationToken cancellationToken)
     {
         var product = await db.Products.FindAsync([command.ProductId], cancellationToken);
@@ -96,6 +101,7 @@ public static class UpdateProductHandler
         if (command.WeightKg.HasValue)
             product.SetWeightKg(command.WeightKg.Value);
 
+        await CatalogDomainEvents.PublishAndClearAsync(bus, product);
         return Result.Success();
     }
 }
@@ -109,6 +115,7 @@ public static class UpdateProductPriceHandler
     public static async Task<Result> HandleAsync(
         UpdateProductPriceCommand command,
         CatalogDbContext db,
+        IMessageBus bus,
         CancellationToken cancellationToken)
     {
         var product = await db.Products.FindAsync([command.ProductId], cancellationToken);
@@ -124,6 +131,7 @@ public static class UpdateProductPriceHandler
 
         var newPrice = Money.Create(command.NewPrice, command.Currency);
         product.UpdatePrice(newPrice);
+        await CatalogDomainEvents.PublishAndClearAsync(bus, product);
 
         return Result.Success();
     }
@@ -138,6 +146,7 @@ public static class PublishProductHandler
     public static async Task<Result> HandleAsync(
         PublishProductCommand command,
         CatalogDbContext db,
+        IMessageBus bus,
         CancellationToken cancellationToken)
     {
         var product = await db.Products.FindAsync([command.ProductId], cancellationToken);
@@ -146,6 +155,7 @@ public static class PublishProductHandler
             return Result.Failure(Error.NotFound(nameof(Product), command.ProductId));
 
         product.Publish();
+        await CatalogDomainEvents.PublishAndClearAsync(bus, product);
 
         return Result.Success();
     }
@@ -160,6 +170,7 @@ public static class AddProductImageHandler
     public static async Task<Result> HandleAsync(
         AddProductImageCommand command,
         CatalogDbContext db,
+        IMessageBus bus,
         CancellationToken cancellationToken)
     {
         var product = await db.Products.FindAsync([command.ProductId], cancellationToken);
@@ -174,6 +185,7 @@ public static class AddProductImageHandler
             return Result.Failure(Error.Validation("Invalid image key or display order."));
 
         product.AddImage(command.ImageKey, command.DisplayOrder, command.IsPrimary);
+        await CatalogDomainEvents.PublishAndClearAsync(bus, product);
 
         return Result.Success();
     }
@@ -190,6 +202,7 @@ public static class ArchiveProductHandler
     public static async Task<Result> HandleAsync(
         ArchiveProductCommand command,
         CatalogDbContext db,
+        IMessageBus bus,
         ILogger<ArchiveProductCommand> logger,
         CancellationToken cancellationToken)
     {
@@ -200,6 +213,8 @@ public static class ArchiveProductHandler
 
         if (product.Status != ProductStatus.Archived)
             product.Archive();
+
+        await CatalogDomainEvents.PublishAndClearAsync(bus, product);
 
         logger.LogInformation(
             "Product {ProductId} archived", command.ProductId);

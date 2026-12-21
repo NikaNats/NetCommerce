@@ -5,14 +5,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Internal.Generated.WolverineHandlers
 {
-    // START: GracePeriodConfirmedSagaInitiatorHandler73650278
+    // START: DisputeCreatedForOrderHandler1469486347
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    public sealed class GracePeriodConfirmedSagaInitiatorHandler73650278 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class DisputeCreatedForOrderHandler1469486347 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
-        private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.OrderGracePeriodConfirmedIntegrationEvent> _loggerForMessage;
+        private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.DisputeCreatedForOrder> _loggerForMessage;
 
-        public GracePeriodConfirmedSagaInitiatorHandler73650278(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.OrderGracePeriodConfirmedIntegrationEvent> loggerForMessage)
+        public DisputeCreatedForOrderHandler1469486347(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Domain.Shared.Events.DisputeCreatedForOrder> loggerForMessage)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerForMessage = loggerForMessage;
@@ -25,35 +25,23 @@ namespace Internal.Generated.WolverineHandlers
             var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
-            * Dependency: Descriptor: ServiceType: NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext Lifetime: Scoped ImplementationType: NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext
-            * 
-            * Dependency: Descriptor: ServiceType: Microsoft.EntityFrameworkCore.DbContextOptions"1[NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext] Lifetime: Scoped ImplementationFactory: ?.?
-            * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
-            */
-            var orderRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Ordering.Domain.Orders.IOrderRepository>(serviceScope.ServiceProvider);
-            
-            /*
             * Dependency: Descriptor: ServiceType: Microsoft.EntityFrameworkCore.DbContextOptions"1[NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext] Lifetime: Scoped ImplementationFactory: ?.?
             * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var orderingDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext>(serviceScope.ServiceProvider);
             // The actual message body
-            var orderGracePeriodConfirmedIntegrationEvent = (NetCommerce.Domain.Shared.Events.OrderGracePeriodConfirmedIntegrationEvent)context.Envelope.Message;
+            var disputeCreatedForOrder = (NetCommerce.Domain.Shared.Events.DisputeCreatedForOrder)context.Envelope.Message;
 
             
             // GH-3291: enroll the DbContext & IMessagingContext in the outbox so cascaded messages buffer
             // and flush AFTER SaveChangesAsync commits. No explicit transaction is started (Lightweight mode).
             var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(orderingDbContext, context);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Application.EventHandlers.GracePeriodConfirmedSagaInitiator");
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Application.EventHandlers.GracePeriodConfirmedSagaInitiator");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Ordering.Infrastructure.Handlers.PaymentOutcomeOrderHandlers");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Infrastructure.Handlers.PaymentOutcomeOrderHandlers");
             
             // The actual message execution
-            var outgoing1 = await NetCommerce.Ordering.Application.EventHandlers.GracePeriodConfirmedSagaInitiator.Handle(orderGracePeriodConfirmedIntegrationEvent, orderRepository, _loggerForMessage, cancellation).ConfigureAwait(false);
-
-            
-            // Outgoing, cascaded message
-            await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+            await NetCommerce.Ordering.Infrastructure.Handlers.PaymentOutcomeOrderHandlers.Handle(disputeCreatedForOrder, orderingDbContext, context, _loggerForMessage, cancellation).ConfigureAwait(false);
 
             // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
             foreach (var scraper in domainEventScraperIEnumerable)
@@ -73,7 +61,7 @@ namespace Internal.Generated.WolverineHandlers
         }
     }
 
-    // END: GracePeriodConfirmedSagaInitiatorHandler73650278
+    // END: DisputeCreatedForOrderHandler1469486347
     
     
 }

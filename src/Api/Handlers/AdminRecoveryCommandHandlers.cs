@@ -185,6 +185,11 @@ public static class AdminRecoveryCommandHandlers
             }
 #pragma warning restore CA1031
 
+            // Paid: stock was already deducted; give it back (idempotent).
+            await bus.PublishAsync(new RestockOrderInventoryCommand(
+                command.OrderId,
+                $"Admin force cancel: {command.Reason}"));
+
             if (!sagaAlive && !string.IsNullOrWhiteSpace(paymentTransactionId))
             {
                 if (command.RefundAmount != order.TotalAmount.Amount)
@@ -220,20 +225,13 @@ public static class AdminRecoveryCommandHandlers
         logger.LogInformation(
             "Retrying step {Step} for Order {OrderId}", command.Step, command.OrderId);
 
-        object retryMessage = command.Step switch
-        {
-            nameof(OrderFulfillmentState.ReservingInventory) =>
-                new InventoryReservationTimeoutMessage { Id = command.OrderId },
-            nameof(OrderFulfillmentState.ProcessingPayment) =>
-                new PaymentTimeoutMessage { Id = command.OrderId },
-            nameof(OrderFulfillmentState.ConfirmingInventory) =>
-                new InventoryConfirmationTimeoutMessage { Id = command.OrderId },
-            nameof(OrderFulfillmentState.InGracePeriod) or nameof(OrderFulfillmentState.LockingInventory) =>
-                new GracePeriodTimeout { Id = command.OrderId },
-            _ => new InventoryReservationTimeoutMessage { Id = command.OrderId }
-        };
-
-        await bus.PublishAsync(retryMessage);
+        // Re-send the waiting step's command through the saga (see
+        // OrderFulfillmentSaga.Recovery). This used to publish the step's
+        // TIMEOUT message, which cancels the order, and refunded it when paid.
+        await bus.PublishAsync(new RetryOrderFulfillmentStep(
+            command.OrderId,
+            command.Step,
+            command.ProcessedByUserId));
     }
 
     public static async Task Handle(

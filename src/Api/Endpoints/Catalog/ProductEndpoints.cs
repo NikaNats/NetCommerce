@@ -10,6 +10,7 @@ using NetCommerce.Catalog.Application.Products.DTOs;
 using NetCommerce.Catalog.Application.Products.Queries;
 using NetCommerce.Kernel.Application;
 using NetCommerce.Kernel.Core.Results;
+using NetCommerce.Api.Extensions;
 using Wolverine;
 
 namespace NetCommerce.Api.Endpoints.Catalog;
@@ -175,6 +176,18 @@ public class ProductEndpoints : IEndpointGroup
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
+        // Ownership comes from the token, never from the body: a vendor's
+        // product belongs to that vendor; an admin's product is shop-owned.
+        Guid? vendorId = null;
+        if (!httpContext.User.IsInRole("admin"))
+        {
+            if (!httpContext.User.TryGetCustomerId(out var subject))
+                return Results.Forbid();
+            vendorId = subject;
+        }
+
+        command = command with { VendorId = vendorId };
+
         var result = await bus.InvokeAsync<Result<Guid>>(command, cancellationToken);
 
         if (!result.IsSuccess) return result.ToApiResult();
@@ -189,6 +202,7 @@ public class ProductEndpoints : IEndpointGroup
     private static async Task<IResult> Update(
         Guid id,
         UpdateProductCommand command,
+        HttpContext httpContext,
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
@@ -199,6 +213,9 @@ public class ProductEndpoints : IEndpointGroup
                 detail: "Product ID in URL does not match the request body.",
                 type: "https://tools.ietf.org/html/rfc7231#section-6.5.1");
 
+        if (await EnsureCanManageAsync(id, httpContext, bus, cancellationToken) is { } denied)
+            return denied;
+
         var result = await bus.InvokeAsync<Result>(command, cancellationToken);
         return result.ToApiResult();
     }
@@ -206,9 +223,13 @@ public class ProductEndpoints : IEndpointGroup
     private static async Task<IResult> UpdatePrice(
         Guid id,
         UpdateProductPriceRequest request,
+        HttpContext httpContext,
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
+        if (await EnsureCanManageAsync(id, httpContext, bus, cancellationToken) is { } denied)
+            return denied;
+
         var command = new UpdateProductPriceCommand(id, request.Amount, request.Currency);
         var result = await bus.InvokeAsync<Result>(command, cancellationToken);
         return result.ToApiResult();
@@ -216,9 +237,13 @@ public class ProductEndpoints : IEndpointGroup
 
     private static async Task<IResult> Publish(
         Guid id,
+        HttpContext httpContext,
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
+        if (await EnsureCanManageAsync(id, httpContext, bus, cancellationToken) is { } denied)
+            return denied;
+
         var command = new PublishProductCommand(id);
         var result = await bus.InvokeAsync<Result>(command, cancellationToken);
         return result.ToApiResult();
@@ -231,6 +256,9 @@ public class ProductEndpoints : IEndpointGroup
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
+        if (await EnsureCanManageAsync(id, httpContext, bus, cancellationToken) is { } denied)
+            return denied;
+
         var command = new AddProductImageCommand(id, request.ImageKey, request.DisplayOrder, request.IsPrimary);
         var result = await bus.InvokeAsync<Result>(command, cancellationToken);
 
@@ -244,13 +272,49 @@ public class ProductEndpoints : IEndpointGroup
 
     private static async Task<IResult> Delete(
         Guid id,
+        HttpContext httpContext,
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
+        if (await EnsureCanManageAsync(id, httpContext, bus, cancellationToken) is { } denied)
+            return denied;
+
         // Using ArchiveProductCommand for soft delete (RESTful best practice)
         var command = new ArchiveProductCommand(id);
         var result = await bus.InvokeAsync<Result>(command, cancellationToken);
         return result.ToApiResult();
+    }
+
+    /// <summary>
+    ///     Vendors may change only their own products. Before this check any
+    ///     vendor account could re-price, unpublish or archive every product in
+    ///     the shop. Admins manage all products; shop-owned products (no vendor)
+    ///     are admin-only. Returns null when allowed.
+    /// </summary>
+    private static async Task<IResult?> EnsureCanManageAsync(
+        Guid productId,
+        HttpContext httpContext,
+        IMessageBus bus,
+        CancellationToken cancellationToken)
+    {
+        if (httpContext.User.IsInRole("admin"))
+            return null;
+
+        if (!httpContext.User.TryGetCustomerId(out var vendorId))
+            return Results.Forbid();
+
+        var owner = await bus.InvokeAsync<Result<ProductOwner>>(new GetProductOwnerQuery(productId), cancellationToken);
+        if (!owner.IsSuccess)
+            return owner.ToApiResult();
+
+        // Same answer as "not found" for someone else's product, so a vendor
+        // cannot probe which product ids exist.
+        return owner.Value!.VendorId == vendorId
+            ? null
+            : Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Not Found",
+                detail: $"Product '{productId}' was not found.");
     }
 }
 

@@ -51,12 +51,18 @@ public sealed class ShippingAddress : ValueObject
         if (string.IsNullOrWhiteSpace(country))
             throw new ArgumentException("Country is required", nameof(country));
 
+        // Store the ISO code when the input is recognisable ("Georgia", "usa"),
+        // so couriers, tax and shipping rates all see the same value. Anything
+        // else is kept as typed: checkout rejects it before an order is built
+        // (CreateOrderHandler), and shadow orders carry a placeholder.
+        var normalizedCountry = CountryCodes.TryNormalize(country, out var iso2) ? iso2 : country.Trim();
+
         return new ShippingAddress(
             recipientName.Trim(),
             street.Trim(),
             city.Trim(),
             state?.Trim() ?? string.Empty,
-            country.Trim(),
+            normalizedCountry,
             postalCode?.Trim() ?? string.Empty,
             phone?.Trim() ?? string.Empty);
     }

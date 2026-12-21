@@ -38,23 +38,39 @@ public class PaymentTransactionRepository : BaseRepository<PaymentTransaction, G
 
     public async Task<IReadOnlyList<PaymentTransaction>> GetPendingPaymentsAsync(
         DateTime olderThan,
+        DateTime notOlderThan,
+        int limit,
         CancellationToken cancellationToken = default)
     {
         return await DbSet
-            .Where(pt => pt.Status == PaymentStatus.Pending && pt.CreatedAt < olderThan)
-            .OrderBy(pt => pt.CreatedAt)
-            .Take(100) // Limit to prevent overload
+            .Where(pt => pt.Status == PaymentStatus.Pending
+                         && pt.CreatedAt < olderThan
+                         && pt.CreatedAt >= notOlderThan)
+            .OrderByDescending(pt => pt.CreatedAt)
+            .Take(limit)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<int> CountPendingCreatedBeforeAsync(
+        DateTime createdBefore,
+        CancellationToken cancellationToken = default)
+    {
+        return await DbSet
+            .CountAsync(pt => pt.Status == PaymentStatus.Pending && pt.CreatedAt < createdBefore, cancellationToken);
     }
 
     public async Task<IReadOnlyList<PaymentTransaction>> GetFailedPaymentsAsync(
         DateTime olderThan,
+        DateTime notOlderThan,
+        int limit,
         CancellationToken cancellationToken = default)
     {
         return await DbSet
-            .Where(pt => pt.Status == PaymentStatus.Failed && pt.CreatedAt < olderThan)
-            .OrderBy(pt => pt.CreatedAt)
-            .Take(100)
+            .Where(pt => pt.Status == PaymentStatus.Failed
+                         && pt.CreatedAt < olderThan
+                         && pt.CreatedAt >= notOlderThan)
+            .OrderByDescending(pt => pt.CreatedAt)
+            .Take(limit)
             .ToListAsync(cancellationToken);
     }
 

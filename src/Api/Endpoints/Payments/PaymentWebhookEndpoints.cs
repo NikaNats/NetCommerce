@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using Asp.Versioning.Builder;
 using Microsoft.Extensions.Options;
+using NetCommerce.Domain.Shared;
 using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Finance.Domain.Webhooks;
 using NetCommerce.Kernel.Stripe;
@@ -149,6 +150,8 @@ public class PaymentWebhookEndpoints : IEndpoint
 
                     // Refund events (partial or full refunds from Stripe dashboard/API)
                     "charge.refunded" => CreateRefundCommand(stripeEvent, json, logger),
+                    "charge.refund.updated" or "refund.updated" or "refund.failed" =>
+                        CreateRefundFailedCommand(stripeEvent, logger),
 
                     // Dispute events (chargebacks — CRITICAL)
                     "charge.dispute.created" => CreateDisputeCreatedCommand(stripeEvent, logger),
@@ -232,7 +235,7 @@ public class PaymentWebhookEndpoints : IEndpoint
         logger.LogInformation(
             "Payment succeeded for PaymentIntent {PaymentIntentId}, Amount: {Amount} {Currency}",
             intent.Id,
-            intent.Amount / 100.0m,
+            CurrencyMinorUnits.FromMinorUnits(intent.Amount, intent.Currency),
             intent.Currency.ToUpperInvariant());
 
         return new ProcessExternalPaymentConfirmation(
@@ -310,16 +313,16 @@ public class PaymentWebhookEndpoints : IEndpoint
         logger.LogInformation(
             "Refund webhook received: ChargeId={ChargeId}, AmountRefunded={Amount}, TotalRefundedSoFar={Total}",
             charge.Id,
-            refundedSubunits / 100.0m,
-            charge.AmountRefunded / 100.0m);
+            CurrencyMinorUnits.FromMinorUnits(refundedSubunits, charge.Currency),
+            CurrencyMinorUnits.FromMinorUnits(charge.AmountRefunded, charge.Currency));
 
         return new ProcessStripeRefundWebhook(
             ChargeId: charge.Id,
             // Event id is unique per refund notification; never collapse distinct
             // refunds onto one shared placeholder id.
             RefundId: refund?.Id ?? $"evt:{stripeEvent.Id}",
-            AmountRefunded: refundedSubunits / 100.0m,
-            TotalRefundedSoFar: charge.AmountRefunded / 100.0m,
+            AmountRefunded: CurrencyMinorUnits.FromMinorUnits(refundedSubunits, charge.Currency),
+            TotalRefundedSoFar: CurrencyMinorUnits.FromMinorUnits(charge.AmountRefunded, charge.Currency),
             Currency: charge.Currency.ToUpperInvariant(),
             StripeEventId: stripeEvent.Id,
             PaymentIntentId: charge.PaymentIntentId,
@@ -330,6 +333,33 @@ public class PaymentWebhookEndpoints : IEndpoint
     ///     Reads data.previous_attributes.amount_refunded from the raw (already
     ///     signature-verified) event JSON. AOT-safe: JsonDocument, no reflection.
     /// </summary>
+    /// <summary>
+    ///     A refund that Stripe accepted (often as "pending") can still fail
+    ///     at the card network. Only the failed transition needs action.
+    /// </summary>
+    private static ProcessStripeRefundFailed? CreateRefundFailedCommand(Event stripeEvent, ILogger logger)
+    {
+        if (stripeEvent.Data.Object is not Refund refund
+            || !string.Equals(refund.Status, "failed", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        logger.LogCritical(
+            "Refund {RefundId} FAILED at Stripe for PaymentIntent {PaymentIntentId}: {Reason}",
+            refund.Id,
+            refund.PaymentIntentId,
+            refund.FailureReason);
+
+        return new ProcessStripeRefundFailed(
+            refund.Id,
+            refund.PaymentIntentId,
+            CurrencyMinorUnits.FromMinorUnits(refund.Amount, refund.Currency),
+            refund.Currency.ToUpperInvariant(),
+            refund.FailureReason,
+            stripeEvent.Id);
+    }
+
     internal static bool TryGetPreviousAmountRefunded(string rawJson, out long previousAmountRefunded)
     {
         previousAmountRefunded = 0;
@@ -362,13 +392,13 @@ public class PaymentWebhookEndpoints : IEndpoint
             "🚨 DISPUTE CREATED: DisputeId={DisputeId}, ChargeId={ChargeId}, Amount={Amount}, Reason={Reason}",
             dispute.Id,
             dispute.ChargeId,
-            dispute.Amount / 100.0m,
+            CurrencyMinorUnits.FromMinorUnits(dispute.Amount, dispute.Currency),
             dispute.Reason);
 
         return new ProcessStripeDisputeCreated(
             DisputeId: dispute.Id,
             ChargeId: dispute.ChargeId,
-            Amount: dispute.Amount / 100.0m,
+            Amount: CurrencyMinorUnits.FromMinorUnits(dispute.Amount, dispute.Currency),
             Currency: dispute.Currency.ToUpperInvariant(),
             Reason: dispute.Reason,
             Status: dispute.Status,

@@ -67,7 +67,18 @@ public class OrderEndpoints : IEndpointGroup
             return Results.Unauthorized();
         }
 
-        command = command with { CustomerId = customerId };
+        // The confirmation and status emails go to the account's own address
+        // and greet the account's own name. Both used to come from the request
+        // body, so a caller could have the shop mail any address with any
+        // text. Without an email claim no customer email is sent.
+        command = command with
+        {
+            CustomerId = customerId,
+            CustomerEmail = httpContext.User.TryGetEmail() ?? string.Empty,
+            CustomerName = httpContext.User.TryGetDisplayName()
+                ?? command.ShippingAddress?.RecipientName
+                ?? string.Empty
+        };
 
         var result = await bus.InvokeAsync<Result<Guid>>(command, cancellationToken);
 

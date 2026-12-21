@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 #region
 
 using Microsoft.Extensions.Logging;
@@ -46,7 +47,7 @@ public class ShippingModuleTests
     public async Task CourierAdapter_ShouldReturnValidTrackingNumber()
     {
         // Arrange
-        var adapter = new DhlCourierAdapter(_courierOptions, _dhlLogger);
+        var adapter = new DhlCourierAdapter(_courierOptions, new DhlApiClient(Substitute.For<IHttpClientFactory>(), _courierOptions, NullLogger<DhlApiClient>.Instance), _dhlLogger);
         var address = new Address(
             "John Doe",
             "123 Main St",
@@ -73,7 +74,7 @@ public class ShippingModuleTests
     public async Task CourierAdapter_ShouldCalculateInternationalSurcharge()
     {
         // Arrange
-        var adapter = new DhlCourierAdapter(_courierOptions, _dhlLogger);
+        var adapter = new DhlCourierAdapter(_courierOptions, new DhlApiClient(Substitute.For<IHttpClientFactory>(), _courierOptions, NullLogger<DhlApiClient>.Instance), _dhlLogger);
         Address domesticAddress = CreateAddress("US");
         Address internationalAddress = CreateAddress("GE");
         var dimensions = new ShipmentDimensions(30, 20, 15);

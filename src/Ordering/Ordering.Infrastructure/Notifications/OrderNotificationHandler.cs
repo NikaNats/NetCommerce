@@ -41,6 +41,14 @@ public class OrderNotificationHandler
     /// </summary>
     public async Task Handle(OrderPlacedIntegrationEvent @event, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(@event.CustomerEmail))
+        {
+            _logger.LogWarning(
+                "Order-received email skipped for Order {OrderId}: no customer email (token had no verified email claim).",
+                @event.OrderId);
+            return;
+        }
+
         _logger.LogInformation(
             "Processing order notification for Order {OrderId}, Customer {CustomerEmail}",
             @event.OrderId,
@@ -62,7 +70,7 @@ public class OrderNotificationHandler
             // 2. Send via external provider (with resilience handled by HTTP client)
             await _emailProvider.SendEmailAsync(
                 @event.CustomerEmail,
-                $"Order Confirmed - {@event.OrderNumber}",
+                $"Order received - {@event.OrderNumber}",
                 htmlBody,
                 cancellationToken);
 

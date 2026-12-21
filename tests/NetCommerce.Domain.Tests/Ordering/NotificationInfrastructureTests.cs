@@ -129,7 +129,7 @@ public class NotificationInfrastructureTests
         html.ShouldContain("GEL");
         html.ShouldContain("<!DOCTYPE html>");
         html.ShouldContain("Thank you for your order");
-        html.ShouldContain("has been confirmed");
+        html.ShouldContain("We have received your order");
     }
 
     [Fact]

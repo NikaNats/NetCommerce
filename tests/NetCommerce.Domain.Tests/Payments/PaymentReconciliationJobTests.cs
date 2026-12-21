@@ -61,7 +61,7 @@ public class PaymentReconciliationJobTests
     public async Task ReconcilePayments_NoPendingPayments_ShouldNotCallGateway()
     {
         // Arrange
-        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>())
+        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<int>())
             .Returns(new List<PaymentTransaction>());
 
         var job = new PaymentReconciliationJob(_mockServiceProvider, _mockLogger);
@@ -86,7 +86,7 @@ public class PaymentReconciliationJobTests
         string externalTransactionId = "pi_test_reconcile_success";
         PaymentTransaction payment = CreatePendingPayment(orderId, externalTransactionId);
 
-        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>())
+        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<int>())
             .Returns(new List<PaymentTransaction> { payment });
 
         // Gateway reports payment succeeded
@@ -120,7 +120,7 @@ public class PaymentReconciliationJobTests
         string externalTransactionId = "pi_test_reconcile_failed";
         PaymentTransaction payment = CreatePendingPayment(orderId, externalTransactionId);
 
-        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>())
+        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<int>())
             .Returns(new List<PaymentTransaction> { payment });
 
         // Gateway reports payment failed
@@ -155,7 +155,7 @@ public class PaymentReconciliationJobTests
         string externalTransactionId = "pi_test_still_pending";
         PaymentTransaction payment = CreatePendingPayment(orderId, externalTransactionId);
 
-        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>())
+        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<int>())
             .Returns(new List<PaymentTransaction> { payment });
 
         // Gateway still reports pending (processing not complete)
@@ -192,7 +192,7 @@ public class PaymentReconciliationJobTests
         string externalTransactionId = "pi_test_requires_action";
         PaymentTransaction payment = CreatePendingPayment(orderId, externalTransactionId);
 
-        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>())
+        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<int>())
             .Returns(new List<PaymentTransaction> { payment });
 
         _mockGateway.GetPaymentStatusAsync(externalTransactionId)
@@ -225,7 +225,7 @@ public class PaymentReconciliationJobTests
             "idempotency_123");
         // No ExternalTransactionId set
 
-        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>())
+        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<int>())
             .Returns(new List<PaymentTransaction> { payment });
 
         var job = new PaymentReconciliationJob(_mockServiceProvider, _mockLogger);
@@ -256,7 +256,7 @@ public class PaymentReconciliationJobTests
         string externalTransactionId = "pi_test_gateway_error";
         PaymentTransaction payment = CreatePendingPayment(orderId, externalTransactionId);
 
-        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>())
+        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<int>())
             .Returns(new List<PaymentTransaction> { payment });
 
         // Gateway returns error (network issue, etc)
@@ -292,7 +292,7 @@ public class PaymentReconciliationJobTests
         PaymentTransaction payment2 = CreatePendingPayment(Guid.NewGuid(), "pi_test_2");
         PaymentTransaction payment3 = CreatePendingPayment(Guid.NewGuid(), "pi_test_3");
 
-        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>())
+        _mockRepository.GetPendingPaymentsAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<int>())
             .Returns(new List<PaymentTransaction> { payment1, payment2, payment3 });
 
         // All succeeded

@@ -35,6 +35,19 @@ namespace Internal.Generated.WolverineHandlers
             * It's just bad
             */
             var meilisearchClient = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Meilisearch.MeilisearchClient>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: NetCommerce.Inventory.Infrastructure.Persistence.InventoryDbContext Lifetime: Scoped ImplementationType: NetCommerce.Inventory.Infrastructure.Persistence.InventoryDbContext
+            * 
+            * Dependency: Descriptor: ServiceType: Microsoft.EntityFrameworkCore.DbContextOptions"1[NetCommerce.Inventory.Infrastructure.Persistence.InventoryDbContext] Lifetime: Scoped ImplementationFactory: ?.?
+            * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Inventory.Infrastructure.Persistence.InventoryDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var stockQueryService = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Domain.Shared.IStockQueryService>(serviceScope.ServiceProvider);
+            
+            /*
+            * The service registration for NetCommerce.Catalog.Domain.Products.IProductRepository is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var productRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Catalog.Domain.Products.IProductRepository>(serviceScope.ServiceProvider);
             // The actual message body
             var productPriceChangedDomainEvent = (NetCommerce.Catalog.Domain.Products.ProductPriceChangedDomainEvent)context.Envelope.Message;
 
@@ -42,7 +55,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Catalog.Infrastructure.Handlers.ProductSearchProjectionHandler");
             
             // The actual message execution
-            await NetCommerce.Catalog.Infrastructure.Handlers.ProductSearchProjectionHandler.Handle(productPriceChangedDomainEvent, meilisearchClient, _loggerForMessage, cancellation).ConfigureAwait(false);
+            await NetCommerce.Catalog.Infrastructure.Handlers.ProductSearchProjectionHandler.Handle(productPriceChangedDomainEvent, productRepository, stockQueryService, meilisearchClient, _loggerForMessage, cancellation).ConfigureAwait(false);
         }
     }
 

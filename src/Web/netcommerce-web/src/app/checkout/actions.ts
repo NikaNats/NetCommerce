@@ -10,7 +10,7 @@ import { clearBasket, getBasket } from '@/lib/api/catalog.server';
 import { newIdempotencyKey } from '@/lib/api/headers';
 import { requireSession } from '@/lib/auth/guards';
 import { canCheckout } from '@/lib/basket/basket';
-import { createOrder } from '@/lib/orders/orders.server';
+import { createCardSetup, createOrder } from '@/lib/orders/orders.server';
 import {
   hasCheckoutErrors,
   isGuid,
@@ -26,6 +26,31 @@ export interface PlaceOrderState {
 }
 
 const INITIAL_ERRORS: CheckoutErrors = {};
+
+export type CardSetupResult = { ok: true; clientSecret: string } | { ok: false; message: string };
+
+/**
+ * Starts card verification: returns a SetupIntent client secret for
+ * `stripe.confirmCardSetup` in the browser. Only the client secret (scoped to
+ * this one SetupIntent) leaves the server; the Stripe secret key never does.
+ */
+export async function createCardSetupAction(): Promise<CardSetupResult> {
+  await requireSession('/checkout');
+  try {
+    const setup = await createCardSetup();
+    if (!setup.clientSecret) {
+      return { ok: false, message: 'Card verification could not be started. Try again.' };
+    }
+    return { ok: true, clientSecret: setup.clientSecret };
+  } catch (cause) {
+    return {
+      ok: false,
+      message: actionErrorMessage(cause, {
+        401: 'Your sign-in expired. Sign in again to place the order.',
+      }),
+    };
+  }
+}
 
 /** Stripe PaymentMethod ids: `pm_` followed by alphanumerics/underscores. */
 const PAYMENT_METHOD_ID = /^pm_[A-Za-z0-9_]{1,250}$/;

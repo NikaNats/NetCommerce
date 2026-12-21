@@ -60,40 +60,8 @@ public static class ProductSearchProjectionHandler
     {
         try
         {
-            // Fetch full product data from write model (PostgreSQL)
-            Product? product = await productRepository.GetByIdAsync(@event.ProductId, cancellationToken);
-            if (product is null)
-            {
-                logger.LogWarning("Product {ProductId} not found for search projection", @event.ProductId);
-                return;
-            }
-
-            // Fetch stock quantity from Inventory module
-            var stockQuantity = await stockQueryService.GetAvailableQuantityAsync(
-                product.Id,
+            await ProjectAsync(@event.ProductId, productRepository, stockQueryService, meilisearchClient, logger,
                 cancellationToken);
-
-            var categoryName = await productRepository.GetCategoryNameAsync(
-                product.CategoryId, cancellationToken);
-
-            // Document shape is owned by ProductSearchDocument.FromProduct so the
-            // live projection and the full rebuild cannot drift apart.
-            var searchDocument = ProductSearchDocument.FromProduct(product, stockQuantity, categoryName);
-
-            // Get or create Meilisearch index
-            Index? index = meilisearchClient.Index(ProductsIndexName);
-
-            // Index settings are owned by SearchIndexBootstrapper (once per
-            // process with retry cooldown).
-            await SearchIndexBootstrapper.EnsureConfiguredAsync(index, logger, cancellationToken);
-
-            // Add/update document in search index
-            await index.AddDocumentsAsync([searchDocument], "Id", cancellationToken);
-
-            logger.LogInformation(
-                "Product {ProductId} ({Sku}) projected to Meilisearch search index",
-                product.Id,
-                product.Sku);
         }
         catch (Exception ex)
         {
@@ -105,31 +73,97 @@ public static class ProductSearchProjectionHandler
     }
 
     /// <summary>
-    ///     Handles ProductPriceChanged event by updating price in Meilisearch index.
-    ///     Only updates the Price field to avoid unnecessary data transfer.
+    ///     Re-projects a product after a name, description, SKU or slug edit.
+    ///     Without this the search index kept the old name/slug until a full rebuild.
     /// </summary>
+    [Wolverine.Attributes.NonTransactional]
+    public static async Task Handle(
+        ProductUpdatedDomainEvent @event,
+        IProductRepository productRepository,
+        IStockQueryService stockQueryService,
+        MeilisearchClient meilisearchClient,
+        ILogger<ProductUpdatedDomainEvent> logger,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ProjectAsync(@event.ProductId, productRepository, stockQueryService, meilisearchClient, logger,
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex,
+                "Failed to re-project updated product {ProductId} to Meilisearch. Wolverine will retry.",
+                @event.ProductId);
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     Writes the product's current state to the index when it is Published and
+    ///     removes it otherwise. Reading the row (instead of trusting the event
+    ///     payload) keeps out-of-order or redelivered events convergent, and the
+    ///     status guard keeps Draft and Archived products out of search.
+    /// </summary>
+    private static async Task ProjectAsync(
+        Guid productId,
+        IProductRepository productRepository,
+        IStockQueryService stockQueryService,
+        MeilisearchClient meilisearchClient,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        Product? product = await productRepository.GetByIdAsync(productId, cancellationToken);
+        Index index = meilisearchClient.Index(ProductsIndexName);
+
+        if (product is null || product.Status != ProductStatus.Published)
+        {
+            if (product is null)
+                logger.LogWarning("Product {ProductId} not found for search projection", productId);
+
+            await index.DeleteOneDocumentAsync(productId.ToString(), cancellationToken);
+            return;
+        }
+
+        var stockQuantity = await stockQueryService.GetAvailableQuantityAsync(product.Id, cancellationToken);
+        var categoryName = await productRepository.GetCategoryNameAsync(product.CategoryId, cancellationToken);
+
+        // Document shape is owned by ProductSearchDocument.FromProduct so the
+        // live projection and the full rebuild cannot drift apart.
+        var searchDocument = ProductSearchDocument.FromProduct(product, stockQuantity, categoryName);
+
+        // Index settings are owned by SearchIndexBootstrapper (once per
+        // process with retry cooldown).
+        await SearchIndexBootstrapper.EnsureConfiguredAsync(index, logger, cancellationToken);
+        await index.AddDocumentsAsync([searchDocument], "Id", cancellationToken);
+
+        logger.LogInformation(
+            "Product {ProductId} ({Sku}) projected to Meilisearch search index",
+            product.Id,
+            product.Sku);
+    }
+
+    /// <summary>
+    ///     Handles ProductPriceChanged by re-projecting the product. The old partial
+    ///     update (<c>UpdateDocumentsAsync</c> with only Id/Price) created a bare
+    ///     document for Draft products, which then appeared in search with no name.
+    /// </summary>
+    [Wolverine.Attributes.NonTransactional]
     public static async Task Handle(
         ProductPriceChangedDomainEvent @event,
+        IProductRepository productRepository,
+        IStockQueryService stockQueryService,
         MeilisearchClient meilisearchClient,
         ILogger<ProductPriceChangedDomainEvent> logger,
         CancellationToken cancellationToken)
     {
         try
         {
-            Index? index = meilisearchClient.Index(ProductsIndexName);
-
-            // Partial update: only update the Price field
-            var update = new Dictionary<string, object>
-            {
-                ["Id"] = @event.ProductId.ToString(),
-                ["Price"] = @event.NewPrice.Amount,
-                ["UpdatedAt"] = DateTimeOffset.UtcNow
-            };
-
-            await index.UpdateDocumentsAsync([update], "Id", cancellationToken);
+            await ProjectAsync(@event.ProductId, productRepository, stockQueryService, meilisearchClient, logger,
+                cancellationToken);
 
             logger.LogInformation(
-                "Product {ProductId} price updated in search index: {OldPrice} -> {NewPrice}",
+                "Product {ProductId} price change {OldPrice} -> {NewPrice} reflected in search index",
                 @event.ProductId,
                 @event.OldPrice.Amount,
                 @event.NewPrice.Amount);

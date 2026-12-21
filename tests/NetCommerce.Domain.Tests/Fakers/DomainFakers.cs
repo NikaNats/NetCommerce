@@ -57,6 +57,6 @@ public static class ShippingAddressFaker
     public static ShippingAddress Generate()
     {
         var f = new Faker();
-        return ShippingAddress.Create(f.Name.FullName(), f.Address.StreetAddress(), f.Address.City(), "State", "Country", "0000", "+1234567890");
+        return ShippingAddress.Create(f.Name.FullName(), f.Address.StreetAddress(), f.Address.City(), "State", "GE", "0000", "+1234567890");
     }
 }

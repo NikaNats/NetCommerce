@@ -48,6 +48,14 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
         catalogDb.Products.Add(draft);
         await catalogDb.SaveChangesAsync();
 
+        // Fulfilment starts at checkout and reserves stock at once, so the
+        // product needs stock or the order is cancelled as out of stock.
+        await using (var inventoryDb = Fixture.CreateInventoryDbContext())
+        {
+            inventoryDb.Stocks.Add(NetCommerce.Inventory.Domain.Stock.Stock.Create(apple.Id, apple.Sku, 100));
+            await inventoryDb.SaveChangesAsync();
+        }
+
         // ── BASKET: price comes from the catalog, never the request ─────────
         await using var redis = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(Fixture.RedisConnectionString);
         IBasketRepository baskets = new RedisBasketRepository(redis);

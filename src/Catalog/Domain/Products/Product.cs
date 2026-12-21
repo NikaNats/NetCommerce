@@ -22,6 +22,12 @@ public sealed class Product : AggregateRoot<Guid>
     public decimal WeightKg { get; private set; }
     public Guid CategoryId { get; private set; }
     public ProductStatus Status { get; private set; }
+
+    /// <summary>
+    ///     Vendor (identity subject) that owns this product. Vendors may change
+    ///     only their own products; null means shop-owned (admin only).
+    /// </summary>
+    public Guid? VendorId { get; private set; }
     public string? SeoTitle { get; private set; }
     public string? SeoDescription { get; private set; }
     public string? Slug { get; private set; }
@@ -35,7 +41,8 @@ public sealed class Product : AggregateRoot<Guid>
         string sku,
         Money price,
         Guid categoryId,
-        decimal weightKg = 0)
+        decimal weightKg = 0,
+        Guid? vendorId = null)
     {
         // The FluentValidation validators for these commands are registered
         // but never executed by the messaging pipeline, so the domain is
@@ -65,7 +72,8 @@ public sealed class Product : AggregateRoot<Guid>
             WeightKg = weightKg,
             CategoryId = categoryId,
             Status = ProductStatus.Draft,
-            Slug = SlugGenerator.Generate(name)
+            Slug = SlugGenerator.Generate(name),
+            VendorId = vendorId == Guid.Empty ? null : vendorId
         };
 
         product.RaiseDomainEvent(new ProductCreatedDomainEvent(product.Id, product.Name, product.Sku));

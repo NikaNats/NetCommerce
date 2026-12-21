@@ -51,6 +51,7 @@ public static class EndpointRegistrationExtensions
 
         // Payments - Uses IEndpoint (static abstract) instead of IEndpointGroup
         PaymentWebhookEndpoints.Map(app, versionSet);
+        new PaymentSetupEndpoints().MapEndpoints(app, versionSet);
 
         // Authentication - Token management, refresh rotation, session info
         new AuthEndpoints().MapEndpoints(app, versionSet);

@@ -34,7 +34,7 @@ public sealed class TaxTableOptionsValidator : IValidateOptions<TaxTableOptions>
 
         if (!options.Rates.ContainsKey("GE"))
             return ValidateOptionsResult.Fail(
-                "Ordering:Tax:Rates must contain the 'GE' fallback rate used for unknown countries.");
+                "Ordering:Tax:Rates must contain the 'GE' (home market) rate.");
 
         foreach (var (country, rate) in options.Rates)
         {
