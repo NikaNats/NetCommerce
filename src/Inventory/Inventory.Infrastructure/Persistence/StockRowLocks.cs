@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using NetCommerce.Inventory.Domain.Stock;
 
 namespace NetCommerce.Inventory.Infrastructure.Persistence;
 
@@ -32,4 +33,21 @@ internal static class StockRowLocks
         db.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM inventory.stocks WHERE product_id = ANY({productIds}) ORDER BY product_id FOR UPDATE",
             ct);
+
+    /// <summary>
+    ///     Locks the stock rows, then loads them in a separate statement (see the remarks above).
+    ///     <paramref name="include"/> selects which reservations come with them.
+    /// </summary>
+    public static async Task<List<Stock>> LockAndLoadAsync(
+        InventoryDbContext db,
+        Guid[] productIds,
+        Func<IQueryable<Stock>, IQueryable<Stock>> include,
+        CancellationToken ct)
+    {
+        await LockAsync(db, productIds, ct);
+
+        return await include(db.Stocks.Where(s => productIds.Contains(s.ProductId)))
+            .OrderBy(s => s.ProductId)
+            .ToListAsync(ct);
+    }
 }

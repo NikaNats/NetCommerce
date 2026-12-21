@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NetCommerce.Inventory.Application.Stock.Commands;
+using NetCommerce.Inventory.Domain.Stock;
 using NetCommerce.Inventory.Infrastructure.Persistence;
 using NetCommerce.Kernel.Core.Results;
 using Wolverine.Attributes;
@@ -27,7 +28,7 @@ public static class CreateStockHandler
             return Result.Failure<Guid>(
                 Error.Conflict($"Stock already exists for product {command.ProductId}"));
 
-        var stock = Domain.Stock.Stock.Create(
+        var stock = Stock.Create(
             command.ProductId,
             command.Sku,
             command.InitialQuantity,
@@ -57,48 +58,21 @@ public static class ReserveStockHandler
         ILogger<ReserveStockCommand> logger,
         CancellationToken cancellationToken)
     {
-        // Execution-strategy transaction, mirroring ReserveInventoryHandler. The
-        // generated Wolverine pipeline opens NO transaction before this handler, so
-        // without one the SELECT ... FOR UPDATE below runs in autocommit and releases
-        // its row lock immediately: concurrent reservers for the same product then
-        // race on the xmin check and all but one fail with 409 (measured: 30 of 5,000
-        // succeeded against ample stock). Inside the transaction they serialize.
-        var strategy = db.Database.CreateExecutionStrategy();
-
-        return await strategy.ExecuteAsync(async () =>
+        return await StockTransaction.ExecuteAsync(db, async () =>
         {
-            // A transient-fault retry re-runs this lambda on the same context. Without
-            // clearing, the re-query returns the already-tracked stock carrying the
-            // failed attempt's reservation, and the retry would persist two.
-            db.ChangeTracker.Clear();
-
-            // Not `await using`: the Wolverine pipeline commits this transaction after
-            // writing outgoing envelopes (disposing here would roll it back).
-            var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-            // Lock first, load second: see StockRowLocks for why one statement oversells.
-            await StockRowLocks.LockAsync(db, [command.ProductId], cancellationToken);
-
-            var stock = await db.Stocks
-                .Where(s => s.ProductId == command.ProductId)
-                // Only non-terminal reservations: Reserve never reads Confirmed/Released
-                // history, which is never pruned and would otherwise be loaded in full
-                // on every reservation of a popular product, under the row lock.
-                .Include(s => s.Reservations.Where(r =>
-                    r.Status == Domain.Stock.ReservationStatus.Active ||
-                    r.Status == Domain.Stock.ReservationStatus.PendingPayment))
-                .FirstOrDefaultAsync(cancellationToken);
+            var stocks = await StockRowLocks.LockAndLoadAsync(
+                db, [command.ProductId], StockQueryExtensions.IncludeOpenReservations, cancellationToken);
+            var stock = stocks.SingleOrDefault();
 
             if (stock is null)
-                return Result.Failure<Guid>(
-                    Error.NotFound("Stock", command.ProductId));
+                return Result.Failure<Guid>(Error.NotFound("Stock", command.ProductId));
 
             // Replay: this order already holds stock for the product — return
             // the existing hold instead of double-reserving (or tripping the
             // domain's one-hold-per-order guard).
             var existingHold = stock.Reservations.FirstOrDefault(r =>
                 r.OrderId == command.OrderId &&
-                Domain.Stock.ReservationExpiryPolicy.HoldsStock(r, DateTime.UtcNow));
+                ReservationExpiryPolicy.HoldsStock(r, DateTime.UtcNow));
 
             if (existingHold is not null)
             {
@@ -108,7 +82,7 @@ public static class ReserveStockHandler
                         $"Order {command.OrderId} already holds {existingHold.Quantity} unit(s) for this product."));
             }
 
-            Domain.Stock.StockReservation reservation;
+            StockReservation reservation;
             try
             {
                 reservation = stock.Reserve(command.OrderId, command.Quantity);
@@ -121,8 +95,7 @@ public static class ReserveStockHandler
             }
             catch (InvalidOperationException ex)
             {
-                // Business rejection (e.g. insufficient stock): nothing to persist; the
-                // disposed transaction rolls back and releases the lock.
+                // Business rejection (e.g. insufficient stock): nothing to persist.
                 return Result.Failure<Guid>(Error.Conflict(ex.Message));
             }
 
@@ -130,15 +103,10 @@ public static class ReserveStockHandler
                 "Reserved {Quantity} units for order {OrderId}, reservation {ReservationId}",
                 command.Quantity, command.OrderId, reservation.Id);
 
-            // Flush inside the transaction, but do NOT commit here: the Wolverine
-            // pipeline commits this transaction (its CurrentTransaction check) after
-            // writing any outgoing envelopes, keeping business write + events atomic.
-            // (This handler returns a Result with no cascading messages today, but the
-            // pattern must stay uniform with the partitioned handlers.)
             await db.SaveChangesAsync(cancellationToken);
 
             return Result.Success(reservation.Id);
-        });
+        }, cancellationToken);
     }
 }
 
@@ -161,9 +129,7 @@ public static class UpdateStockQuantityHandler
         // vendor adjustment could delete units held for pending payments and
         // drive availability negative.
         var stock = await db.Stocks
-            .Include(s => s.Reservations.Where(r =>
-                r.Status == Domain.Stock.ReservationStatus.Active ||
-                r.Status == Domain.Stock.ReservationStatus.PendingPayment))
+            .IncludeOpenReservations()
             .FirstOrDefaultAsync(s => s.Id == command.StockId, cancellationToken);
 
         if (stock is null)
