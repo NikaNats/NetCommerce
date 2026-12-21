@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import type { Route } from 'next';
 
 import { getCategories, searchProducts } from '@/lib/api/catalog.server';
 import { browsableCategories, isCategoryId } from '@/lib/catalog/categories';
+import { firstParam, pageNumber, type SearchParams } from '@/lib/navigation/search-params';
 import { ProductGrid } from '@/components/catalog/product-card';
-import { ArrowIcon } from '@/components/icons';
+import { Pager } from '@/components/pager';
 import type {
   PaginatedResponse,
   PaginationMetadata,
@@ -29,20 +28,16 @@ export const metadata: Metadata = {
 export default async function CatalogPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<SearchParams>;
 }) {
   const params = await searchParams;
 
-  const first = (value: string | string[] | undefined): string | undefined =>
-    Array.isArray(value) ? value[0] : value;
-
-  const searchTerm = first(params.q)?.trim() || undefined;
-  const pageRaw = Number(first(params.page) ?? '1');
-  const page = Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
+  const searchTerm = firstParam(params.q)?.trim() || undefined;
+  const page = pageNumber(params.page);
 
   // Query-string input is attacker-shaped: only a well-formed UUID reaches the
   // API, anything else degrades to the unfiltered catalog.
-  const rawCategoryId = first(params.categoryId)?.trim() || undefined;
+  const rawCategoryId = firstParam(params.categoryId)?.trim() || undefined;
   const categoryId =
     rawCategoryId && isCategoryId(rawCategoryId) ? rawCategoryId : undefined;
 
@@ -182,35 +177,7 @@ function CatalogResults({
 
       <ProductGrid products={products} />
 
-      {pagination.totalPages > 1 ? (
-        <nav className="pager" aria-label="Catalog pages">
-          {pagination.hasPreviousPage ? (
-            <Link
-              className="btn btn--ghost"
-              href={pageHref(pagination.page - 1) as Route}
-            >
-              Previous
-            </Link>
-          ) : (
-            <span className="btn btn--ghost is-disabled" aria-disabled="true">
-              Previous
-            </span>
-          )}
-
-          {pagination.hasNextPage ? (
-            <Link
-              className="btn btn--ghost"
-              href={pageHref(pagination.page + 1) as Route}
-            >
-              Next <ArrowIcon />
-            </Link>
-          ) : (
-            <span className="btn btn--ghost is-disabled" aria-disabled="true">
-              Next
-            </span>
-          )}
-        </nav>
-      ) : null}
+      <Pager pagination={pagination} hrefFor={pageHref} label="Catalog pages" />
     </>
   );
 }

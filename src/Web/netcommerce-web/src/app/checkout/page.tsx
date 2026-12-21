@@ -7,6 +7,7 @@ import { getBasket } from '@/lib/api/catalog.server';
 import { newIdempotencyKey } from '@/lib/api/headers';
 import { requireSession } from '@/lib/auth/guards';
 import { canCheckout } from '@/lib/basket/basket';
+import { countryOptions } from '@/lib/orders/countries';
 import { CheckoutForm } from '@/app/checkout/checkout-form';
 import { ArrowIcon } from '@/components/icons';
 
@@ -116,6 +117,7 @@ export default async function CheckoutPage() {
             customerEmail: sessionInfo?.email ?? '',
             idempotencyKey,
           }}
+          countries={countryOptions('en')}
           stripePublishableKey={stripePublishableKey}
         />
       ) : null}

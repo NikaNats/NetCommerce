@@ -2,9 +2,10 @@ import type { Metadata } from 'next';
 
 import OrderTracker from '@/components/orders/order-tracker';
 import { CancelOrderForm } from '@/components/orders/cancel-order-form';
-import { ApiError, apiFetch } from '@/lib/api/client.server';
+import { OrderReceipt } from '@/components/orders/order-receipt';
+import { ApiError } from '@/lib/api/client.server';
 import { requireSession } from '@/lib/auth/guards';
-import { formatMoney } from '@/lib/format/money';
+import { getOrder } from '@/lib/orders/orders.server';
 import { isCancellable, isInGracePeriod, mapOrderStatus } from '@/lib/orders/order-status';
 
 export const metadata: Metadata = {
@@ -51,24 +52,7 @@ export default async function OrderPage({
   await requireSession(`/orders/${id}`);
 
   try {
-    // The full OrderResponse projection: status for the tracker, the four
-    // milestone timestamps for the timeline, the cancellation reason. The
-    // endpoint deliberately carries nothing else (no addresses, no payment
-    // identifiers) — see OrderReadEndpoints.cs.
-    const order = await apiFetch<{
-      id: string;
-      orderNumber: string;
-      status: number;
-      createdAt: string;
-      paidAt?: string | null;
-      shippedAt?: string | null;
-      deliveredAt?: string | null;
-      cancelledAt?: string | null;
-      cancellationReason?: string | null;
-      totalAmount?: number;
-      shippingAmount?: number;
-      currency?: string | null;
-    }>(`/api/v1/orders/${encodeURIComponent(id)}`);
+    const order = await getOrder(id);
 
     // mapOrderStatus, NOT mapRealtimeStatus: this is the PERSISTED enum, and the
     // realtime mapper only knows the saga's free-form push strings. Passing one to
@@ -76,21 +60,9 @@ export default async function OrderPage({
     const statusName = mapOrderStatus(order.status);
 
     return (
-      <main id="main" className="shell">
+      <main id="main" className="stack rail">
         <p className="field-label">Order {order.orderNumber}</p>
         <h1>Your order</h1>
-
-        {typeof order.totalAmount === 'number' && order.totalAmount > 0 ? (
-          <p className="figure">
-            Total charged: {formatMoney(order.totalAmount, order.currency ?? null)}
-          </p>
-        ) : null}
-
-        {typeof order.shippingAmount === 'number' && order.shippingAmount > 0 ? (
-          <p className="field-label">
-            Includes shipping: {formatMoney(order.shippingAmount, order.currency ?? null)}
-          </p>
-        ) : null}
 
         {warning === 'basket-not-cleared' ? (
           <p className="notice" role="status">
@@ -117,9 +89,12 @@ export default async function OrderPage({
             shippedAt: order.shippedAt ?? null,
             deliveredAt: order.deliveredAt ?? null,
             cancelledAt: order.cancelledAt ?? null,
+            refundedAt: order.refundedAt ?? null,
           }}
           cancellationReason={order.cancellationReason ?? null}
         />
+
+        <OrderReceipt order={order} />
 
         {isCancellable(statusName) ? (
           <CancelOrderForm
@@ -135,7 +110,7 @@ export default async function OrderPage({
     // for what is actually an ownership boundary.
     if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
       return (
-        <main id="main" className="shell">
+        <main id="main" className="stack rail">
           <h1>Order not available</h1>
           <p className="notice" role="status">
             This order does not exist, or it belongs to another account.

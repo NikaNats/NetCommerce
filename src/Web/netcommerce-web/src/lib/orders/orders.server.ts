@@ -1,7 +1,8 @@
 import { apiFetch } from '@/lib/api/client.server';
+import type { PaginatedResponse } from '@/lib/catalog/products';
 
 /**
- * Server-side writes for orders.
+ * Server-side order reads and writes.
  *
  * Everything here runs on the server and goes through `apiFetch`, so the bearer
  * token stays in the server session — same rule as catalog.server.ts.
@@ -11,9 +12,59 @@ import { apiFetch } from '@/lib/api/client.server';
  *     (POST /api/v1/orders + IdempotencyFilter, DELETE /api/v1/orders/{id})
  *   src/Api/Endpoints/Common/IdempotencyFilter.cs
  *     (X-Idempotency-Key must be a GUID; the filter injects it into the command)
- *   src/Ordering/Ordering.Infrastructure/Handlers/OrderCommandHandlers.cs
+ *   src/Ordering/Ordering.Infrastructure/Handlers/CreateOrderHandler.cs
  *     (server-side pricing: ExpectedPrice is a guard, never a charge figure)
  */
+
+export interface OrderLine {
+  productId: string;
+  title: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+/** GET /api/v1/orders/{id}. `status` is the persisted enum: read it with mapOrderStatus. */
+export interface OrderDetails {
+  id: string;
+  orderNumber: string;
+  status: number;
+  createdAt: string;
+  paidAt?: string | null;
+  shippedAt?: string | null;
+  deliveredAt?: string | null;
+  cancelledAt?: string | null;
+  refundedAt?: string | null;
+  cancellationReason?: string | null;
+  totalAmount: number;
+  shippingAmount: number;
+  currency?: string | null;
+  items?: OrderLine[] | null;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+}
+
+/** One row of an order list, for the customer and for shop staff. */
+export interface OrderSummary {
+  id: string;
+  orderNumber: string;
+  status: number;
+  createdAt: string;
+  totalAmount: number;
+  currency: string;
+  itemCount: number;
+  customerName?: string | null;
+  refundedAt?: string | null;
+}
+
+/** The API answers 403/404 for an order that is missing or belongs to someone else. */
+export function getOrder(orderId: string): Promise<OrderDetails> {
+  return apiFetch<OrderDetails>(`/api/v1/orders/${encodeURIComponent(orderId)}`, { cache: 'no-store' });
+}
+
+/** GET /api/v1/orders: the signed-in customer's own orders, newest first. */
+export function getMyOrders(page: number): Promise<PaginatedResponse<OrderSummary>> {
+  return apiFetch<PaginatedResponse<OrderSummary>>(`/api/v1/orders?page=${page}`, { cache: 'no-store' });
+}
 
 export interface OrderItemInput {
   productId: string;
@@ -44,6 +95,30 @@ export interface CreateOrderInput {
   billingAddress: OrderAddressInput;
   paymentMethod: string;
   couponCode?: string;
+  /** The total the customer saw. The API answers 409 when the real total differs. */
+  expectedTotal: number;
+}
+
+/** Full price of an order that is not placed yet. */
+export interface OrderQuote {
+  shippingAmount: number;
+  taxAmount: number;
+  discountAmount: number;
+  totalAmount: number;
+  currency: string;
+}
+
+/** POST /api/v1/orders/quote: stores nothing. */
+export function quoteOrder(
+  items: OrderItemInput[],
+  country: string,
+  couponCode?: string,
+): Promise<OrderQuote> {
+  return apiFetch<OrderQuote>('/api/v1/orders/quote', {
+    method: 'POST',
+    body: { items, country, couponCode },
+    cache: 'no-store',
+  });
 }
 
 /** POST /api/v1/orders — CustomerOnly + PerUser rate limit. Returns the order id. */
@@ -70,6 +145,7 @@ export async function createOrder(
       shippingAddress: input.shippingAddress,
       billingAddress: input.billingAddress,
       paymentMethod: input.paymentMethod,
+      expectedTotal: input.expectedTotal,
       // The IdempotencyFilter overwrites this from the X-Idempotency-Key header
       // (which apiFetch always sends on mutations, minting one when the caller
       // did not supply it), so the body value is never authoritative — it only

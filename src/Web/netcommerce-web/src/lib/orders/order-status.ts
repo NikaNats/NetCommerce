@@ -10,6 +10,7 @@
  *   Shipped = 4            order shipped
  *   Delivered = 5          order delivered
  *   Cancelled = 6          order cancelled
+ *   OnHold = 7             paid, but a payment dispute stops it from shipping
  *
  * Do NOT invent members here. The previous design guide mapped 1 to
  * "ProcessingPayment" and 2 to "StockSecured" — neither exists server-side, so
@@ -23,6 +24,7 @@ export const ORDER_STATUS = {
   Shipped: 4,
   Delivered: 5,
   Cancelled: 6,
+  OnHold: 7,
 } as const;
 
 export type KnownOrderStatusName = keyof typeof ORDER_STATUS;
@@ -70,6 +72,8 @@ export function isCancellable(status: OrderStatusName): boolean {
   return (
     isKnownStatus(status) &&
     status !== 'Shipped' &&
+    // A payment dispute decides who gets the money, so no refund may start here.
+    status !== 'OnHold' &&
     !TERMINAL_STATUSES.has(status as KnownOrderStatusName)
   );
 }

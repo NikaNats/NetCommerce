@@ -150,9 +150,10 @@ describe('requireRole', () => {
     await expect(requireRole('/admin', 'inventory-admin')).resolves.toBeUndefined();
   });
 
-  it('denies when the backend cannot confirm the session', async () => {
+  it('sends the visitor to sign in again when the backend no longer accepts the session', async () => {
+    // Still denied; an expired session is not proof of a missing role.
     getSessionMock.mockResolvedValue(fakeSession() as never);
     fetchSessionInfoMock.mockResolvedValue(null);
-    expect(await redirectLocation(requireRole('/admin', 'admin'))).not.toContain('/login');
+    expect(await redirectLocation(requireRole('/admin', 'admin'))).toContain('/login');
   });
 });

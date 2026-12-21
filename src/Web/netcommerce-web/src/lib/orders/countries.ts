@@ -30,12 +30,17 @@ const CODE_SET: ReadonlySet<string> = new Set(COUNTRY_CODES);
 /** Default selection: the shop's home market. */
 export const DEFAULT_COUNTRY = 'GE';
 
+export interface CountryOption {
+  code: string;
+  name: string;
+}
+
 export function isCountryCode(value: string): boolean {
   return CODE_SET.has(value.trim().toUpperCase());
 }
 
 /** Code + display name pairs, sorted by name, for a select. */
-export function countryOptions(locale = 'en'): { code: string; name: string }[] {
+export function countryOptions(locale = 'en'): CountryOption[] {
   let names: Intl.DisplayNames | null = null;
   try {
     names = new Intl.DisplayNames([locale], { type: 'region' });

@@ -34,7 +34,10 @@ export class ApiError extends Error {
 
 export interface RequestOptions {
   method?: string;
+  /** Sent as JSON, except FormData, which is sent as multipart (file uploads). */
   body?: unknown;
+  /** JSON media type, for endpoints that only accept e.g. merge-patch. */
+  contentType?: string;
   /** Supply to make a retry of the same logical operation idempotent. */
   idempotencyKey?: string;
   correlationId?: string;
@@ -105,14 +108,16 @@ export async function apiFetch<T>(
     correlationId: isCached ? undefined : correlationId,
   });
 
-  if (options.body !== undefined) {
-    headers.set('Content-Type', 'application/json');
+  // For FormData, fetch sets the header itself, because only it knows the boundary.
+  const isMultipart = options.body instanceof FormData;
+  if (options.body !== undefined && !isMultipart) {
+    headers.set('Content-Type', options.contentType ?? 'application/json');
   }
 
   const response = await fetch(`${config.apiBaseUrl}${path}`, {
     method,
     headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body: isMultipart ? (options.body as FormData) : JSON.stringify(options.body),
     cache: options.cache,
     next: options.next,
     signal: options.signal ?? AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),

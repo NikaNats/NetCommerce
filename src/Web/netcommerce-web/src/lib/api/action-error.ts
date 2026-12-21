@@ -40,3 +40,22 @@ export function actionErrorMessage(
 
   return cause instanceof Error ? cause.message : 'Something went wrong.';
 }
+
+interface ProblemDetails {
+  detail?: string;
+  errors?: Record<string, string[]>;
+}
+
+/**
+ * The server's own reason ("SKU already exists", "Coupon code 'X' is not valid"),
+ * for forms where the person can act on it. Falls back to actionErrorMessage.
+ */
+export function problemMessage(cause: unknown): string {
+  if (cause instanceof ApiError && cause.status < 500 && cause.status !== 401) {
+    const problem = cause.body as ProblemDetails | undefined;
+    const fieldErrors = Object.values(problem?.errors ?? {}).flat();
+    if (fieldErrors.length > 0) return fieldErrors.join(' ');
+    if (problem?.detail) return problem.detail;
+  }
+  return actionErrorMessage(cause);
+}

@@ -2,6 +2,7 @@
 
 import { useOrderSaga } from '@/lib/real-time/use-order-saga';
 import type { OrderStatusName } from '@/lib/orders/order-status';
+import { formatInstant } from '@/lib/format/date';
 import { describeStatus } from '@/lib/ui/status';
 
 /**
@@ -28,6 +29,7 @@ export interface OrderTimeline {
   shippedAt: string | null;
   deliveredAt: string | null;
   cancelledAt: string | null;
+  refundedAt: string | null;
 }
 
 export default function OrderTracker({
@@ -134,6 +136,7 @@ function OrderTimeline({ milestones }: { milestones: OrderTimeline }) {
     { label: 'Shipped', at: milestones.shippedAt },
     { label: 'Delivered', at: milestones.deliveredAt },
     { label: 'Cancelled', at: milestones.cancelledAt },
+    { label: 'Refunded', at: milestones.refundedAt },
   ].filter((event): event is { label: string; at: string } => event.at !== null);
 
   if (events.length === 0) return null;
@@ -148,25 +151,4 @@ function OrderTimeline({ milestones }: { milestones: OrderTimeline }) {
       ))}
     </ol>
   );
-}
-
-/**
- * Format a persisted instant.
- *
- * Rendered with a pinned UTC locale and timezone so every viewer — and every
- * render of the same value — agrees. A client-timezone format would make two
- * users disagree about when an order shipped, and a hydration mismatch is
- * worse than a slightly odd format. The machine-readable value stays in the
- * `dateTime` attribute for anything that needs the exact instant.
- */
-function formatInstant(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-
-  return parsed.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
 }

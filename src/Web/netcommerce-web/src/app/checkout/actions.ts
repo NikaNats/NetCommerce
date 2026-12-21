@@ -5,12 +5,18 @@ import { redirect } from 'next/navigation';
 import type { Route } from 'next';
 
 import { ApiError } from '@/lib/api/client.server';
-import { actionErrorMessage } from '@/lib/api/action-error';
+import { actionErrorMessage, problemMessage } from '@/lib/api/action-error';
 import { clearBasket, getBasket } from '@/lib/api/catalog.server';
 import { newIdempotencyKey } from '@/lib/api/headers';
 import { requireSession } from '@/lib/auth/guards';
-import { canCheckout } from '@/lib/basket/basket';
-import { createCardSetup, createOrder } from '@/lib/orders/orders.server';
+import { canCheckout, type Basket } from '@/lib/basket/basket';
+import {
+  createCardSetup,
+  createOrder,
+  quoteOrder,
+  type OrderItemInput,
+  type OrderQuote,
+} from '@/lib/orders/orders.server';
 import {
   hasCheckoutErrors,
   isGuid,
@@ -50,6 +56,29 @@ export async function createCardSetupAction(): Promise<CardSetupResult> {
       }),
     };
   }
+}
+
+export type QuoteResult = { ok: true; quote: OrderQuote } | { ok: false; message: string };
+
+/** Prices the basket for a destination, so the shopper sees the full amount before ordering. */
+export async function quoteOrderAction(country: string, couponCode: string): Promise<QuoteResult> {
+  await requireSession('/checkout');
+  try {
+    const basket = await getBasket();
+    return { ok: true, quote: await quoteOrder(orderItems(basket), country, couponCode || undefined) };
+  } catch (cause) {
+    return { ok: false, message: problemMessage(cause) };
+  }
+}
+
+function orderItems(basket: Basket): OrderItemInput[] {
+  return basket.items
+    .filter((item) => item.quantity > 0)
+    .map((item) => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      expectedPrice: item.price,
+    }));
 }
 
 /** Stripe PaymentMethod ids: `pm_` followed by alphanumerics/underscores. */
@@ -114,6 +143,11 @@ export async function placeOrderAction(
     };
   }
 
+  const expectedTotal = Number(field(formData, 'expectedTotal'));
+  if (!(expectedTotal > 0)) {
+    return { ok: false, message: 'Wait for the total price, then place the order.', errors: INITIAL_ERRORS };
+  }
+
   // The form's key identifies this logical order across retries. A tampered or
   // missing key falls back to a fresh one — which is safe (a new order) rather
   // than safe-looking but wrong (reusing another order's key).
@@ -139,11 +173,8 @@ export async function placeOrderAction(
       {
         customerEmail: field(formData, 'customerEmail'),
         customerName: field(formData, 'customerName'),
-        items: lines.map((item) => ({
-          productId: item.productId,
-          quantity: item.quantity,
-          expectedPrice: item.price,
-        })),
+        items: orderItems(basket),
+        expectedTotal,
         shippingAddress: {
           street: shipping.street,
           city: shipping.city,
@@ -193,8 +224,8 @@ export async function placeOrderAction(
         ok: false,
         message:
           `A price changed while you were checking out.${detail} Your basket is unchanged — ` +
-          'update the quantity of the changed item in your basket (this refreshes its price), ' +
-          'or remove and re-add it, then try again.',
+          'reload this page to see the new total. If an item price changed, update its quantity ' +
+          'in your basket first (this refreshes its price).',
         errors: INITIAL_ERRORS,
       };
     }

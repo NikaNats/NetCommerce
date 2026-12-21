@@ -1,19 +1,30 @@
 'use client';
 
-import { useActionState, useMemo, useState, useTransition, type FormEvent } from 'react';
+import {
+  useActionState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+} from 'react';
 import { loadStripe } from '@stripe/stripe-js';
 import { CardElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
 
-import { createCardSetupAction, placeOrderAction, type PlaceOrderState } from '@/app/checkout/actions';
-import { countryOptions, DEFAULT_COUNTRY } from '@/lib/orders/countries';
+import {
+  createCardSetupAction,
+  placeOrderAction,
+  quoteOrderAction,
+  type PlaceOrderState,
+  type QuoteResult,
+} from '@/app/checkout/actions';
+import { DEFAULT_COUNTRY, type CountryOption } from '@/lib/orders/countries';
 import type { CheckoutErrors } from '@/lib/orders/checkout';
 import { formatMoney } from '@/lib/format/money';
 
 const INITIAL: PlaceOrderState = { ok: false, message: '', errors: {} };
-
-// Computed once per module: Intl.DisplayNames gives localized names without a
-// bundled country table.
-const COUNTRIES = countryOptions('en');
 
 export interface CheckoutDefaults {
   customerName: string;
@@ -62,6 +73,8 @@ export function CheckoutForm({
   totalPrice: number;
   currency?: string | null;
   defaults: CheckoutDefaults;
+  /** From the server: browsers spell some names differently, which breaks hydration. */
+  countries: CountryOption[];
   stripePublishableKey: string | null;
 }) {
   // loadStripe must run once per key, not on every render.
@@ -93,11 +106,13 @@ function CheckoutFormInner({
   totalPrice,
   currency,
   defaults,
+  countries,
 }: {
   lines: CheckoutLine[];
   totalPrice: number;
   currency?: string | null;
   defaults: CheckoutDefaults;
+  countries: CountryOption[];
 }) {
   const [state, action, pending] = useActionState(placeOrderAction, INITIAL);
   const [, startTransition] = useTransition();
@@ -107,7 +122,32 @@ function CheckoutFormInner({
   const stripe = useStripe();
   const elements = useElements();
 
+  const [quoteResult, setQuoteResult] = useState<QuoteResult | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const latestQuote = useRef(0);
+  const quote = quoteResult?.ok ? quoteResult.quote : null;
+
   const busy = pending || tokenizing;
+
+  /** The country and the coupon change the price; nothing else in the form does. */
+  const refreshQuote = useCallback(async () => {
+    if (!formRef.current) return;
+    const form = new FormData(formRef.current);
+    const request = ++latestQuote.current;
+    setQuoteResult(null);
+
+    const result = await quoteOrderAction(
+      String(form.get('shipping.country') ?? ''),
+      String(form.get('couponCode') ?? '').trim(),
+    ).catch((): QuoteResult => ({ ok: false, message: 'The total could not be calculated. Reload the page.' }));
+
+    // A slow answer for an earlier country must not replace the current one.
+    if (request === latestQuote.current) setQuoteResult(result);
+  }, []);
+
+  useEffect(() => {
+    void refreshQuote();
+  }, [refreshQuote]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -162,7 +202,15 @@ function CheckoutFormInner({
   const errors: CheckoutErrors = state.errors;
 
   return (
-    <form onSubmit={handleSubmit} className="stack">
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      onChange={(event) => {
+        if ((event.target as HTMLElement).id === 'shipping-country') void refreshQuote();
+      }}
+      className="stack"
+    >
+      <input type="hidden" name="expectedTotal" value={quote?.totalAmount ?? ''} />
       <input type="hidden" name="idempotencyKey" value={defaults.idempotencyKey} />
 
       <fieldset className="panel stack" disabled={busy}>
@@ -199,7 +247,7 @@ function CheckoutFormInner({
 
       <fieldset className="panel stack" disabled={busy}>
         <legend className="heading-minor">Shipping address</legend>
-        <AddressFields prefix="shipping" errors={errors} />
+        <AddressFields prefix="shipping" countries={countries} errors={errors} />
       </fieldset>
 
       <fieldset className="panel stack" disabled={busy}>
@@ -213,7 +261,7 @@ function CheckoutFormInner({
           />
           <span>Same as shipping address</span>
         </label>
-        {sameAsBilling ? null : <AddressFields prefix="billing" errors={errors} />}
+        {sameAsBilling ? null : <AddressFields prefix="billing" countries={countries} errors={errors} />}
       </fieldset>
 
       <fieldset className="panel stack" disabled={busy}>
@@ -227,7 +275,7 @@ function CheckoutFormInner({
             name="couponCode"
             type="text"
             autoComplete="off"
-            placeholder="WELCOME10"
+            onBlur={() => void refreshQuote()}
           />
           <FieldError message={errors.couponCode} />
         </div>
@@ -261,25 +309,17 @@ function CheckoutFormInner({
             </li>
           ))}
         </ul>
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h3 className="heading-minor" style={{ margin: 0 }}>
-            Subtotal
-          </h3>
-          <p className="basket__total figure" style={{ margin: 0 }}>
-            {formatMoney(totalPrice, currency)}
-          </p>
-        </div>
-        <p className="field-label" style={{ margin: 0 }}>
-          Taxes, shipping and coupon discounts are calculated by the server at
-          order time, so the amount charged may differ from this subtotal. The
-          charged amount, including shipping, is shown on your order afterwards.
+        <QuoteSummary result={quoteResult} subtotal={totalPrice} />
+        <p style={{ margin: 0 }}>
+          By placing the order you accept the <a href="/legal/terms">terms of sale</a>. You can
+          return goods within 14 days: see <a href="/legal/returns">returns and refunds</a>.
         </p>
         {state.message ? (
           <p className="notice" role="status" style={{ margin: 0 }}>
             {state.message}
           </p>
         ) : null}
-        <button className="btn" type="submit" disabled={busy}>
+        <button className="btn" type="submit" disabled={busy || !quote}>
           {tokenizing ? 'Verifying card…' : pending ? 'Placing order…' : 'Place order'}
         </button>
       </section>
@@ -287,11 +327,54 @@ function CheckoutFormInner({
   );
 }
 
+function QuoteSummary({ result, subtotal }: { result: QuoteResult | null; subtotal: number }) {
+  if (!result) return <p role="status">Calculating the total…</p>;
+  if (!result.ok) {
+    return (
+      <p className="notice" role="status">
+        {result.message}
+      </p>
+    );
+  }
+
+  const { quote } = result;
+  const money = (amount: number) => formatMoney(amount, quote.currency);
+  return (
+    <dl className="stack" style={{ gap: '0.5rem', margin: 0 }}>
+      <SummaryRow label="Subtotal" value={money(subtotal)} />
+      {quote.discountAmount > 0 ? (
+        <SummaryRow label="Discount" value={`−${money(quote.discountAmount)}`} />
+      ) : null}
+      <SummaryRow label="Tax" value={money(quote.taxAmount)} />
+      <SummaryRow label="Delivery" value={quote.shippingAmount > 0 ? money(quote.shippingAmount) : 'Free'} />
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <dt className="heading-minor">Total to pay</dt>
+        <dd className="basket__total figure" style={{ margin: 0 }}>
+          {money(quote.totalAmount)}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="row" style={{ justifyContent: 'space-between' }}>
+      <dt>{label}</dt>
+      <dd className="figure" style={{ margin: 0 }}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
 function AddressFields({
   prefix,
+  countries,
   errors,
 }: {
   prefix: 'shipping' | 'billing';
+  countries: CountryOption[];
   errors: CheckoutErrors;
 }) {
   const at = (name: 'recipientName' | 'street' | 'city' | 'state' | 'postalCode' | 'country' | 'phone') =>
@@ -360,7 +443,7 @@ function AddressFields({
             defaultValue={DEFAULT_COUNTRY}
             autoComplete={prefix === 'shipping' ? 'shipping country' : 'billing country'}
           >
-            {COUNTRIES.map((country) => (
+            {countries.map((country) => (
               <option key={country.code} value={country.code}>
                 {country.name}
               </option>

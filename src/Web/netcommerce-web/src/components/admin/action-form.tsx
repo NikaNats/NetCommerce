@@ -1,0 +1,37 @@
+'use client';
+
+import { useActionState, type ReactNode } from 'react';
+
+import type { AdminActionState } from '@/app/admin/actions';
+
+/** A form around one admin action: blocks double submits and shows the outcome. */
+export function ActionForm({
+  action,
+  submit,
+  hidden = {},
+  children,
+}: {
+  action: (state: AdminActionState, form: FormData) => Promise<AdminActionState>;
+  submit: string;
+  hidden?: Record<string, string>;
+  children?: ReactNode;
+}) {
+  const [state, formAction, pending] = useActionState(action, { ok: false, message: '' });
+
+  return (
+    <form action={formAction} className="stack">
+      {Object.entries(hidden).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      {children}
+      <div>
+        <button className="btn" type="submit" disabled={pending}>
+          {pending ? 'Working…' : submit}
+        </button>
+      </div>
+      <p className={state.ok ? 'addtocart__ok' : 'addtocart__error'} role="status" aria-live="polite">
+        {state.message}
+      </p>
+    </form>
+  );
+}
