@@ -85,8 +85,11 @@ namespace NetCommerce.Api.Serialization;
 // this on load, on every reconnect, and every 15s.
 [JsonSerializable(typeof(OrderResponse))]
 [JsonSerializable(typeof(PaginatedResponse<OrderSummaryDto>))]
+[JsonSerializable(typeof(OrderQuoteDto))]
+[JsonSerializable(typeof(OrderQuoteRequest))]
 [JsonSerializable(typeof(AdminOrderDetailsDto))]
 [JsonSerializable(typeof(ShipOrderRequest))]
+[JsonSerializable(typeof(CancelOrderRequest))]
 [JsonSerializable(typeof(RefundOrderRequest))]
 [JsonSerializable(typeof(AddProductImageResponse))]
 [JsonSerializable(typeof(CancelOrderResponse))]

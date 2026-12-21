@@ -133,6 +133,12 @@ public static class CreateOrderHandler
 
         var order = orderResult.Value;
 
+        if (command.ExpectedTotal is { } expectedTotal && expectedTotal != order.TotalAmount.Amount)
+        {
+            return Result.Failure<Guid>(Error.Conflict(
+                $"The order total has changed from {expectedTotal:0.00} to {order.TotalAmount.Amount:0.00} {order.TotalAmount.Currency}."));
+        }
+
         try
         {
             // Save now, not in the pipeline's later SaveChanges, so that a
@@ -234,7 +240,8 @@ public static class CreateOrderHandler
         return token.StartsWith("pm_", StringComparison.Ordinal) && token.Length <= MaxPaymentMethodLength;
     }
 
-    private static Result<Order> BuildOrder(
+    /// <summary>Also prices the quote (<see cref="GetOrderQuoteHandler"/>), so both always agree.</summary>
+    internal static Result<Order> BuildOrder(
         CreateOrderCommand command,
         CreateOrderContext context,
         List<OrderItemRequest> items,

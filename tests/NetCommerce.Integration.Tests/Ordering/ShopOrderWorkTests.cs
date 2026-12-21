@@ -94,6 +94,27 @@ public sealed class ShopOrderWorkTests(IntegrationTestFixture fixture) : Integra
     }
 
     [Fact]
+    public async Task PaidOrder_CancelledByStaff_ShouldRefundTheCustomer()
+    {
+        var order = await SeedPaidOrderAsync();
+
+        (await InvokeAsync(new CancelOrderCommand(order.Id, "Out of stock"))).IsSuccess.ShouldBeTrue();
+
+        (await ReloadAsync(order.Id)).Status.ShouldBe(OrderStatus.Cancelled);
+        // The refund runs as a follow-up message.
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        PaymentStatus status;
+        do
+        {
+            await Task.Delay(200);
+            await using var payments = Fixture.CreatePaymentsDbContext();
+            status = (await payments.Transactions.SingleAsync(t => t.OrderId == order.Id)).Status;
+        } while (status != PaymentStatus.Refunded && DateTime.UtcNow < deadline);
+
+        status.ShouldBe(PaymentStatus.Refunded);
+    }
+
+    [Fact]
     public async Task OrderList_ShouldFilterByStatusAndFindCustomerInAnyCase()
     {
         var name = $"Finder {Guid.NewGuid():N}";

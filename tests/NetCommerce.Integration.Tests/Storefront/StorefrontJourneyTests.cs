@@ -91,6 +91,17 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
             "pm_card_visa",
             idempotencyKey);
 
+        // The customer sees the full price first, and is charged exactly that.
+        var quote = await bus.InvokeAsync<Result<OrderQuoteDto>>(
+            new GetOrderQuoteQuery(customerId, checkout.Items, "GE"));
+        quote.Value.ShouldBe(new OrderQuoteDto(5m, 1.80m, 0m, 26.80m, "GEL"));
+
+        var outdatedTotal = await bus.InvokeAsync<Result<Guid>>(
+            checkout with { IdempotencyKey = $"{idempotencyKey}-old", ExpectedTotal = 20m });
+        outdatedTotal.IsSuccess.ShouldBeFalse();
+        outdatedTotal.Error.Code.ShouldContain("Conflict");
+
+        checkout = checkout with { ExpectedTotal = quote.Value.TotalAmount };
         var created = await bus.InvokeAsync<Result<Guid>>(checkout);
         created.IsSuccess.ShouldBeTrue();
         var retried = await bus.InvokeAsync<Result<Guid>>(checkout with { });

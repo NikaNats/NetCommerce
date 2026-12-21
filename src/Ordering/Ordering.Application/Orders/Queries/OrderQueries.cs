@@ -102,6 +102,24 @@ public record GetShopOrdersQuery(
 public record GetShopOrderQuery(Guid OrderId) : IQuery<AdminOrderDetailsDto>;
 
 /// <summary>
+///     What an order would cost, without placing it. The law requires showing the full
+///     price, including delivery, before the customer orders.
+/// </summary>
+public record GetOrderQuoteQuery(
+    Guid CustomerId,
+    List<OrderItemRequest> Items,
+    string Country,
+    string? CouponCode = null) : IQuery<OrderQuoteDto>;
+
+/// <summary><c>TotalAmount</c> is the amount to charge; the other amounts explain it.</summary>
+public sealed record OrderQuoteDto(
+    decimal ShippingAmount,
+    decimal TaxAmount,
+    decimal DiscountAmount,
+    decimal TotalAmount,
+    string Currency);
+
+/// <summary>
 ///     Resolve the owning customer of an order (for pre-dispatch authorization).
 /// </summary>
 public record GetOrderOwnerQuery(

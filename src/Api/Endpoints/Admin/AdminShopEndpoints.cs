@@ -51,6 +51,12 @@ public class AdminShopEndpoints : IEndpointGroup
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
 
+        group.MapPost("/orders/{orderId:guid}/cancel", CancelOrder)
+            .WithName("AdminCancelOrder")
+            .WithSummary("Cancel an order that has not been shipped; a payment already taken is refunded")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
         group.MapPost("/orders/{orderId:guid}/refund", RefundOrder)
             .WithName("AdminRefundOrder")
             .WithSummary("Refund a shipped or delivered order in full")
@@ -105,6 +111,14 @@ public class AdminShopEndpoints : IEndpointGroup
         return result.ToApiResult();
     }
 
+    private static async Task<IResult> CancelOrder(
+        Guid orderId, CancelOrderRequest request, IMessageBus bus, CancellationToken cancellationToken)
+    {
+        var result = await bus.InvokeAsync<Result>(
+            new CancelOrderCommand(orderId, request.Reason), cancellationToken);
+        return result.ToApiResult();
+    }
+
     private static async Task<IResult> RefundOrder(
         Guid orderId, RefundOrderRequest request, IMessageBus bus, CancellationToken cancellationToken)
     {
@@ -139,5 +153,7 @@ public class AdminShopEndpoints : IEndpointGroup
 }
 
 public sealed record ShipOrderRequest(string Carrier, string TrackingNumber);
+
+public sealed record CancelOrderRequest(string Reason);
 
 public sealed record RefundOrderRequest(string Reason, bool Restock = false);

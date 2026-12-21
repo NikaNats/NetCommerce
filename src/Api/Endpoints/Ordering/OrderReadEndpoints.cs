@@ -5,6 +5,7 @@ using NetCommerce.Api.Extensions;
 using NetCommerce.Kernel.Application;
 using NetCommerce.Kernel.AspNetCore;
 using NetCommerce.Kernel.Core.Results;
+using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Application.Orders.Queries;
 using NetCommerce.Ordering.Domain.Orders;
 using Wolverine;
@@ -57,6 +58,30 @@ public static class OrderReadEndpoints
             .Produces<PaginatedResponse<OrderSummaryDto>>()
             .Produces(StatusCodes.Status403Forbidden)
             .RequireAuthorization("CustomerOnly");
+
+        // POST because the basket lines travel in the body; nothing is stored.
+        group.MapPost("/quote", GetQuote)
+            .WithName("GetOrderQuote")
+            .WithSummary("Get the full price of an order before placing it")
+            .Produces<OrderQuoteDto>()
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict)
+            .RequireAuthorization("CustomerOnly");
+    }
+
+    private static async Task<IResult> GetQuote(
+        OrderQuoteRequest request,
+        IMessageBus bus,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetCustomerId(out var customerId))
+            return Results.Forbid();
+
+        var result = await bus.InvokeAsync<Result<OrderQuoteDto>>(
+            new GetOrderQuoteQuery(customerId, request.Items, request.Country, request.CouponCode),
+            cancellationToken);
+        return result.ToApiResult();
     }
 
     /// <summary>The customer comes from the token only, so nobody can list another customer's orders.</summary>
@@ -186,3 +211,5 @@ public record OrderResponse(
     string? Carrier = null,
     string? TrackingNumber = null,
     DateTime? RefundedAt = null);
+
+public sealed record OrderQuoteRequest(List<OrderItemRequest> Items, string Country, string? CouponCode = null);
