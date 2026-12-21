@@ -5,9 +5,6 @@ namespace NetCommerce.Ordering.Application.Sagas;
 
 /// <summary>
 ///     Success-path transitions of the OrderFulfillmentSaga.
-///     Moved verbatim from OrderFulfillmentSaga.cs (Happy Path Handlers region) except
-///     CancelOrderFulfillmentCommand (cancellation → Compensation) and GracePeriodTimeout
-///     (timer → Timeouts), which live with their behavioral siblings.
 /// </summary>
 public sealed partial class OrderFulfillmentSaga
 {
@@ -42,19 +39,16 @@ public sealed partial class OrderFulfillmentSaga
             Id,
             @event.ReservedItems.Count);
 
-        // Update state
         IsInventoryReserved = true;
         ReservedItems = @event.ReservedItems.ToList();
         State = OrderFulfillmentState.InGracePeriod;
 
-        // Notify user: "Stock is secured. We will process payment in 5 mins."
         var notification = new OrderStatusChanged(
             Id,
             "StockSecured",
             $"Your order {OrderNumber} is confirmed. Items are held exclusively for you. " +
             "You can cancel anytime in the next 5 minutes. Payment will be processed automatically.");
 
-        // Schedule 5-minute delay before payment
         var timer = new GracePeriodTimeout { Id = Id };
 
         return (notification, timer);
@@ -165,12 +159,10 @@ public sealed partial class OrderFulfillmentSaga
             Id,
             @event.ExternalTransactionId);
 
-        // Update state
         IsPaid = true;
         PaymentTransactionId = @event.ExternalTransactionId;
         State = OrderFulfillmentState.ConfirmingInventory;
 
-        // Step 3: Confirm inventory (hard deduction)
         var confirmCommand = new ConfirmInventoryCommand(Id, @event.ExternalTransactionId);
         var timeout = new InventoryConfirmationTimeoutMessage { Id = Id };
 
@@ -201,15 +193,9 @@ public sealed partial class OrderFulfillmentSaga
             "Inventory confirmed for Order {OrderId}. Order fulfillment completed successfully!",
             Id);
 
-        // Update state
         IsInventoryConfirmed = true;
-        State = OrderFulfillmentState.Completed;
-        CompletedAt = DateTime.UtcNow;
+        Finish(OrderFulfillmentState.Completed);
 
-        // Mark saga as completed - will be purged from database
-        MarkCompleted();
-
-        // Finalize the order in the domain AND notify the browser
         var finalizeCommand = new FinalizeOrderCommand(Id, PaymentTransactionId!);
         var notification = new OrderStatusChanged(Id, "Success", "Your order has been confirmed!");
 

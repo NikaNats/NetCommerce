@@ -3,6 +3,7 @@ using System.Data;
 using System.Data.Common;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Ordering.Application.Sagas;
 
@@ -49,11 +50,7 @@ public static class WolverineSagaStateReader
         int? maxRows = null,
         CancellationToken cancellationToken = default)
     {
-        var connection = db.Database.GetDbConnection();
-        if (connection.State is not ConnectionState.Open)
-            await connection.OpenAsync(cancellationToken);
-        // Intentionally not closed: the owning DbContext scope disposes it.
-        // Reads join any ambient transaction, which is fine for observability.
+        var connection = await OpenConnectionAsync(db, cancellationToken);
 
         // Constant SQL (CA2100-clean): the live-saga table stays small because
         // completed sagas are deleted, so LIMIT/OFFSET and state filtering
@@ -85,6 +82,30 @@ public static class WolverineSagaStateReader
     }
 
     /// <summary>
+    ///     True while the order's saga is running. Also true when the state cannot be read:
+    ///     callers then leave the refund decision to the saga instead of risking a second refund.
+    /// </summary>
+    public static async Task<bool> IsSagaAliveAsync(
+        DbContext db,
+        Guid orderId,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+#pragma warning disable CA1031 // Any failure to read the saga state means "assume alive"
+        try
+        {
+            var liveSagas = await QuerySagasAsync(db, cancellationToken: cancellationToken);
+            return liveSagas.Any(s => s.OrderId == orderId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not determine saga liveness for Order {OrderId}; assuming alive.", orderId);
+            return true;
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>
     ///     Deletes a saga row (force-complete). Late messages for the removed
     ///     saga are handled by the saga's NotFound handlers by design.
     ///     Returns the number of rows deleted (0 when already gone).
@@ -94,9 +115,7 @@ public static class WolverineSagaStateReader
         Guid orderId,
         CancellationToken cancellationToken = default)
     {
-        var connection = db.Database.GetDbConnection();
-        if (connection.State is not ConnectionState.Open)
-            await connection.OpenAsync(cancellationToken);
+        var connection = await OpenConnectionAsync(db, cancellationToken);
 
         using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM wolverine.orderfulfillmentsaga_saga WHERE id = @id";
@@ -107,6 +126,15 @@ public static class WolverineSagaStateReader
         command.Parameters.Add(parameter);
 
         return await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>Not closed by callers: the owning DbContext scope disposes the connection.</summary>
+    private static async Task<DbConnection> OpenConnectionAsync(DbContext db, CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        if (connection.State is not ConnectionState.Open)
+            await connection.OpenAsync(cancellationToken);
+        return connection;
     }
 
     private static SagaStateRow? TryParseRow(Guid id, string body)

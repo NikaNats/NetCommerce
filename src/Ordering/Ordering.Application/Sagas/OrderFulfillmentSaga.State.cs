@@ -26,11 +26,8 @@ namespace NetCommerce.Ordering.Application.Sagas;
 ///     The fully qualified type names are stored in the JSON.
 ///     Saga state uses NetCommerce.Domain.Shared.Money (canonical).
 ///
-///     DECOMPOSITION NOTE: This type is split into concern-based partials. Wolverine's
-///     static codegen keys saga identity off the single OrderFulfillmentSaga type, so the
-///     split is file-level only — State (here), HappyPath (success transitions + grace
-///     timer entry), Compensation (cancel/failures/refund outcomes), Timeouts (all timers),
-///     NotFound (late messages for purged sagas). No handler was added, removed, or reordered.
+///     Split into partial files by concern: State (here), HappyPath, Compensation,
+///     Timeouts, Recovery and NotFound (late messages for finished sagas).
 /// </summary>
 public sealed partial class OrderFulfillmentSaga : Saga
 {
@@ -165,6 +162,38 @@ public sealed partial class OrderFulfillmentSaga : Saga
 
         return (saga, reserveCommand, timeout);
     }
+
+    private bool CanRefund => IsPaid && !string.IsNullOrWhiteSpace(PaymentTransactionId);
+
+    /// <summary>Ends the saga as failed. Wolverine then deletes it.</summary>
+    private void Fail(string reason)
+    {
+        FailureReason = reason;
+        Finish(OrderFulfillmentState.Failed);
+    }
+
+    private void Finish(OrderFulfillmentState finalState)
+    {
+        State = finalState;
+        CompletedAt = DateTime.UtcNow;
+        MarkCompleted();
+    }
+
+    /// <summary>
+    ///     Requests a refund and keeps the saga alive until its outcome is known. The timer
+    ///     escalates to manual intervention when no outcome arrives.
+    /// </summary>
+    private (RefundPaymentCommand Refund, CompensationStalledTimeoutMessage StallTimeout) StartRefund(string reason)
+    {
+        State = OrderFulfillmentState.Compensating;
+        FailureReason = reason;
+
+        return (
+            new RefundPaymentCommand(Id, PaymentTransactionId!, TotalAmount, reason),
+            new CompensationStalledTimeoutMessage { Id = Id });
+    }
+
+    private OrderStatusChanged ErrorNotification(string message) => new(Id, "Error", message);
 }
 
 /// <summary>

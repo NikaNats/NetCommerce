@@ -5,11 +5,6 @@ namespace NetCommerce.Ordering.Application.Sagas;
 
 /// <summary>
 ///     Cancellation, failure, and guarded-compensation handlers of the OrderFulfillmentSaga.
-///     Moved verbatim from OrderFulfillmentSaga.cs (Failure Handlers + Compensation Result
-///     regions, plus the CancelOrderFulfillmentCommand handler relocated from the Happy Path
-///     region so all cancellation logic lives with its compensation siblings).
-///     The duplicated XML summary on the InventoryConfirmationFailed handler was collapsed
-///     to the fuller (second) block; no behavioral code changed.
 /// </summary>
 public sealed partial class OrderFulfillmentSaga
 {
@@ -69,31 +64,12 @@ public sealed partial class OrderFulfillmentSaga
         RefundPaymentCommand? refundCommand = null;
         CompensationStalledTimeoutMessage? stallTimeout = null;
 
-        if (IsPaid && !string.IsNullOrWhiteSpace(PaymentTransactionId))
-        {
-            refundCommand = new RefundPaymentCommand(
-                Id,
-                PaymentTransactionId!,
-                TotalAmount,
-                $"Order cancelled after payment: {command.Reason}");
-            stallTimeout = new CompensationStalledTimeoutMessage { Id = Id };
-
-            State = OrderFulfillmentState.Compensating;
-            FailureReason = $"Order cancelled after payment: {command.Reason}";
-            // Saga stays alive until RefundCompleted/RefundFailed (or escalation).
-        }
+        if (CanRefund)
+            (refundCommand, stallTimeout) = StartRefund($"Order cancelled after payment: {command.Reason}");
         else
-        {
-            State = OrderFulfillmentState.Failed;
-            FailureReason = $"Order cancelled: {command.Reason}";
-            CompletedAt = DateTime.UtcNow;
-            MarkCompleted();
-        }
+            Fail($"Order cancelled: {command.Reason}");
 
-        var notification = new OrderStatusChanged(
-            Id,
-            "Error",
-            "Your order has been cancelled.");
+        var notification = ErrorNotification("Your order has been cancelled.");
 
         return (releaseCommand, refundCommand, new FailOrderCommand(Id, command.Reason), notification, stallTimeout, restock);
     }
@@ -145,19 +121,12 @@ public sealed partial class OrderFulfillmentSaga
             ? new ReleaseInventoryReservationCommand(Id, $"Inventory lock failed: {@event.Reason}")
             : null;
 
-        // Update state
-        State = OrderFulfillmentState.Failed;
-        FailureReason = @event.Reason;
-        CompletedAt = DateTime.UtcNow;
+        Fail(@event.Reason);
 
-        // Mark saga as completed
-        MarkCompleted();
-
-        // Fail the order AND notify the browser
-        var failCommand = new FailOrderCommand(Id, @event.Reason);
-        var notification = new OrderStatusChanged(Id, "Error", "Sorry, some items are out of stock.");
-
-        return (releaseCommand, failCommand, notification);
+        return (
+            releaseCommand,
+            new FailOrderCommand(Id, @event.Reason),
+            ErrorNotification("Sorry, some items are out of stock."));
     }
 
     /// <summary>
@@ -193,24 +162,14 @@ public sealed partial class OrderFulfillmentSaga
             @event.Reason,
             @event.ErrorCode);
 
-        // Update state
-        State = OrderFulfillmentState.Compensating;
-        FailureReason = @event.Reason;
+        Fail(@event.Reason);
 
-        // Compensating action: Release reserved inventory
-        var releaseCommand = new ReleaseInventoryReservationCommand(
-            Id,
-            $"Payment failed: {@event.Reason}");
+        var releaseCommand = new ReleaseInventoryReservationCommand(Id, $"Payment failed: {@event.Reason}");
 
-        // After compensation, update state and complete
-        State = OrderFulfillmentState.Failed;
-        CompletedAt = DateTime.UtcNow;
-        MarkCompleted();
-
-        var message = string.Equals(@event.ErrorCode, "AUTHENTICATION_REQUIRED", StringComparison.Ordinal)
-            ? "Your bank asked to confirm this payment. Please place the order again and complete the card check."
-            : "Payment failed. Please try again.";
-        var notification = new OrderStatusChanged(Id, "Error", message);
+        var notification = ErrorNotification(
+            string.Equals(@event.ErrorCode, "AUTHENTICATION_REQUIRED", StringComparison.Ordinal)
+                ? "Your bank asked to confirm this payment. Please place the order again and complete the card check."
+                : "Payment failed. Please try again.");
 
         return (releaseCommand, new FailOrderCommand(Id, @event.Reason), notification);
     }
@@ -262,30 +221,11 @@ public sealed partial class OrderFulfillmentSaga
             PaymentTransactionId,
             @event.Reason);
 
-        // Update state to Compensating - DO NOT call MarkCompleted()
-        State = OrderFulfillmentState.Compensating;
+        var reason = $"Inventory confirmation failed: {@event.Reason}";
+        var (refundCommand, stallTimeout) = StartRefund(reason);
         FailureReason = @event.Reason;
-
-        // Compensating actions persisted in the same DB transaction as this state transition
-        var refundCommand = new RefundPaymentCommand(
-            Id,
-            PaymentTransactionId!,
-            TotalAmount,
-            $"Inventory confirmation failed: {@event.Reason}");
-
-        var releaseCommand = new ReleaseInventoryReservationCommand(
-            Id,
-            $"Inventory confirmation failed: {@event.Reason}");
-
-        // NOTE: Saga stays alive - awaiting RefundCompleted or RefundFailed events
-
-        var notification = new OrderStatusChanged(
-            Id,
-            "Error",
-            "Stock confirmation failed. Your payment will be refunded.");
-
-        // Safety net: escalate to ManualInterventionRequired if compensation stalls for > 4 hours
-        var stallTimeout = new CompensationStalledTimeoutMessage { Id = Id };
+        var releaseCommand = new ReleaseInventoryReservationCommand(Id, reason);
+        var notification = ErrorNotification("Stock confirmation failed. Your payment will be refunded.");
 
         return (refundCommand, releaseCommand, new FailOrderCommand(Id, @event.Reason), notification, stallTimeout);
     }
@@ -304,11 +244,8 @@ public sealed partial class OrderFulfillmentSaga
             @event.RefundTransactionId,
             @event.Amount);
 
-        State = OrderFulfillmentState.Failed;
-        CompletedAt = DateTime.UtcNow;
-
-        // NOW and ONLY now is it safe to delete the saga from the DB
-        MarkCompleted();
+        // Only now is it safe to delete the saga.
+        Finish(OrderFulfillmentState.Failed);
     }
 
     /// <summary>

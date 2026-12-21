@@ -81,30 +81,15 @@ public sealed class SagaMonitorService(
 
         long Count(OrderFulfillmentState state) => sagas.LongCount(s => s.State == state);
 
-        // Update the metrics singleton (thread-safe via Interlocked)
-        // Active states
         metrics.ReservingInventoryCount = Count(OrderFulfillmentState.ReservingInventory);
-
         metrics.InGracePeriodCount = Count(OrderFulfillmentState.InGracePeriod);
-
         metrics.LockingInventoryCount = Count(OrderFulfillmentState.LockingInventory);
-
         metrics.ProcessingPaymentCount = Count(OrderFulfillmentState.ProcessingPayment);
-
         metrics.ConfirmingInventoryCount = Count(OrderFulfillmentState.ConfirmingInventory);
-
         metrics.CompensatingCount = Count(OrderFulfillmentState.Compensating);
-
-        // Terminal states
         metrics.CompletedCount = Count(OrderFulfillmentState.Completed);
-
         metrics.FailedCount = Count(OrderFulfillmentState.Failed);
-
-        // The "nightmare" state
         metrics.ManualInterventionCount = Count(OrderFulfillmentState.ManualInterventionRequired);
-
-        // Also update StuckOrdersCount to match ManualInterventionRequired for backwards compatibility
-        metrics.StuckOrdersCount = metrics.ManualInterventionCount;
 
         logger.LogDebug(
             "Saga metrics updated: Reserving={Reserving}, GracePeriod={Grace}, Locking={Locking}, " +
