@@ -296,6 +296,9 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 services.AddOptions<NetCommerce.Shipping.Infrastructure.Services.ShippingRateOptions>();
                 services.AddScoped<NetCommerce.Domain.Shared.IShippingQuoteService, TestShippingQuoteService>();
 
+                services.AddSingleton<NetCommerce.Catalog.Application.Products.Mappers.IProductMapper, NetCommerce.Catalog.Application.Products.Mappers.ProductMapper>();
+                services.AddSingleton(Substitute.For<NetCommerce.Catalog.Application.Products.Queries.ICdnUrlGenerator>());
+
                 // Mocks
                 services.AddScoped(_ => Substitute.For<Amazon.S3.IAmazonS3>());
                 services.AddScoped(_ => Substitute.For<NetCommerce.Kernel.Application.Notifications.IEmailProvider>());

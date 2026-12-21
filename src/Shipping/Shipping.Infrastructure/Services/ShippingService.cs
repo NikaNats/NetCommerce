@@ -32,11 +32,14 @@ public sealed class ShippingService : IShippingService
         Microsoft.Extensions.Options.IOptions<NetCommerce.Shipping.Infrastructure.Adapters.CourierOptions>? courierOptions = null)
     {
         _defaultCourier = courierOptions?.Value.DefaultCourier ?? "DHL";
+        ShipsManually = courierOptions?.Value.ManualShipping ?? false;
         _courierAdapters = courierAdapters.ToDictionary(a => a.CourierName, StringComparer.OrdinalIgnoreCase);
         _shipmentRepository = shipmentRepository;
         _unitOfWork = unitOfWork;
         _logger = logger;
     }
+
+    public bool ShipsManually { get; }
 
     public async Task<Result<ShippingLabelDto>> CreateLabelAsync(
         Guid orderId,

@@ -72,6 +72,23 @@ public record ShipOrderCommand(
     string Carrier) : ICommand;
 
 /// <summary>
+///     The shop packed the parcel itself and types in the courier's tracking number.
+///     Separate from <see cref="ShipOrderCommand"/>, which a courier integration sends.
+/// </summary>
+public record ShipOrderManuallyCommand(
+    Guid OrderId,
+    string TrackingNumber,
+    string Carrier) : ICommand;
+
+/// <summary>
+///     Refund a shipped or delivered order in full (a return).
+/// </summary>
+public record RefundReturnedOrderCommand(
+    Guid OrderId,
+    string Reason,
+    bool Restock) : ICommand;
+
+/// <summary>
 ///     Command to mark order as delivered.
 /// </summary>
 public record DeliverOrderCommand(Guid OrderId) : ICommand;

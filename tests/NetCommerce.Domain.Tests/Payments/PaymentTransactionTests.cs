@@ -81,6 +81,9 @@ public sealed class PaymentTransactionTests
         payment.MarkAsRefunded("re_123");
 
         payment.Status.ShouldBe(PaymentStatus.Refunded);
+        // Stored in a jsonb column: anything but valid JSON fails the save after the refund was paid out.
+        System.Text.Json.JsonDocument.Parse(payment.Metadata!).RootElement
+            .GetProperty("refundId").GetString().ShouldBe("re_123");
     }
 
     [Theory]

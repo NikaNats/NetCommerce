@@ -1,5 +1,6 @@
 #nullable enable
 using NetCommerce.Kernel.Application;
+using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Domain.Orders;
 
 namespace NetCommerce.Ordering.Application.Orders.Queries;
@@ -19,8 +20,7 @@ namespace NetCommerce.Ordering.Application.Orders.Queries;
 
 /// <summary>
 ///     Authoritative persisted state of one order for storefront reconciliation.
-///     Deliberately minimal: no addresses, no payment identifiers, no items —
-///     the order page needs status and timeline only.
+///     Deliberately minimal: no addresses and no payment identifiers.
 /// </summary>
 public sealed record OrderDetailsDto(
     Guid Id,
@@ -38,7 +38,39 @@ public sealed record OrderDetailsDto(
     decimal TotalAmount = 0m,
     string? Currency = null,
     // Shipping fee included in TotalAmount.
-    decimal ShippingAmount = 0m);
+    decimal ShippingAmount = 0m,
+    IReadOnlyList<OrderLineDto>? Items = null,
+    string? Carrier = null,
+    string? TrackingNumber = null,
+    DateTime? RefundedAt = null);
+
+/// <summary>What the shop needs to pack and support an order. Admin only.</summary>
+public sealed record AdminOrderDetailsDto(
+    OrderDetailsDto Order,
+    string? CustomerName,
+    string? CustomerEmail,
+    AddressDto ShippingAddress,
+    string? Notes,
+    string? PaymentTransactionId);
+
+/// <summary>One ordered product, with the title and unit price captured at checkout.</summary>
+public sealed record OrderLineDto(
+    Guid ProductId,
+    string Title,
+    int Quantity,
+    decimal UnitPrice);
+
+/// <summary>One row of an order list.</summary>
+public sealed record OrderSummaryDto(
+    Guid Id,
+    string OrderNumber,
+    OrderStatus Status,
+    DateTime CreatedAt,
+    decimal TotalAmount,
+    string Currency,
+    int ItemCount,
+    string? CustomerName,
+    DateTime? RefundedAt);
 
 /// <summary>
 ///     Get one order, enforcing that the requestor owns it.
@@ -47,6 +79,27 @@ public sealed record OrderDetailsDto(
 public record GetOrderByIdQuery(
     Guid OrderId,
     Guid RequestorCustomerId) : IQuery<OrderDetailsDto>;
+
+/// <summary>
+///     A customer's own orders, newest first.
+/// </summary>
+public record GetCustomerOrdersQuery(
+    Guid CustomerId,
+    int PageNumber = 1,
+    int PageSize = 20) : IQuery<PagedResult<OrderSummaryDto>>;
+
+/// <summary>
+///     All orders for the shop's own staff, newest first. <c>Search</c> matches the order
+///     number, customer name or email.
+/// </summary>
+public record GetShopOrdersQuery(
+    OrderStatus? Status = null,
+    string? Search = null,
+    int PageNumber = 1,
+    int PageSize = 20) : IQuery<PagedResult<OrderSummaryDto>>;
+
+/// <summary>One order for the shop's own staff.</summary>
+public record GetShopOrderQuery(Guid OrderId) : IQuery<AdminOrderDetailsDto>;
 
 /// <summary>
 ///     Resolve the owning customer of an order (for pre-dispatch authorization).

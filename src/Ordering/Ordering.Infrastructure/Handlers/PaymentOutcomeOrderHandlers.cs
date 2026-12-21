@@ -116,8 +116,9 @@ public static class PaymentOutcomeOrderHandlers
         {
             if (order.Status is OrderStatus.Shipped or OrderStatus.Delivered)
             {
+                order.MarkAsRefunded();
                 logger.LogWarning(
-                    "Order {OrderId} was refunded in full ({RefundId}) after it shipped; no order change (treat as a return).",
+                    "Order {OrderId} was refunded in full ({RefundId}) after it shipped; recorded as a return.",
                     @event.OrderId, @event.RefundId);
             }
 

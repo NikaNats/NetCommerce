@@ -29,6 +29,9 @@ public sealed class CourierOptionsValidator : IValidateOptions<CourierOptions>
         if (!_environment.IsProduction() && !_environment.IsStaging())
             return ValidateOptionsResult.Success;
 
+        if (options.ManualShipping)
+            return ValidateOptionsResult.Success;
+
         if (options.UseMockMode && !options.AllowMockInProduction)
         {
             _logger.LogCritical(

@@ -141,6 +141,17 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.CancelledAt)
             .HasColumnName("cancelled_at");
 
+        builder.Property(o => o.RefundedAt)
+            .HasColumnName("refunded_at");
+
+        builder.Property(o => o.Carrier)
+            .HasColumnName("carrier")
+            .HasMaxLength(Order.MaxCarrierLength);
+
+        builder.Property(o => o.TrackingNumber)
+            .HasColumnName("tracking_number")
+            .HasMaxLength(Order.MaxTrackingNumberLength);
+
         builder.Property(o => o.CancellationReason)
             .HasColumnName("cancellation_reason")
             .HasMaxLength(500);

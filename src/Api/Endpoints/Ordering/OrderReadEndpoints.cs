@@ -1,6 +1,9 @@
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Mvc;
+using NetCommerce.Api.Endpoints.Common;
 using NetCommerce.Api.Extensions;
+using NetCommerce.Kernel.Application;
+using NetCommerce.Kernel.AspNetCore;
 using NetCommerce.Kernel.Core.Results;
 using NetCommerce.Ordering.Application.Orders.Queries;
 using NetCommerce.Ordering.Domain.Orders;
@@ -46,6 +49,34 @@ public static class OrderReadEndpoints
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status403Forbidden)
             .RequireAuthorization("CustomerOnly");
+
+        group.MapGet("/", GetMyOrders)
+            .WithName("GetMyOrders")
+            .WithSummary("List the caller's orders")
+            .WithDescription("Returns the signed-in customer's own orders, newest first.")
+            .Produces<PaginatedResponse<OrderSummaryDto>>()
+            .Produces(StatusCodes.Status403Forbidden)
+            .RequireAuthorization("CustomerOnly");
+    }
+
+    /// <summary>The customer comes from the token only, so nobody can list another customer's orders.</summary>
+    private static async Task<IResult> GetMyOrders(
+        IMessageBus bus,
+        HttpContext httpContext,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        if (!httpContext.User.TryGetCustomerId(out var customerId))
+            return Results.Forbid();
+
+        var result = await bus.InvokeAsync<Result<PagedResult<OrderSummaryDto>>>(
+            new GetCustomerOrdersQuery(customerId, page, pageSize),
+            cancellationToken);
+
+        return result.IsSuccess
+            ? Results.Ok(PaginatedResponse<OrderSummaryDto>.From(result.Value))
+            : result.ToApiResult();
     }
 
     /// <summary>
@@ -94,7 +125,12 @@ public static class OrderReadEndpoints
             order.CancelledAt,
             order.CancellationReason,
             order.TotalAmount,
-            order.Currency));
+            order.Currency,
+            order.ShippingAmount,
+            order.Items,
+            order.Carrier,
+            order.TrackingNumber,
+            order.RefundedAt));
     }
 }
 
@@ -114,11 +150,15 @@ public static class OrderReadEndpoints
 /// <param name="CancellationReason">Why it was cancelled, or null.</param>
 /// <param name="TotalAmount">The server-priced total actually charged.</param>
 /// <param name="Currency">ISO currency of <paramref name="TotalAmount" />.</param>
+/// <param name="ShippingAmount">Shipping fee included in <paramref name="TotalAmount" />.</param>
+/// <param name="Items">What was ordered, as captured at checkout.</param>
+/// <param name="Carrier">Who carries the parcel, or null before it ships.</param>
+/// <param name="TrackingNumber">The courier's tracking number, or null before it ships.</param>
+/// <param name="RefundedAt">When a shipped order was refunded, or null.</param>
 /// <remarks>
 /// <para>
-///     Deliberately minimal: no addresses, no payment identifiers, no items. The
-///     order page needs status and timeline, and every extra field is one more piece
-///     of customer data exposed to a storefront render. TotalAmount/Currency are
+///     Deliberately minimal: no addresses and no payment identifiers. Every extra
+///     field is one more piece of customer data exposed to a storefront render. TotalAmount/Currency are
 ///     the owner's own charged total (owner-checked above) — without them the
 ///     customer could never see the amount checkout actually charged.
 /// </para>
@@ -140,4 +180,9 @@ public record OrderResponse(
     DateTime? CancelledAt,
     string? CancellationReason,
     decimal TotalAmount = 0m,
-    string? Currency = null);
+    string? Currency = null,
+    decimal ShippingAmount = 0m,
+    IReadOnlyList<OrderLineDto>? Items = null,
+    string? Carrier = null,
+    string? TrackingNumber = null,
+    DateTime? RefundedAt = null);
