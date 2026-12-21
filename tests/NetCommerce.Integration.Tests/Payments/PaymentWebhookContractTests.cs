@@ -287,7 +287,7 @@ public class PaymentWebhookContractTests
     [Fact]
     public void TryGetPreviousAmountRefunded_MissingPreviousAttributes_ReturnsFalse()
     {
-        PaymentWebhookEndpoints.TryGetPreviousAmountRefunded("""{"data":{"object":{}}}""", out var prev)
+        StripeWebhookCommandMapper.TryGetPreviousAmountRefunded("""{"data":{"object":{}}}""", out var prev)
             .ShouldBeFalse();
         prev.ShouldBe(0);
     }

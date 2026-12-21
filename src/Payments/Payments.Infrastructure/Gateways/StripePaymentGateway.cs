@@ -37,21 +37,9 @@ public class StripePaymentGateway : IPaymentGateway
     public PaymentProvider Provider => PaymentProvider.Stripe;
 
     /// <summary>
-    /// WEBHOOK-FIRST PATTERN (2025 Gold Standard)
-    ///
-    /// This method initiates payment but ALWAYS returns Pending status.
-    /// We never trust the API response as final truth - we wait for webhook confirmation.
-    ///
-    /// This prevents "Ghost Charge" vulnerability where customer is charged but order is lost
-    /// due to server crash after Stripe API returns success but before saving transaction ID.
-    ///
-    /// Payment confirmation flow:
-    /// 1. Create PaymentIntent with Confirm=true (charge customer)
-    /// 2. Return Pending status (even if Stripe says "succeeded")
-    /// 3. Stripe sends webhook: payment_intent.succeeded
-    /// 4. Webhook handler verifies signature, dispatches ProcessExternalPaymentConfirmation
-    /// 5. PaymentTransaction marked as Completed
-    /// 6. Saga receives PaymentCompletedDomainEvent and continues
+    ///     Charges the card but always reports Pending, never success. The payment counts as
+    ///     completed only when Stripe's payment_intent.succeeded webhook arrives, so a crash
+    ///     right after the charge cannot leave a customer charged for a lost order.
     /// </summary>
     public async Task<Result<PaymentResult>> ProcessPaymentAsync(PaymentRequest request,
         CancellationToken cancellationToken = default)
@@ -71,37 +59,11 @@ public class StripePaymentGateway : IPaymentGateway
             var customerId = await ResolveCustomerAsync(request.PaymentMethodToken, cancellationToken);
             var offSession = !string.IsNullOrEmpty(customerId);
 
-            var createOptions = new PaymentIntentCreateOptions
-            {
-                Amount = request.Amount.ToSubunits(), // minor units for the currency (JPY has none)
-                Currency = request.Amount.Currency.ToLowerInvariant(),
-                PaymentMethod = request.PaymentMethodToken,
-                Customer = customerId,
-                Confirm = true, // Attempt immediate charge
-                CaptureMethod = "automatic", // Auto-capture if succeeded
-                Metadata = new Dictionary<string, string>
-                {
-                    ["order_id"] = request.OrderId.ToString(),
-                    ["idempotency_key"] = request.IdempotencyKey ?? ""
-                }
-            };
-
-            // No redirect is possible in either mode. For a legacy unattached
-            // payment method (on-session confirm) a 3-D Secure card ends in
-            // requires_action, handled below as a failure the customer can act on.
-            createOptions.AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions
-            {
-                Enabled = true,
-                AllowRedirects = "never"
-            };
-            if (offSession)
-                createOptions.OffSession = true;
-
-            var requestOptions = new RequestOptions();
-            if (!string.IsNullOrEmpty(request.IdempotencyKey)) requestOptions.IdempotencyKey = request.IdempotencyKey;
+            var createOptions = BuildPaymentIntentOptions(request, customerId, offSession);
 
             var paymentIntent = await _pipeline.ExecuteAsync(
-                async ct => await _paymentIntentService.CreateAsync(createOptions, requestOptions, ct),
+                async ct => await _paymentIntentService.CreateAsync(
+                    createOptions, WithIdempotencyKey(request.IdempotencyKey), ct),
                 cancellationToken);
 
             _logger.LogInformation(
@@ -123,14 +85,8 @@ public class StripePaymentGateway : IPaymentGateway
                     PaymentFailureCodes.AuthenticationRequired));
             }
 
-            // CRITICAL: Always return Pending, even if Stripe says "succeeded"
-            // We wait for webhook confirmation to prevent Ghost Charge vulnerability
-            var result = new PaymentResult(
-                paymentIntent.Id,
-                PaymentResultStatus.Pending,
-                null);
-
-            return Result.Success(result);
+            // Pending even when Stripe says "succeeded": only the webhook confirms money.
+            return Result.Success(new PaymentResult(paymentIntent.Id, PaymentResultStatus.Pending));
         }
         catch (BrokenCircuitException)
         {
@@ -250,15 +206,9 @@ public class StripePaymentGateway : IPaymentGateway
                 Reason = MapRefundReason(request.Reason)
             };
 
-            // DDIA write semantics: same IdempotencyKey => Stripe returns the
-            // original refund instead of creating a second one. Retries and
-            // Wolverine redeliveries of one business intent are PSP-safe.
-            var refundRequestOptions = new RequestOptions();
-            if (!string.IsNullOrEmpty(request.IdempotencyKey))
-                refundRequestOptions.IdempotencyKey = request.IdempotencyKey;
-
             var refund = await _pipeline.ExecuteAsync(
-                async ct => await _refundService.CreateAsync(refundOptions, refundRequestOptions, ct),
+                async ct => await _refundService.CreateAsync(
+                    refundOptions, WithIdempotencyKey(request.IdempotencyKey), ct),
                 cancellationToken);
 
             // "pending" is an accepted refund that the network settles later
@@ -304,6 +254,39 @@ public class StripePaymentGateway : IPaymentGateway
             return Result.Failure<RefundResult>(Error.Failure("Refund.ProcessingError", ex.Message));
         }
     }
+
+    private static PaymentIntentCreateOptions BuildPaymentIntentOptions(
+        PaymentRequest request, string? customerId, bool offSession) => new()
+    {
+        Amount = request.Amount.ToSubunits(), // minor units for the currency (JPY has none)
+        Currency = request.Amount.Currency.ToLowerInvariant(),
+        PaymentMethod = request.PaymentMethodToken,
+        Customer = customerId,
+        Confirm = true, // Attempt immediate charge
+        CaptureMethod = "automatic", // Auto-capture if succeeded
+        OffSession = offSession ? true : null,
+        // No redirect is possible here, on or off session. A card that asks for
+        // 3-D Secure ends in requires_action, which the caller reports as a failure.
+        AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions
+        {
+            Enabled = true,
+            AllowRedirects = "never"
+        },
+        Metadata = new Dictionary<string, string>
+        {
+            ["order_id"] = request.OrderId.ToString(),
+            ["idempotency_key"] = request.IdempotencyKey ?? ""
+        }
+    };
+
+    /// <summary>
+    ///     With the same key Stripe returns the original charge or refund instead of creating
+    ///     a second one, so retries and redeliveries are safe.
+    /// </summary>
+    private static RequestOptions WithIdempotencyKey(string? idempotencyKey) =>
+        string.IsNullOrEmpty(idempotencyKey)
+            ? new RequestOptions()
+            : new RequestOptions { IdempotencyKey = idempotencyKey };
 
     /// <summary>
     ///     The Stripe customer a payment method is attached to (set by the
