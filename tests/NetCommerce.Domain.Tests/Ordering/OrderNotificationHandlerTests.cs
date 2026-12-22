@@ -32,7 +32,8 @@ public class OrderNotificationHandlerTests
             "ORD-2026-001",
             "john.doe@example.com",
             "John Doe",
-            Money.Create(150.50m));
+            Money.Create(150.50m),
+            Language: "en");
 
         // Act
         await handler.Handle(orderEvent, CancellationToken.None);
@@ -48,7 +49,6 @@ public class OrderNotificationHandlerTests
         email.HtmlBody.ShouldContain("ORD-2026-001");
         email.HtmlBody.ShouldContain("150.50");
         email.HtmlBody.ShouldContain("GEL");
-        email.HtmlBody.ShouldContain(orderEvent.OrderId.ToString());
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public class OrderNotificationHandlerTests
     [InlineData(OrderEmailKind.Refunded, "refunded")]
     public async Task LifecycleTemplate_ShouldRenderEachKind(OrderEmailKind kind, string subjectFragment)
     {
-        var model = new OrderEmailModel(kind, Guid.NewGuid(), "ORD-9", "Nino <b>", 25m, "GEL", "TRK<script>");
+        var model = new OrderEmailModel(kind, Guid.NewGuid(), "ORD-9", "Nino <b>", 25m, "GEL", "TRK<script>", "en");
 
         var html = await new SimpleTemplateEngine().RenderAsync(OrderEmailModel.TemplateName, model);
 
@@ -194,5 +194,40 @@ public class OrderNotificationHandlerTests
         html.ShouldContain("ORD-9");
         html.ShouldNotContain("<script>");
         html.ShouldNotContain("Nino <b>");
+    }
+
+    [Fact]
+    public async Task Handle_ShouldWriteInGeorgian_UnlessTheCustomerChoseEnglish()
+    {
+        var emailProvider = new InMemoryEmailProvider(Substitute.For<ILogger<InMemoryEmailProvider>>());
+        var handler = new OrderNotificationHandler(
+            emailProvider, new SimpleTemplateEngine(), Substitute.For<ILogger<OrderNotificationHandler>>());
+
+        await handler.Handle(
+            new OrderPlacedIntegrationEvent(Guid.NewGuid(), "ORD-6", "nino@test.com", "Nino", Money.Create(100m)),
+            CancellationToken.None);
+
+        var email = emailProvider.GetSentEmails().ShouldHaveSingleItem();
+        email.Subject.ShouldBe("შეკვეთა მიღებულია: ORD-6");
+        email.HtmlBody.ShouldContain("<html lang=\"ka\">");
+        email.HtmlBody.ShouldContain("გმადლობთ შეკვეთისთვის, Nino!");
+    }
+
+    [Theory]
+    [InlineData(OrderEmailKind.PaymentConfirmed)]
+    [InlineData(OrderEmailKind.Shipped)]
+    [InlineData(OrderEmailKind.Delivered)]
+    [InlineData(OrderEmailKind.Cancelled)]
+    [InlineData(OrderEmailKind.Refunded)]
+    public async Task LifecycleTemplate_ShouldHaveNoEnglishInGeorgian(OrderEmailKind kind)
+    {
+        var model = new OrderEmailModel(kind, Guid.NewGuid(), "ORD-9", "", 25m, "GEL", null, "ka");
+
+        var html = await new SimpleTemplateEngine().RenderAsync(OrderEmailModel.TemplateName, model);
+
+        var text = System.Text.RegularExpressions.Regex.Replace(System.Net.WebUtility.HtmlDecode(html), "<[^>]*>", " ")
+            .Replace("ORD-9", "").Replace("GEL", "").Replace("NetCommerce", "");
+        text.ShouldNotMatch("[A-Za-z]");
+        model.Subject.Replace("ORD-9", "").ShouldNotMatch("[A-Za-z]");
     }
 }

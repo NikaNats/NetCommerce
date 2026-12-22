@@ -57,11 +57,14 @@
      keeps the stack correct if these rules are ever applied without <html>'s
      class. The fallbacks are concrete on purpose — no system-ui/ui-monospace,
      which is exactly the generic default this design system avoids. */
-  --font-display: var(--loaded-display, 'Bodoni Moda'), 'Didot', Georgia, serif;
-  --font-body: var(--loaded-body, 'Archivo'), 'Helvetica Neue', sans-serif;
+  --font-display: var(--loaded-display, 'Bodoni Moda'),
+    var(--loaded-georgian-display, 'Noto Serif Georgian'), 'Didot', Georgia, serif;
+  --font-body: var(--loaded-body, 'Archivo'),
+    var(--loaded-georgian-text, 'Noto Sans Georgian'), 'Helvetica Neue', sans-serif;
   /* No system-ui/ui-monospace here: the mono stack should name the face we
      actually want, with a concrete fallback rather than deferring to the OS. */
-  --font-mono: var(--loaded-mono, 'IBM Plex Mono'), 'DejaVu Sans Mono', monospace;
+  --font-mono: var(--loaded-mono, 'IBM Plex Mono'),
+    var(--loaded-georgian-text, 'Noto Sans Georgian'), 'DejaVu Sans Mono', monospace;
 
   --t-fast: 160ms;
   --t-base: 240ms;
@@ -517,11 +520,13 @@ a:hover {
 /* --- Masthead nav -------------------------------------------------------- */
 .masthead__nav {
   display: flex;
-  gap: 1.25rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
   align-items: baseline;
 }
 
-.masthead__nav a {
+.masthead__nav a,
+.masthead__language {
   color: var(--ink);
   text-decoration: none;
   border-bottom: 1px solid transparent;
@@ -531,9 +536,19 @@ a:hover {
     border-color var(--t-fast) var(--ease);
 }
 
-.masthead__nav a:hover {
+.masthead__nav a:hover,
+.masthead__language:hover {
   color: var(--vermilion);
   border-bottom-color: var(--vermilion);
+}
+
+/* The language switch is a button that looks like the links beside it. */
+.masthead__language {
+  background: none;
+  border-width: 0 0 1px;
+  padding: 0 0 2px;
+  font: inherit;
+  cursor: pointer;
 }
 
 /* --- Headings ------------------------------------------------------------ */
@@ -544,6 +559,12 @@ a:hover {
   letter-spacing: -0.02em;
   margin: 0;
   text-wrap: balance;
+}
+
+/* Beside the image there is room for half a page only, and Georgian words are long. */
+.detail .heading-major {
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  overflow-wrap: break-word;
 }
 
 .heading-minor {
@@ -701,6 +722,12 @@ a:hover {
   text-transform: uppercase;
   letter-spacing: 0.1em;
   font-size: 0.6875rem;
+}
+
+/* Georgian is not written in capitals: they are missing from many fonts. */
+.card__flag:lang(ka) {
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 /* --- Pager --------------------------------------------------------------- */
@@ -904,7 +931,7 @@ a:hover {
   .basket,
   .basket tbody,
   .basket tr,
-  .basket td,
+  .basket td:not(.sr-only),
   .basket th {
     display: block;
     width: 100%;
@@ -942,6 +969,7 @@ a:hover {
 /* --- Form fields --------------------------------------------------------- */
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.35rem;
   max-width: 32rem;
 }
@@ -952,4 +980,14 @@ a:hover {
   background: transparent;
   border: var(--rule);
   padding: 0.5rem 0.75rem;
+}
+
+/* A fieldset is never narrower than its widest child by default, and the longest
+   country name would then push the checkout off a phone screen. */
+fieldset {
+  min-width: 0;
+}
+
+.field select {
+  width: 100%;
 }

@@ -1,21 +1,23 @@
-import { formatMoney } from '@/lib/format/money';
+
 import type { OrderDetails } from '@/lib/orders/orders.server';
+import { getI18n } from '@/lib/i18n/server';
 
 /** What was ordered, what it cost and how it travels. Shared by the shopper and the shop. */
-export function OrderReceipt({ order }: { order: OrderDetails }) {
-  const money = (amount: number) => formatMoney(amount, order.currency ?? null);
+export async function OrderReceipt({ order }: { order: OrderDetails }) {
+  const { t, money: format } = await getI18n();
+  const money = (amount: number) => format(amount, order.currency);
 
   return (
     <section className="stack" aria-labelledby="receipt-heading">
       <h2 id="receipt-heading" className="heading-minor">
-        Items
+        {t.order.items}
       </h2>
       <table className="basket">
         <thead>
           <tr>
-            <th scope="col">Product</th>
-            <th scope="col">Quantity</th>
-            <th scope="col">Unit price</th>
+            <th scope="col">{t.order.product}</th>
+            <th scope="col">{t.order.quantity}</th>
+            <th scope="col">{t.order.unitPrice}</th>
           </tr>
         </thead>
         <tbody>
@@ -31,17 +33,19 @@ export function OrderReceipt({ order }: { order: OrderDetails }) {
         </tbody>
       </table>
       <p className="figure">
-        Total: {money(order.totalAmount)}
-        {order.shippingAmount > 0 ? ` (shipping ${money(order.shippingAmount)})` : ''}
+        {t.order.total(
+          money(order.totalAmount),
+          order.shippingAmount > 0 ? money(order.shippingAmount) : null,
+        )}
       </p>
       {order.trackingNumber ? (
         <p className="figure">
-          Sent with {order.carrier ?? 'courier'}, tracking number {order.trackingNumber}
+          {t.order.tracking(order.carrier ?? null, order.trackingNumber)}
         </p>
       ) : null}
       {order.refundedAt ? (
         <p className="notice" role="status">
-          This order was refunded in full. The bank may take a few days to show it.
+          {t.order.refundedNote}
         </p>
       ) : null}
     </section>

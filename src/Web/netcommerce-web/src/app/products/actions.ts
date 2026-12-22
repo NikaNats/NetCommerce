@@ -7,6 +7,7 @@ import { actionErrorMessage } from '@/lib/api/action-error';
 import { newIdempotencyKey } from '@/lib/api/headers';
 import { isValidQuantity } from '@/lib/basket/basket';
 import { requireSession } from '@/lib/auth/guards';
+import { getI18n } from '@/lib/i18n/server';
 import { isProductId, productIdPath } from '@/lib/catalog/products';
 
 /**
@@ -43,6 +44,7 @@ export async function addToCartAction(
   _prev: AddToCartState,
   formData: FormData,
 ): Promise<AddToCartState> {
+  const { t } = await getI18n();
   const productId = String(formData.get('productId') ?? '');
   const productName = String(formData.get('productName') ?? '');
   const quantityRaw = String(formData.get('quantity') ?? '1');
@@ -62,13 +64,13 @@ export async function addToCartAction(
   // Validated before use: returnTo is attacker-reachable via the query string, so a
   // non-UUID would rebuild the same bug from the other direction.
   if (!isProductId(productId)) {
-    return { ok: false, message: 'Missing product identifier.' };
+    return { ok: false, message: t.errors.outdatedForm };
   }
   await requireSession(productIdPath(productId));
 
   const quantity = Number(quantityRaw);
   if (!isValidQuantity(quantity)) {
-    return { ok: false, message: 'Choose a quantity of at least 1.', productName };
+    return { ok: false, message: t.product.minimumQuantity, productName };
   }
 
   try {
@@ -83,11 +85,11 @@ export async function addToCartAction(
       newIdempotencyKey(),
     );
   } catch (cause) {
-    return { ok: false, message: actionErrorMessage(cause), productName };
+    return { ok: false, message: actionErrorMessage(cause, t), productName };
   }
 
   // The basket is per-user server state; the product tile is not affected.
   revalidatePath('/basket');
 
-  return { ok: true, message: `${productName} added to your basket.`, productName };
+  return { ok: true, message: t.product.added(productName), productName };
 }

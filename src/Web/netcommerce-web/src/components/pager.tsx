@@ -3,9 +3,10 @@ import type { Route } from 'next';
 
 import { ArrowIcon } from '@/components/icons';
 import type { PaginationMetadata } from '@/lib/catalog/products';
+import { getI18n } from '@/lib/i18n/server';
 
 /** Previous/next links. Renders nothing when everything fits on one page. */
-export function Pager({
+export async function Pager({
   pagination,
   hrefFor,
   label,
@@ -15,26 +16,27 @@ export function Pager({
   label: string;
 }) {
   if (pagination.totalPages <= 1) return null;
+  const { t } = await getI18n();
 
   return (
     <nav className="pager" aria-label={label}>
       {pagination.hasPreviousPage ? (
         <Link className="btn btn--ghost" href={hrefFor(pagination.page - 1) as Route}>
-          Previous
+          {t.common.previous}
         </Link>
       ) : (
         <span className="btn btn--ghost is-disabled" aria-disabled="true">
-          Previous
+          {t.common.previous}
         </span>
       )}
 
       {pagination.hasNextPage ? (
         <Link className="btn btn--ghost" href={hrefFor(pagination.page + 1) as Route}>
-          Next <ArrowIcon />
+          {t.common.next} <ArrowIcon />
         </Link>
       ) : (
         <span className="btn btn--ghost is-disabled" aria-disabled="true">
-          Next
+          {t.common.next}
         </span>
       )}
     </nav>

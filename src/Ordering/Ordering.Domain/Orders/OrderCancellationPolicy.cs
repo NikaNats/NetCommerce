@@ -8,7 +8,7 @@ namespace NetCommerce.Ordering.Domain.Orders;
 /// </summary>
 public static class OrderCancellationPolicy
 {
-    /// <summary>Whether <see cref="Order.Cancel(string)"/> may run from this status.</summary>
+    /// <summary>Whether <see cref="Order.Cancel(string, bool)"/> may run from this status.</summary>
     /// <remarks>
     ///     Shipped is deliberately excluded: by then the fulfilment saga is
     ///     purged, so cancelling only flipped the row to Cancelled while the

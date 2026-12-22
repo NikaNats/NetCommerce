@@ -6,10 +6,14 @@ import { SearchForm } from '@/components/admin/search-form';
 import { Pager } from '@/components/pager';
 import { listProducts } from '@/lib/admin/shop.server';
 import { requireAdmin } from '@/lib/auth/guards';
-import { formatMoney } from '@/lib/format/money';
-import { firstParam, pageNumber, type SearchParams } from '@/lib/navigation/search-params';
 
-export const metadata: Metadata = { title: 'Products' };
+import { firstParam, pageNumber, type SearchParams } from '@/lib/navigation/search-params';
+import { getI18n } from '@/lib/i18n/server';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.admin.products };
+}
 
 export default async function AdminProductsPage({
   searchParams,
@@ -18,6 +22,7 @@ export default async function AdminProductsPage({
 }) {
   await requireAdmin('/admin/products');
 
+  const { t, money } = await getI18n();
   const params = await searchParams;
   const search = firstParam(params.q)?.trim() || undefined;
   const products = await listProducts(search, pageNumber(params.page));
@@ -25,22 +30,22 @@ export default async function AdminProductsPage({
   return (
     <main id="main" className="stack rail">
       <header className="stack">
-        <h1 className="heading-major">Products</h1>
+        <h1 className="heading-major">{t.admin.products}</h1>
         <div>
           <Link className="btn" href={'/admin/products/new' as Route}>
-            Add a product
+            {t.admin.addProduct}
           </Link>
         </div>
       </header>
 
-      <SearchForm action="/admin/products" search={search} placeholder="Name or SKU" />
+      <SearchForm action="/admin/products" search={search} placeholder={t.admin.productSearch} />
 
       <table className="basket">
         <thead>
           <tr>
-            <th scope="col">Product</th>
-            <th scope="col">Status</th>
-            <th scope="col">Price</th>
+            <th scope="col">{t.admin.product}</th>
+            <th scope="col">{t.orders.status}</th>
+            <th scope="col">{t.admin.price}</th>
           </tr>
         </thead>
         <tbody>
@@ -50,8 +55,8 @@ export default async function AdminProductsPage({
                 <Link href={`/admin/products/${product.id}` as Route}>{product.name}</Link>
                 <span className="basket__sku">{product.sku}</span>
               </th>
-              <td>{product.status}</td>
-              <td className="figure">{formatMoney(product.price, product.currency)}</td>
+              <td>{t.productStatus[product.status] ?? product.status}</td>
+              <td className="figure">{money(product.price, product.currency)}</td>
             </tr>
           ))}
         </tbody>
@@ -62,7 +67,7 @@ export default async function AdminProductsPage({
         hrefFor={(page) =>
           `/admin/products?${new URLSearchParams({ q: search ?? '', page: String(page) })}`
         }
-        label="Product pages"
+        label={t.admin.productPages}
       />
     </main>
   );

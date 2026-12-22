@@ -8,7 +8,7 @@ import {
   type BasketActionState,
 } from '@/app/basket/actions';
 import type { BasketItem } from '@/lib/basket/basket';
-import { formatMoney } from '@/lib/format/money';
+import { useI18n } from '@/lib/i18n/client';
 
 const INITIAL: BasketActionState = { ok: false, message: '' };
 
@@ -22,6 +22,7 @@ const INITIAL: BasketActionState = { ok: false, message: '' };
  * Each row is its own <form> because Server Actions bind one submission each.
  */
 export function BasketLine({ item }: { item: BasketItem }) {
+  const { t, money } = useI18n();
   const [quantityState, quantityAction, quantityPending] = useActionState(
     setQuantityAction,
     INITIAL,
@@ -48,7 +49,7 @@ export function BasketLine({ item }: { item: BasketItem }) {
       </th>
 
       <td className="figure basket__unit">
-        {formatMoney(item.price, item.currency ?? null)}
+        {money(item.price, item.currency ?? null)}
       </td>
 
       <td className="basket__qty">
@@ -56,7 +57,7 @@ export function BasketLine({ item }: { item: BasketItem }) {
         <form action={quantityAction}>
           <input type="hidden" name="productId" value={item.productId} />
           <label className="sr-only" htmlFor={`qty-${item.productId}`}>
-            Quantity for {item.productName}
+            {t.basket.quantityFor(item.productName)}
           </label>
           <input
             id={`qty-${item.productId}`}
@@ -69,7 +70,7 @@ export function BasketLine({ item }: { item: BasketItem }) {
             disabled={busy}
           />
           <button className="btn btn--ghost" type="submit" disabled={quantityPending}>
-            {quantityPending ? 'Saving…' : 'Update'}
+            {quantityPending ? t.basket.updating : t.basket.update}
           </button>
         </form>
       </td>
@@ -79,14 +80,14 @@ export function BasketLine({ item }: { item: BasketItem }) {
           from the server (basket.totalPrice) — this product is never fed back
           into a request or summed into a checkout figure. */}
       <td className="figure basket__line-total">
-        {formatMoney(item.price * item.quantity, item.currency ?? null)}
+        {money(item.price * item.quantity, item.currency ?? null)}
       </td>
 
       <td className="basket__remove">
         <form action={removeAction}>
           <input type="hidden" name="productId" value={item.productId} />
           <button className="btn btn--ghost" type="submit" disabled={removePending}>
-            {removePending ? 'Removing…' : 'Remove'}
+            {removePending ? t.basket.removing : t.basket.remove}
           </button>
         </form>
       </td>

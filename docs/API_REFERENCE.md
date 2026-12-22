@@ -1044,9 +1044,26 @@ All endpoints return RFC 9457 Problem Details for errors:
   "type": "https://netcommerce.example.com/errors/validation",
   "title": "Validation Error",
   "status": 422,
-  "detail": "Title is required"
+  "detail": "Title is required",
+  "code": "Validation.Error"
 }
 ```
+
+`code` names the failure and does not change. Show your own text for it: `detail` is English and meant
+for developers.
+
+### Order error codes
+
+| `code` | Status | Meaning |
+|---|---|---|
+| `Order.CouponUnknown` | 422 | There is no such coupon |
+| `Order.CouponFirstOrderOnly` | 422 | The coupon is only for a first order |
+| `Order.DestinationInvalid` | 422 | `country` is not an ISO 3166 code |
+| `Order.DestinationUnsupported` | 422 | The shop does not deliver there |
+| `Order.ShippingUnavailable` | 422 | The delivery price could not be calculated |
+| `Order.PriceChanged` | 409 | An item no longer costs its `expectedPrice` |
+| `Order.TotalChanged` | 409 | The total differs from `expectedTotal` |
+| `Product.NotFound` | 404 | An item is no longer in the catalog |
 
 ### Standard Error Codes
 

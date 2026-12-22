@@ -16,7 +16,7 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222100850_UseSharedEnvelopeTables";
+    public override string LastMigrationId => "20261222172737_AddTaxInclusivePricingAndOrderLanguage";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -170,6 +170,14 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsShadowOrder")
                     .HasColumnType("boolean");
 
+                b.Property<string>("Language")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)")
+                    .HasDefaultValue("ka")
+                    .HasColumnName("language");
+
                 b.Property<string>("Notes")
                     .HasMaxLength(1000)
                     .HasColumnType("character varying(1000)")
@@ -200,6 +208,12 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("ShippedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("shipped_at");
+
+                b.Property<bool>("ShowCancellationReason")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("show_cancellation_reason");
 
                 b.Property<string>("SourceDiscrepancyTxnId")
                     .HasColumnType("text");
@@ -615,6 +629,12 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                             .HasColumnType("numeric(18,2)")
                             .HasColumnName("tax_amount")
                             .HasComment("Tax per unit (for backward compatibility)");
+
+                        b1.Property<bool>("TaxIncluded")
+                            .ValueGeneratedOnAdd()
+                            .HasColumnType("boolean")
+                            .HasDefaultValue(false)
+                            .HasColumnName("tax_included");
 
                         b1.Property<decimal>("TaxRate")
                             .HasPrecision(10, 4)

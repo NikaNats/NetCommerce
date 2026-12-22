@@ -94,12 +94,13 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
         // The customer sees the full price first, and is charged exactly that.
         var quote = await bus.InvokeAsync<Result<OrderQuoteDto>>(
             new GetOrderQuoteQuery(customerId, checkout.Items, "GE"));
-        quote.Value.ShouldBe(new OrderQuoteDto(5m, 1.80m, 0m, 26.80m, "GEL"));
+        quote.Value.ShouldBe(new OrderQuoteDto(5m, 1.65m, 0m, 25m, "GEL"));
 
         var outdatedTotal = await bus.InvokeAsync<Result<Guid>>(
             checkout with { IdempotencyKey = $"{idempotencyKey}-old", ExpectedTotal = 20m });
         outdatedTotal.IsSuccess.ShouldBeFalse();
-        outdatedTotal.Error.Code.ShouldContain("Conflict");
+        outdatedTotal.Error.Code.ShouldBe("Order.TotalChanged");
+        outdatedTotal.Error.StatusCode.ShouldBe(409);
 
         checkout = checkout with { ExpectedTotal = quote.Value.TotalAmount };
         var created = await bus.InvokeAsync<Result<Guid>>(checkout);
@@ -108,12 +109,13 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
         retried.IsSuccess.ShouldBeTrue();
         retried.Value.ShouldBe(created.Value);
 
-        // FOOD is taxed at half the 18% base rate: 20.00 + round(20 * 0.09) = 21.80.
+        // The catalog price is final: 2 × 10.00. FOOD is taxed at half the 18% base rate, and
+        // that tax (20 * 0.09 / 1.09 = 1.65) is inside the price.
         var orders = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
         var persisted = await orders.GetByIdAsync(created.Value);
         persisted.ShouldNotBeNull();
         // Plus domestic shipping at the default tariff: 5.00 base + 1.50/kg × 0 kg.
-        persisted!.TotalAmount.Amount.ShouldBe(26.80m);
+        persisted!.TotalAmount.Amount.ShouldBe(25m);
         persisted.TotalAmount.Currency.ShouldBe("GEL");
 
         // ── RECONCILE: storefront re-reads authoritative state ──────────────
@@ -140,7 +142,7 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
         history.Value.TotalCount.ShouldBe(1);
         var row = history.Value.Items.ShouldHaveSingleItem();
         row.Id.ShouldBe(created.Value);
-        row.TotalAmount.ShouldBe(26.80m);
+        row.TotalAmount.ShouldBe(25m);
         row.Currency.ShouldBe("GEL");
         row.ItemCount.ShouldBe(2);
 
@@ -167,6 +169,7 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
         afterCancel.IsSuccess.ShouldBeTrue();
         afterCancel.Value.Status.ShouldBe(OrderStatus.Cancelled);
         afterCancel.Value.CancelledAt.ShouldNotBeNull();
+        afterCancel.Value.CancellationReason.ShouldBe("Changed my mind.");
 
         var again = await bus.InvokeAsync<Result>(
             new CancelOrderCommand(created.Value, "Changed my mind."));

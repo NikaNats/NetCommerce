@@ -7,11 +7,12 @@ import { ApiError } from '@/lib/api/client.server';
 import { requireSession } from '@/lib/auth/guards';
 import { getOrder } from '@/lib/orders/orders.server';
 import { isCancellable, isInGracePeriod, mapOrderStatus } from '@/lib/orders/order-status';
+import { getI18n } from '@/lib/i18n/server';
 
-export const metadata: Metadata = {
-  title: 'Your order',
-  description: 'Live status and progress for your order.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.order.title, description: t.meta.order };
+}
 
 /**
  * Order detail and live progress.
@@ -50,6 +51,7 @@ export default async function OrderPage({
   // another customer's order, and requireSession redirects rather than throwing, so
   // it is the correct tool here where the user is navigating to a page.
   await requireSession(`/orders/${id}`);
+  const { t } = await getI18n();
 
   try {
     const order = await getOrder(id);
@@ -61,21 +63,18 @@ export default async function OrderPage({
 
     return (
       <main id="main" className="stack rail">
-        <p className="field-label">Order {order.orderNumber}</p>
-        <h1>Your order</h1>
+        <p className="field-label">{t.order.number(order.orderNumber)}</p>
+        <h1>{t.order.title}</h1>
 
         {warning === 'basket-not-cleared' ? (
           <p className="notice" role="status">
-            Your order was placed, but your basket could not be cleared
-            automatically. Please check your basket before ordering again so
-            the same items are not ordered twice.
+            {t.order.basketNotCleared}
           </p>
         ) : null}
 
         {warning === 'basket-changed' ? (
           <p className="notice" role="status">
-            Your order was placed. Your basket changed while you were checking
-            out, so it was left as-is — please review it before ordering again.
+            {t.order.basketChanged}
           </p>
         ) : null}
 
@@ -111,9 +110,9 @@ export default async function OrderPage({
     if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
       return (
         <main id="main" className="stack rail">
-          <h1>Order not available</h1>
+          <h1>{t.order.unavailable}</h1>
           <p className="notice" role="status">
-            This order does not exist, or it belongs to another account.
+            {t.order.unavailableBody}
           </p>
         </main>
       );

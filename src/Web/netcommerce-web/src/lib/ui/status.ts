@@ -15,6 +15,8 @@
  * docs/MESSAGING_PATTERNS.md.
  */
 
+import type { Messages } from '@/lib/i18n';
+
 export type StatusTone = 'live' | 'good' | 'alert';
 
 export interface StatusPresentation {
@@ -25,27 +27,30 @@ export interface StatusPresentation {
   glyph: 'dot' | 'ring' | 'triangle' | 'bar';
 }
 
+/** `text` names the label in the message catalog. */
+type StatusEntry = Omit<StatusPresentation, 'label'> & { text: keyof Messages['status'] };
+
 /**
  * Manual intervention is presented distinctly from failure on purpose. Telling a
  * customer an order "failed" invites a retry; telling them the team is on it
  * does not, and it matches what the saga is actually doing — parked, not dead.
  */
-const PRESENTATION: Record<string, StatusPresentation> = {
+const PRESENTATION: Record<string, StatusEntry> = {
   // ---- Vocabulary 2: the saga's realtime push strings ----
-  Success: { tone: 'good', label: 'Order confirmed', glyph: 'dot' },
-  Error: { tone: 'alert', label: 'Could not be completed', glyph: 'triangle' },
+  Success: { tone: 'good', text: 'success', glyph: 'dot' },
+  Error: { tone: 'alert', text: 'error', glyph: 'triangle' },
   ManualInterventionRequired: {
     tone: 'alert',
-    label: 'Our team is reviewing this order',
+    text: 'review',
     glyph: 'triangle',
   },
-  StockSecured: { tone: 'live', label: 'Stock reserved', glyph: 'ring' },
-  ProcessingPayment: { tone: 'live', label: 'Taking payment', glyph: 'ring' },
+  StockSecured: { tone: 'live', text: 'stockReserved', glyph: 'ring' },
+  ProcessingPayment: { tone: 'live', text: 'takingPayment', glyph: 'ring' },
 
   // ---- Vocabulary 1: the persisted OrderStatus enum ----
   //
   // These were MISSING, so every authoritative status rendered as
-  // "Status unavailable — refreshing" — including `Paid` and `Delivered`, the two
+  // the unknown-status label — including `Paid` and `Delivered`, the two
   // a customer most wants confirmed. The page would show a warning banner for a
   // successfully completed order.
   //
@@ -53,22 +58,23 @@ const PRESENTATION: Record<string, StatusPresentation> = {
   // into the SAME state field, so both must be presentable here. The two sets are
   // kept visibly separate because they are genuinely different vocabularies — see
   // src/lib/real-time/messages.ts.
-  Submitted: { tone: 'live', label: 'Order received', glyph: 'dot' },
-  AwaitingValidation: { tone: 'live', label: 'Checking your order', glyph: 'ring' },
-  StockConfirmed: { tone: 'live', label: 'Stock reserved', glyph: 'ring' },
-  Paid: { tone: 'live', label: 'Payment received', glyph: 'ring' },
-  Shipped: { tone: 'live', label: 'On its way', glyph: 'ring' },
-  Delivered: { tone: 'good', label: 'Delivered', glyph: 'dot' },
-  Cancelled: { tone: 'alert', label: 'Order cancelled', glyph: 'triangle' },
-  OnHold: { tone: 'alert', label: 'On hold', glyph: 'triangle' },
+  Submitted: { tone: 'live', text: 'submitted', glyph: 'dot' },
+  AwaitingValidation: { tone: 'live', text: 'checking', glyph: 'ring' },
+  StockConfirmed: { tone: 'live', text: 'stockReserved', glyph: 'ring' },
+  Paid: { tone: 'live', text: 'paid', glyph: 'ring' },
+  Shipped: { tone: 'live', text: 'shipped', glyph: 'ring' },
+  Delivered: { tone: 'good', text: 'delivered', glyph: 'dot' },
+  Cancelled: { tone: 'alert', text: 'cancelled', glyph: 'triangle' },
+  OnHold: { tone: 'alert', text: 'onHold', glyph: 'triangle' },
 };
 
-const UNKNOWN: StatusPresentation = {
+const UNKNOWN: StatusEntry = {
   tone: 'live',
-  label: 'Status unavailable — refreshing',
+  text: 'unknown',
   glyph: 'bar',
 };
 
-export function describeStatus(status: string): StatusPresentation {
-  return PRESENTATION[status] ?? UNKNOWN;
+export function describeStatus(status: string, t: Messages): StatusPresentation {
+  const { text, ...presentation } = PRESENTATION[status] ?? UNKNOWN;
+  return { ...presentation, label: t.status[text] };
 }

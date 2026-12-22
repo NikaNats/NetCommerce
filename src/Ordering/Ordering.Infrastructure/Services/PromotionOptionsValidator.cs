@@ -41,7 +41,8 @@ public sealed class PromotionOptionsValidator : IValidateOptions<PromotionOption
         if (!_environment.IsProduction() && !_environment.IsStaging())
             return ValidateOptionsResult.Success;
 
-        if (!options.AcknowledgedInProduction)
+        // No coupons, nothing to review.
+        if (options.Coupons.Count > 0 && !options.AcknowledgedInProduction)
         {
             _logger.LogCritical(
                 "FATAL: Ordering:Promotions coupon table has not been reviewed for {Environment}. " +

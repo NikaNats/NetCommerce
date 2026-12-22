@@ -10,11 +10,12 @@ import type {
   PaginationMetadata,
   ProductListItem,
 } from '@/lib/catalog/products';
+import { getI18n } from '@/lib/i18n/server';
 
-export const metadata: Metadata = {
-  title: 'Catalog',
-  description: 'Every published product in the NetCommerce catalog.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.catalog.title, description: t.meta.catalog };
+}
 
 /**
  * Catalog index.
@@ -30,6 +31,7 @@ export default async function CatalogPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const { t } = await getI18n();
   const params = await searchParams;
 
   const searchTerm = firstParam(params.q)?.trim() || undefined;
@@ -56,15 +58,11 @@ export default async function CatalogPage({
   ]);
 
   let payload: PaginatedResponse<ProductListItem> | null = null;
-  let apiError: string | null = null;
 
   if (productsResult.ok) {
     payload = productsResult.payload;
   } else {
-    apiError =
-      productsResult.cause instanceof Error
-        ? productsResult.cause.message
-        : 'Unknown error';
+    console.error('[catalog] products could not be read', productsResult.cause);
   }
 
   const pagination = payload?.pagination;
@@ -79,16 +77,16 @@ export default async function CatalogPage({
   return (
     <main id="main" className="stack rail">
       <header className="stack" style={{ gap: '0.75rem' }}>
-        <h1 className="heading-major">Catalog</h1>
+        <h1 className="heading-major">{t.catalog.title}</h1>
         <p className="lede">
-          Published items only. Stock is reserved before payment is taken.
+          {t.catalog.lede}
         </p>
       </header>
 
       {/* GET form: a plain submit keeps this working without JavaScript. */}
       <form className="searchbar" method="get" action="/catalog" role="search">
         <label className="field-label" htmlFor="catalog-q">
-          Search
+          {t.common.search}
         </label>
         <input
           id="catalog-q"
@@ -96,13 +94,13 @@ export default async function CatalogPage({
           type="search"
           name="q"
           defaultValue={searchTerm ?? ''}
-          placeholder="walnut desk"
+          placeholder={t.catalog.searchPlaceholder}
           autoComplete="off"
         />
         {categories.length > 0 ? (
           <>
             <label className="field-label" htmlFor="catalog-category">
-              Category
+              {t.catalog.category}
             </label>
             <select
               id="catalog-category"
@@ -110,7 +108,7 @@ export default async function CatalogPage({
               name="categoryId"
               defaultValue={categoryId ?? ''}
             >
-              <option value="">All categories</option>
+              <option value="">{t.catalog.allCategories}</option>
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.name}
@@ -120,19 +118,18 @@ export default async function CatalogPage({
           </>
         ) : null}
         <button className="btn" type="submit">
-          Search
+          {t.common.search}
         </button>
       </form>
 
-      {apiError ? (
+      {payload ? null : (
         <section className="notice" role="status">
-          <strong>Catalog unavailable</strong>
+          <strong>{t.catalog.unavailable}</strong>
           <p style={{ margin: 0 }}>
-            <span className="figure">{apiError}</span> — is the API running under
-            the Aspire AppHost?
+            {t.catalog.unavailableBody}
           </p>
         </section>
-      ) : null}
+      )}
 
       {payload && pagination ? (
         <CatalogResults
@@ -153,7 +150,7 @@ export default async function CatalogPage({
  * inline, `payload?.pagination` left every field "possibly undefined" because
  * the optional chain does not narrow through the enclosing JSX branch.
  */
-function CatalogResults({
+async function CatalogResults({
   products,
   pagination,
   searchTerm,
@@ -166,18 +163,23 @@ function CatalogResults({
   categoryName?: string;
   pageHref: (page: number) => string;
 }) {
+  const { t } = await getI18n();
+
   return (
     <>
       <p className="figure" role="status">
-        {pagination.totalCount} item{pagination.totalCount === 1 ? '' : 's'}
-        {searchTerm ? ` matching “${searchTerm}”` : ''}
-        {categoryName ? ` in ${categoryName}` : ''} · page {pagination.page} of{' '}
-        {Math.max(1, pagination.totalPages)}
+        {t.catalog.summary({
+          total: pagination.totalCount,
+          search: searchTerm,
+          category: categoryName,
+          page: pagination.page,
+          pages: Math.max(1, pagination.totalPages),
+        })}
       </p>
 
       <ProductGrid products={products} />
 
-      <Pager pagination={pagination} hrefFor={pageHref} label="Catalog pages" />
+      <Pager pagination={pagination} hrefFor={pageHref} label={t.catalog.pages} />
     </>
   );
 }

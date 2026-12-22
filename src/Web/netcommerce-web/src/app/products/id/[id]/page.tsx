@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { getProductById } from '@/lib/api/catalog.server';
 import { isProductId } from '@/lib/catalog/products';
 import { productMetadata, renderProductPage } from '@/components/catalog/product-page';
+import { getI18n } from '@/lib/i18n/server';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -11,7 +12,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
-  if (!isProductId(id)) return { title: 'Not found' };
+  if (!isProductId(id)) return { title: (await getI18n()).t.notFound.short };
   return productMetadata(() => getProductById(id));
 }
 

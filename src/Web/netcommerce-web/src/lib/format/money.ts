@@ -1,3 +1,5 @@
+import type { Locale } from '@/lib/i18n/locale';
+
 /**
  * Money formatting for display only.
  *
@@ -13,6 +15,26 @@
 // BHD/KWD: 3, GEL/USD/EUR: 2 …). The previous hand-rolled set forced 0 or 2
 // digits for everything, misrendering HUF/BHD-class currencies.
 
+const SYMBOLS: Record<string, string> = { GEL: '₾', USD: '$', EUR: '€', GBP: '£' };
+
+const NO_BREAK_SPACE = '\u00A0';
+
+/**
+ * Georgian notation: "1 234,50 ₾". Built from the English parts because browsers may
+ * ship without Georgian locale data, and then the server and the browser would disagree.
+ */
+function georgianAmount(amount: number, code: string): string {
+  const number = new Intl.NumberFormat('en-US', { style: 'currency', currency: code })
+    .formatToParts(amount)
+    .map(({ type, value }) => {
+      if (type === 'group') return NO_BREAK_SPACE;
+      if (type === 'decimal') return ',';
+      return type === 'integer' || type === 'fraction' || type === 'minusSign' ? value : '';
+    })
+    .join('');
+  return `${number}${NO_BREAK_SPACE}${SYMBOLS[code] ?? code}`;
+}
+
 /**
  * Format an amount with its currency.
  *
@@ -21,7 +43,11 @@
  * A missing currency is shown as an explicit marker rather than a bare number,
  * because "1299.00" with no currency reads as a claim about a price.
  */
-export function formatMoney(amount: number, currency?: string | null): string {
+export function formatMoney(
+  amount: number,
+  currency: string | null | undefined,
+  locale: Locale,
+): string {
   if (!Number.isFinite(amount)) {
     return '—';
   }
@@ -33,6 +59,8 @@ export function formatMoney(amount: number, currency?: string | null): string {
   const code = currency.toUpperCase();
 
   try {
+    if (locale === 'ka') return georgianAmount(amount, code);
+
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: code,
@@ -41,18 +69,4 @@ export function formatMoney(amount: number, currency?: string | null): string {
     // Intl throws RangeError on a malformed ISO code.
     return `${amount.toFixed(2)} ${code}`;
   }
-}
-
-/**
- * Format a possibly-absent money value for a table cell.
- *
- * Distinguishes "absent" from "zero": a blank cell and a 0.00 cell mean different
- * things in a financial table, and collapsing them loses information.
- */
-export function formatMoneyOrDash(
-  amount: number | null | undefined,
-  currency?: string | null,
-): string {
-  if (amount === null || amount === undefined) return '—';
-  return formatMoney(amount, currency);
 }

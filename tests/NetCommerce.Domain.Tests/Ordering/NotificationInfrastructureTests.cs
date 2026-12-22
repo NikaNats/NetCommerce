@@ -115,7 +115,8 @@ public class NotificationInfrastructureTests
             OrderNumber = "ORD-2026-123",
             OrderId = Guid.NewGuid(),
             TotalAmount = 299.99m,
-            Currency = "GEL"
+            Currency = "GEL",
+            Language = "en"
         };
 
         // Act
@@ -124,7 +125,6 @@ public class NotificationInfrastructureTests
         // Assert
         html.ShouldContain("Jane Smith");
         html.ShouldContain("ORD-2026-123");
-        html.ShouldContain(model.OrderId.ToString());
         html.ShouldContain("299.99");
         html.ShouldContain("GEL");
         html.ShouldContain("<!DOCTYPE html>");
@@ -143,14 +143,15 @@ public class NotificationInfrastructureTests
             OrderNumber = "ORD-001",
             OrderId = Guid.NewGuid(),
             TotalAmount = 100m,
-            Currency = "USD"
+            Currency = "USD",
+            Language = "en"
         };
 
         // Act
         string html = await engine.RenderAsync("OrderConfirmation", model);
 
         // Assert - Verify HTML structure
-        html.ShouldContain("<html>");
+        html.ShouldContain("<html lang=\"en\">");
         html.ShouldContain("</html>");
         html.ShouldContain("<head>");
         html.ShouldContain("</head>");
@@ -159,9 +160,8 @@ public class NotificationInfrastructureTests
 
         // Verify content sections
         html.ShouldContain("<h1>");
-        html.ShouldContain("Order ID:");
-        html.ShouldContain("Order Number:");
-        html.ShouldContain("Total Amount:");
+        html.ShouldContain("Order number:");
+        html.ShouldContain("Total:");
     }
 
     [Fact]
@@ -187,7 +187,8 @@ public class NotificationInfrastructureTests
             OrderNumber = "ORD-002",
             OrderId = Guid.NewGuid(),
             TotalAmount = 1234.56m,
-            Currency = "EUR"
+            Currency = "EUR",
+            Language = "en"
         };
 
         // Act
@@ -213,7 +214,8 @@ public class NotificationInfrastructureTests
             OrderNumber = orderNumber,
             OrderId = Guid.NewGuid(),
             TotalAmount = amount,
-            Currency = currency
+            Currency = currency,
+            Language = "en"
         };
 
         // Act

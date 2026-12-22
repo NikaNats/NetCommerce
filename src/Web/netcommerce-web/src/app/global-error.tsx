@@ -2,6 +2,9 @@
 
 import { useEffect } from 'react';
 
+import { en } from '@/lib/i18n/messages/en';
+import { ka } from '@/lib/i18n/messages/ka';
+
 /**
  * Root error boundary.
  *
@@ -11,7 +14,8 @@ import { useEffect } from 'react';
  * `reset`.
  *
  * Styled inline because the root stylesheet is reached through the layout this
- * boundary has just replaced, so a class-based rule may not apply.
+ * boundary has just replaced, so a class-based rule may not apply. For the same
+ * reason the visitor's language is unknown here, so the text is in both.
  */
 export default function GlobalError({
   error,
@@ -25,7 +29,7 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <html lang="en">
+    <html lang="ka">
       <body
         style={{
           margin: 0,
@@ -39,11 +43,11 @@ export default function GlobalError({
       >
         <main style={{ maxWidth: '34rem', padding: '2rem' }}>
           <h1 style={{ fontFamily: "'Bodoni Moda', Didot, Georgia, serif", fontSize: '2rem', margin: '0 0 1rem' }}>
-            The application failed to start
+            {ka.errorPage.title}
           </h1>
-          <p style={{ lineHeight: 1.6, margin: '0 0 1rem' }}>
-            This is a fault on our side, not something you did. The error has been
-            logged with the reference below.
+          <p style={{ lineHeight: 1.6, margin: '0 0 1rem' }}>{ka.errorPage.body}</p>
+          <p lang="en" style={{ lineHeight: 1.6, margin: '0 0 1rem' }}>
+            {en.errorPage.title}. {en.errorPage.body}
           </p>
 
           {error.digest ? (
@@ -54,7 +58,7 @@ export default function GlobalError({
                 margin: '0 0 1.5rem',
               }}
             >
-              Reference: {error.digest}
+              {ka.errorPage.reference} / {en.errorPage.reference}: {error.digest}
             </p>
           ) : null}
 
@@ -70,7 +74,7 @@ export default function GlobalError({
               cursor: 'pointer',
             }}
           >
-            Try again
+            {ka.common.tryAgain} / {en.common.tryAgain}
           </button>
         </main>
       </body>

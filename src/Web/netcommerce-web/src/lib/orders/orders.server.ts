@@ -97,11 +97,14 @@ export interface CreateOrderInput {
   couponCode?: string;
   /** The total the customer saw. The API answers 409 when the real total differs. */
   expectedTotal: number;
+  /** The language of the order emails: "ka" or "en". */
+  language: string;
 }
 
 /** Full price of an order that is not placed yet. */
 export interface OrderQuote {
   shippingAmount: number;
+  /** The VAT inside totalAmount, not on top of it. */
   taxAmount: number;
   discountAmount: number;
   totalAmount: number;
@@ -146,6 +149,7 @@ export async function createOrder(
       billingAddress: input.billingAddress,
       paymentMethod: input.paymentMethod,
       expectedTotal: input.expectedTotal,
+      language: input.language,
       // The IdempotencyFilter overwrites this from the X-Idempotency-Key header
       // (which apiFetch always sends on mutations, minting one when the caller
       // did not supply it), so the body value is never authoritative — it only

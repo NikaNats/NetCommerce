@@ -1,0 +1,144 @@
+using NetCommerce.Ordering.Domain.Orders;
+
+namespace NetCommerce.Ordering.Infrastructure.Notifications;
+
+/// <summary>
+///     Wording of the order emails in one language. Every argument must already be
+///     HTML-encoded, except in <see cref="ReceivedSubject"/> and <see cref="Subject"/>,
+///     which are plain text.
+/// </summary>
+internal abstract record OrderEmailTexts(
+    string Language,
+    string DefaultName,
+    string ReceivedTitle,
+    string OrderNumberLabel,
+    string TotalLabel,
+    string ReasonLabel,
+    string Questions,
+    string Automated)
+{
+    public static OrderEmailTexts For(string? language) =>
+        OrderLanguage.Normalize(language) == OrderLanguage.English ? new EnglishTexts() : new GeorgianTexts();
+
+    public abstract string ReceivedSubject(string number);
+    public abstract string ReceivedHeadline(string name);
+    public abstract string ReceivedMessage(string number);
+    public abstract string Greeting(string name);
+    public abstract string Subject(OrderEmailKind kind, string number);
+    public abstract string Headline(OrderEmailKind kind);
+    public abstract string Message(OrderEmailKind kind, string number, string amount, string trackingNumber);
+
+    // "Received", not "confirmed": the card is not charged yet, and the customer can still
+    // cancel for a few minutes.
+    private sealed record EnglishTexts() : OrderEmailTexts(
+        OrderLanguage.English,
+        DefaultName: "Customer",
+        ReceivedTitle: "Order received",
+        OrderNumberLabel: "Order number:",
+        TotalLabel: "Total:",
+        ReasonLabel: "Reason:",
+        Questions: "If you have any questions, please contact our support team.",
+        Automated: "This is an automated message from NetCommerce. Please do not reply.")
+    {
+        public override string ReceivedSubject(string number) => $"Order received - {number}";
+
+        public override string ReceivedHeadline(string name) => $"Thank you for your order, {name}!";
+
+        public override string ReceivedMessage(string number) =>
+            $"We have received your order <strong>{number}</strong>. We will email you again once the payment has gone through.";
+
+        public override string Greeting(string name) => $"Hello {name},";
+
+        public override string Subject(OrderEmailKind kind, string number) => kind switch
+        {
+            OrderEmailKind.PaymentConfirmed => $"Payment received - order {number}",
+            OrderEmailKind.Shipped => $"Your order {number} has shipped",
+            OrderEmailKind.Delivered => $"Your order {number} was delivered",
+            OrderEmailKind.Cancelled => $"Order {number} cancelled",
+            OrderEmailKind.Refunded => $"Order {number} refunded",
+            _ => $"Update on order {number}"
+        };
+
+        public override string Headline(OrderEmailKind kind) => kind switch
+        {
+            OrderEmailKind.PaymentConfirmed => "Payment received",
+            OrderEmailKind.Shipped => "Your order is on its way",
+            OrderEmailKind.Delivered => "Your order was delivered",
+            OrderEmailKind.Cancelled => "Your order was cancelled",
+            OrderEmailKind.Refunded => "Your order was refunded",
+            _ => "Order update"
+        };
+
+        public override string Message(OrderEmailKind kind, string number, string amount, string trackingNumber) => kind switch
+        {
+            OrderEmailKind.PaymentConfirmed =>
+                $"We have charged <strong>{amount}</strong> for order <strong>{number}</strong>. We are preparing it for shipping now.",
+            OrderEmailKind.Shipped =>
+                $"Order <strong>{number}</strong> has been handed to the courier."
+                + (trackingNumber.Length > 0 ? $" Tracking number: <strong>{trackingNumber}</strong>." : string.Empty),
+            OrderEmailKind.Delivered =>
+                $"The courier reports that order <strong>{number}</strong> has been delivered.",
+            OrderEmailKind.Cancelled =>
+                $"Order <strong>{number}</strong> was cancelled. If you were charged, the money is returned to your card; banks usually show it within 5-10 business days.",
+            OrderEmailKind.Refunded =>
+                $"We have refunded order <strong>{number}</strong>. Banks usually show the refund within 5-10 business days.",
+            _ => $"There is an update on order <strong>{number}</strong>."
+        };
+    }
+
+    private sealed record GeorgianTexts() : OrderEmailTexts(
+        OrderLanguage.Georgian,
+        DefaultName: "მყიდველო",
+        ReceivedTitle: "შეკვეთა მიღებულია",
+        OrderNumberLabel: "შეკვეთის ნომერი:",
+        TotalLabel: "სულ:",
+        ReasonLabel: "მიზეზი:",
+        Questions: "თუ კითხვები გაქვთ, დაუკავშირდით ჩვენს მხარდაჭერის გუნდს.",
+        Automated: "ეს არის NetCommerce-ის ავტომატური წერილი. გთხოვთ, არ უპასუხოთ.")
+    {
+        public override string ReceivedSubject(string number) => $"შეკვეთა მიღებულია: {number}";
+
+        public override string ReceivedHeadline(string name) => $"გმადლობთ შეკვეთისთვის, {name}!";
+
+        public override string ReceivedMessage(string number) =>
+            $"თქვენი შეკვეთა <strong>{number}</strong> მივიღეთ. როცა გადახდა დასრულდება, კიდევ ერთ წერილს გამოგიგზავნით.";
+
+        public override string Greeting(string name) => $"გამარჯობა, {name}!";
+
+        public override string Subject(OrderEmailKind kind, string number) => kind switch
+        {
+            OrderEmailKind.PaymentConfirmed => $"თანხა მიღებულია: შეკვეთა {number}",
+            OrderEmailKind.Shipped => $"შეკვეთა {number} გზაშია",
+            OrderEmailKind.Delivered => $"შეკვეთა {number} ჩაბარებულია",
+            OrderEmailKind.Cancelled => $"შეკვეთა {number} გაუქმებულია",
+            OrderEmailKind.Refunded => $"თანხა დაბრუნებულია: შეკვეთა {number}",
+            _ => $"სიახლე შეკვეთაზე {number}"
+        };
+
+        public override string Headline(OrderEmailKind kind) => kind switch
+        {
+            OrderEmailKind.PaymentConfirmed => "თანხა მიღებულია",
+            OrderEmailKind.Shipped => "თქვენი შეკვეთა გზაშია",
+            OrderEmailKind.Delivered => "თქვენი შეკვეთა ჩაბარებულია",
+            OrderEmailKind.Cancelled => "თქვენი შეკვეთა გაუქმებულია",
+            OrderEmailKind.Refunded => "შეკვეთის თანხა დაბრუნებულია",
+            _ => "სიახლე შეკვეთაზე"
+        };
+
+        public override string Message(OrderEmailKind kind, string number, string amount, string trackingNumber) => kind switch
+        {
+            OrderEmailKind.PaymentConfirmed =>
+                $"შეკვეთისთვის <strong>{number}</strong> ბარათიდან ჩამოგეჭრათ <strong>{amount}</strong>. შეკვეთას უკვე ვამზადებთ გასაგზავნად.",
+            OrderEmailKind.Shipped =>
+                $"შეკვეთა <strong>{number}</strong> კურიერს გადავეცით."
+                + (trackingNumber.Length > 0 ? $" გზავნილის ნომერი: <strong>{trackingNumber}</strong>." : string.Empty),
+            OrderEmailKind.Delivered =>
+                $"კურიერის ინფორმაციით, შეკვეთა <strong>{number}</strong> ჩაბარებულია.",
+            OrderEmailKind.Cancelled =>
+                $"შეკვეთა <strong>{number}</strong> გაუქმდა. თუ თანხა უკვე ჩამოგეჭრათ, ის ბარათზე დაგიბრუნდებათ. ბანკში ამას ჩვეულებრივ 5-10 სამუშაო დღე სჭირდება.",
+            OrderEmailKind.Refunded =>
+                $"შეკვეთის <strong>{number}</strong> თანხა დაგიბრუნეთ. ბანკში ამას ჩვეულებრივ 5-10 სამუშაო დღე სჭირდება.",
+            _ => $"შეკვეთაზე <strong>{number}</strong> სიახლეა."
+        };
+    }
+}

@@ -1,54 +1,70 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api/client.server';
-import { actionErrorMessage } from '@/lib/api/action-error';
+import { UserError, actionErrorMessage, adminErrorMessage } from '@/lib/api/action-error';
+import { en } from '@/lib/i18n/messages/en';
+import { ka } from '@/lib/i18n/messages/ka';
 
-/**
- * The single user-facing language for Server Action failures. Pins the
- * status mapping so a future edit cannot silently re-leak transport detail
- * ("API PUT … failed with 500") into the UI.
- */
+const failure = (status: number, body?: unknown) =>
+  new ApiError(`API POST /api/v1/orders failed with ${status}`, status, 'cid-9', body);
+
+beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+/** The shopper reads only our own texts. Technical text goes to the log. */
 describe('actionErrorMessage', () => {
-  it('maps 401 to a sign-in prompt, never a raw 401', () => {
-    const message = actionErrorMessage(new ApiError('API x failed with 401', 401, 'cid-1'));
-    expect(message).toMatch(/sign-in expired/i);
-    expect(message).not.toMatch(/401/);
+  it.each([
+    [400, en.errors.invalid],
+    [401, en.errors.signInExpired],
+    [403, en.errors.notYours],
+    [404, en.errors.notYours],
+    [409, en.errors.conflict],
+    [422, en.errors.invalid],
+    [429, en.errors.tooMany],
+  ])('words status %d', (status, expected) => {
+    expect(actionErrorMessage(failure(status), en)).toBe(expected);
   });
 
-  it('maps 403/404 to the ownership boundary without distinguishing them', () => {
-    expect(
-      actionErrorMessage(new ApiError('API x failed with 403', 403, 'cid-1')),
-    ).toBe(actionErrorMessage(new ApiError('API x failed with 404', 404, 'cid-2')));
+  it('answers in the chosen language', () => {
+    expect(actionErrorMessage(failure(409), ka)).toBe(ka.errors.conflict);
   });
 
-  it('maps 429 to a wait-and-retry prompt', () => {
-    expect(
-      actionErrorMessage(new ApiError('API x failed with 429', 429, 'cid-1')),
-    ).toMatch(/too many requests/i);
+  it('prefers the error code over the status and over an override', () => {
+    const cause = failure(422, { code: 'Order.CouponUnknown', detail: "Coupon 'X' is not valid" });
+    expect(actionErrorMessage(cause, ka, { 422: 'x' })).toBe(ka.errors.codes['Order.CouponUnknown']);
   });
 
-  it('lets an action override one status without re-implementing the switch', () => {
-    expect(
-      actionErrorMessage(new ApiError('API x failed with 409', 409, 'cid-1'), {
-        409: 'A price changed.',
-      }),
-    ).toBe('A price changed.');
+  it('lets an action override one status', () => {
+    expect(actionErrorMessage(failure(409), en, { 409: 'Too late.' })).toBe('Too late.');
   });
 
-  it('keeps the default 409 for statuses without an override', () => {
-    expect(actionErrorMessage(new ApiError('API x failed with 409', 409, 'cid-1'))).toMatch(
-      /conflict/i,
-    );
+  it('never shows the server text of an unknown failure', () => {
+    const cause = failure(422, { code: 'toString', detail: 'NullReferenceException at Order.cs:42' });
+    expect(actionErrorMessage(cause, en)).toBe(en.errors.invalid);
   });
 
-  it('attaches the correlation id to unmapped statuses for support', () => {
-    expect(actionErrorMessage(new ApiError('API x failed with 500', 500, 'cid-9'))).toContain(
-      'cid-9',
-    );
+  it('gives a reference for support when the API fails', () => {
+    expect(actionErrorMessage(failure(500), en)).toBe(en.errors.unexpected('cid-9'));
   });
 
-  it('passes non-Api errors through untouched', () => {
-    expect(actionErrorMessage(new Error('fetch failed'))).toBe('fetch failed');
-    expect(actionErrorMessage('string thrown')).toBe('Something went wrong.');
+  it('hides exception messages, but logs them', () => {
+    const cause = new Error('connect ECONNREFUSED 10.0.0.7:8080');
+    expect(actionErrorMessage(cause, ka)).toBe(ka.errors.unreachable);
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), cause);
+  });
+
+  it('shows an error that was written for the person', () => {
+    expect(actionErrorMessage(new UserError('Choose an image first.'), en)).toBe('Choose an image first.');
+  });
+});
+
+describe('adminErrorMessage', () => {
+  it('shows staff the server reason, because they can act on it', () => {
+    expect(adminErrorMessage(failure(409, { detail: 'SKU already exists' }), en)).toContain('SKU already exists');
+    expect(adminErrorMessage(failure(422, { errors: { Name: ['Too long.'] } }), en)).toContain('Too long.');
+  });
+
+  it('does not show the reason of a server fault', () => {
+    expect(adminErrorMessage(failure(500, { detail: 'SqlException' }), en)).toBe(en.errors.unexpected('cid-9'));
   });
 });

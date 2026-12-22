@@ -2,6 +2,27 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — Prices, Coupons, Language and Errors
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Catalog prices include VAT.** The buyer pays the price shown. The VAT inside it is broken out in the checkout, and no longer added on top (100 GEL used to become 118 GEL). Check that every catalog price is the final price before upgrading. Orders placed earlier keep their totals. Run `--migrate-only`: Ordering has a new migration.
+- **No coupons by default.** The sample codes, such as the 25% `FIRSTORDER`, worked in production. They now exist only in `appsettings.Development.json`. See `DEPLOYMENT.md` → Coupons.
+- **Georgian is the default language**, with English one click away: every page, the order emails and the sign-in page. An existing Keycloak realm needs one setting. See `DEPLOYMENT.md` → Languages.
+
+### Added
+- `POST /api/v1/orders` accepts `language` (`ka` or `en`). The order's emails are written in it.
+- Error answers carry a stable `code`. See `API_REFERENCE.md` → Order error codes.
+
+### Fixed
+- **Technical text reached the buyer.** Exception messages, setting names and English server text no longer appear in the shop. Each failure has its own text in both languages, and an unexpected one gives a reference for support. The details go to the log.
+- The buyer no longer sees internal cancellation reasons, only one written by the shop or by the buyer.
+- The loaded fonts were never applied, because their class names were built wrongly.
+- The checkout and the basket were wider than a phone screen.
+
+---
+
 ## Release Hardening — Reliable Messaging
 
 **Status:** Complete

@@ -13,17 +13,22 @@ import { OrderReceipt } from '@/components/orders/order-receipt';
 import { StatusPill } from '@/components/status-pill';
 import { getShopOrder } from '@/lib/admin/shop.server';
 import { requireAdmin } from '@/lib/auth/guards';
-import { formatInstant } from '@/lib/format/date';
+
 import { isCancellable, mapOrderStatus } from '@/lib/orders/order-status';
 import { isGuid } from '@/lib/validation/guid';
+import { getI18n } from '@/lib/i18n/server';
 
-export const metadata: Metadata = { title: 'Order' };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.admin.order };
+}
 
 export default async function AdminOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isGuid(id)) notFound();
   await requireAdmin(`/admin/orders/${id}`);
 
+  const { t, date } = await getI18n();
   const found = await getShopOrder(id);
   if (!found) notFound();
 
@@ -35,14 +40,14 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     <main id="main" className="stack rail">
       <header className="stack">
         <h1 className="heading-major">{order.orderNumber}</h1>
-        <p>Placed {formatInstant(order.createdAt)}</p>
+        <p>{t.admin.placed(date(order.createdAt))}</p>
         <StatusPill status={status} />
-        {order.cancellationReason ? <p>Cancelled: {order.cancellationReason}</p> : null}
+        {order.cancellationReason ? <p>{t.order.cancelledBecause(order.cancellationReason)}</p> : null}
       </header>
 
       <section aria-labelledby="customer-heading">
         <h2 id="customer-heading" className="heading-minor">
-          Send to
+          {t.admin.sendTo}
         </h2>
         <address>
           {address.recipientName}
@@ -55,9 +60,9 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           <br />
           {found.customerEmail}
         </address>
-        {found.notes ? <p>Note: {found.notes}</p> : null}
+        {found.notes ? <p>{t.admin.note(found.notes)}</p> : null}
         {found.paymentTransactionId ? (
-          <p className="figure">Payment {found.paymentTransactionId}</p>
+          <p className="figure">{t.admin.payment(found.paymentTransactionId)}</p>
         ) : null}
       </section>
 
@@ -66,27 +71,27 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       {status === 'Paid' ? (
         <section className="panel" aria-labelledby="ship-heading">
           <h2 id="ship-heading" className="heading-minor">
-            Ship
+            {t.admin.ship}
           </h2>
-          <ActionForm action={shipOrderAction} submit="Mark as shipped" hidden={{ id }}>
-            <Field label="Courier" name="carrier" required maxLength={100} />
-            <Field label="Tracking number" name="trackingNumber" required maxLength={100} />
+          <ActionForm action={shipOrderAction} submit={t.admin.markShipped} hidden={{ id }}>
+            <Field label={t.admin.courier} name="carrier" required maxLength={100} />
+            <Field label={t.admin.trackingNumber} name="trackingNumber" required maxLength={100} />
           </ActionForm>
         </section>
       ) : null}
 
       {status === 'Shipped' ? (
-        <ActionForm action={deliverOrderAction} submit="Mark as delivered" hidden={{ id }} />
+        <ActionForm action={deliverOrderAction} submit={t.admin.markDelivered} hidden={{ id }} />
       ) : null}
 
       {isCancellable(status) ? (
         <section className="panel" aria-labelledby="cancel-heading">
           <h2 id="cancel-heading" className="heading-minor">
-            Cancel
+            {t.order.cancelSection}
           </h2>
-          <p>Use this when you cannot send the order. A payment already taken is refunded in full.</p>
-          <ActionForm action={cancelOrderAction} submit="Cancel order" hidden={{ id }}>
-            <Field label="Reason (the customer sees it)" name="reason" required maxLength={200} />
+          <p>{t.admin.cancelNote}</p>
+          <ActionForm action={cancelOrderAction} submit={t.order.cancel} hidden={{ id }}>
+            <Field label={t.admin.customerReason} name="reason" required maxLength={200} />
           </ActionForm>
         </section>
       ) : null}
@@ -94,13 +99,13 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       {isSent && !order.refundedAt ? (
         <section className="panel" aria-labelledby="refund-heading">
           <h2 id="refund-heading" className="heading-minor">
-            Refund a return
+            {t.admin.refund}
           </h2>
-          <p>Returns the full amount to the customer’s card. This cannot be undone.</p>
-          <ActionForm action={refundOrderAction} submit="Refund in full" hidden={{ id }}>
-            <Field label="Reason" name="reason" required maxLength={500} />
+          <p>{t.admin.refundNote}</p>
+          <ActionForm action={refundOrderAction} submit={t.admin.refundFull} hidden={{ id }}>
+            <Field label={t.admin.reason} name="reason" required maxLength={500} />
             <label>
-              <input type="checkbox" name="restock" /> Put the items back in stock
+              <input type="checkbox" name="restock" /> {t.admin.restock}
             </label>
           </ActionForm>
         </section>

@@ -8,9 +8,10 @@ namespace NetCommerce.Ordering.Domain.Orders;
 public interface ITaxProvider
 {
     /// <summary>
-    ///     Calculates tax for a given amount based on jurisdiction and product category.
+    ///     Calculates how much of a tax-inclusive amount is tax, by jurisdiction and product
+    ///     category. Catalog prices are final consumer prices, so tax is never added on top.
     /// </summary>
-    /// <param name="amount">The taxable amount (after discounts).</param>
+    /// <param name="amount">What the customer pays, tax included (after discounts).</param>
     /// <param name="countryCode">ISO country code (e.g., "GE" for Georgia, "US" for United States).</param>
     /// <param name="category">Product category for category-specific tax rules (e.g., "ELECTRONICS", "FOOD").</param>
     /// <param name="cancellationToken">Cancellation token.</param>

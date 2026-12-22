@@ -20,7 +20,7 @@ public class TriplePassPricingTests
     {
         // Arrange
         var taxProvider = new LocalTaxProvider();
-        var promotionEngine = new SimplePromotionEngine();
+        var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
         decimal basePrice = 100m;
@@ -53,14 +53,15 @@ public class TriplePassPricingTests
             promotionResult.DiscountAmount,
             taxResult.Amount,
             taxResult.Rate,
-            taxResult.Type);
+            taxResult.Type,
+            taxIncluded: true);
 
         // Assert
         priceBreakdown.BasePrice.ShouldBe(100m);
         priceBreakdown.DiscountAmount.ShouldBe(0m);
-        priceBreakdown.TaxAmount.ShouldBe(18m); // 18% VAT in Georgia
+        priceBreakdown.TaxAmount.ShouldBe(15.25m); // the 18% VAT inside 100
         priceBreakdown.TaxRate.ShouldBe(0.18m);
-        priceBreakdown.FinalPrice.ShouldBe(118m); // 100 + 18
+        priceBreakdown.FinalPrice.ShouldBe(100m); // the catalog price is final
     }
 
     [Fact]
@@ -68,7 +69,7 @@ public class TriplePassPricingTests
     {
         // Arrange
         var taxProvider = new LocalTaxProvider();
-        var promotionEngine = new SimplePromotionEngine();
+        var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
         decimal basePrice = 100m;
@@ -104,16 +105,17 @@ public class TriplePassPricingTests
             promotionResult.DiscountAmount,
             taxResult.Amount,
             taxResult.Rate,
-            taxResult.Type);
+            taxResult.Type,
+            taxIncluded: true);
 
         // Assert
         priceBreakdown.BasePrice.ShouldBe(100m);
         priceBreakdown.DiscountAmount.ShouldBe(20m); // 20% of 100
         priceBreakdown.SubTotal.ShouldBe(80m); // 100 - 20
-        priceBreakdown.TaxAmount.ShouldBe(14.4m); // 18% of 80
-        priceBreakdown.FinalPrice.ShouldBe(94.4m); // 80 + 14.4
+        priceBreakdown.TaxAmount.ShouldBe(12.20m); // the 18% VAT inside 80
+        priceBreakdown.FinalPrice.ShouldBe(80m);
         priceBreakdown.LineDiscountTotal.ShouldBe(20m); // Line total
-        priceBreakdown.LineTaxTotal.ShouldBe(14.4m); // Line total
+        priceBreakdown.LineTaxTotal.ShouldBe(12.20m); // Line total
     }
 
     [Fact]
@@ -121,7 +123,7 @@ public class TriplePassPricingTests
     {
         // Arrange
         var taxProvider = new LocalTaxProvider();
-        var promotionEngine = new SimplePromotionEngine();
+        var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
         decimal basePrice = 10m;
@@ -153,13 +155,14 @@ public class TriplePassPricingTests
             promotionResult.DiscountAmount,
             taxResult.Amount,
             taxResult.Rate,
-            taxResult.Type);
+            taxResult.Type,
+            taxIncluded: true);
 
         // Assert
         priceBreakdown.BasePrice.ShouldBe(10m);
-        priceBreakdown.TaxAmount.ShouldBe(0.9m); // 9% (18% * 50%)
+        priceBreakdown.TaxAmount.ShouldBe(0.83m); // the 9% (18% * 50%) inside 10
         priceBreakdown.TaxRate.ShouldBe(0.09m);
-        priceBreakdown.FinalPrice.ShouldBe(10.9m); // 10 + 0.9
+        priceBreakdown.FinalPrice.ShouldBe(10m);
     }
 
     [Fact]
@@ -167,7 +170,7 @@ public class TriplePassPricingTests
     {
         // Arrange - Real Georgian e-commerce scenario
         var taxProvider = new LocalTaxProvider();
-        var promotionEngine = new SimplePromotionEngine();
+        var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
         decimal basePrice = 2500m; // Laptop
@@ -200,14 +203,15 @@ public class TriplePassPricingTests
             promotionResult.DiscountAmount,
             taxResult.Amount,
             taxResult.Rate,
-            taxResult.Type);
+            taxResult.Type,
+            taxIncluded: true);
 
         // Assert - Verify complete pricing breakdown
         priceBreakdown.BasePrice.ShouldBe(2500m);
         priceBreakdown.DiscountAmount.ShouldBe(625m); // 25% of 2500
         priceBreakdown.SubTotal.ShouldBe(1875m); // 2500 - 625
-        priceBreakdown.TaxAmount.ShouldBe(337.5m); // 18% of 1875
-        priceBreakdown.FinalPrice.ShouldBe(2212.5m); // 1875 + 337.5
+        priceBreakdown.TaxAmount.ShouldBe(286.02m); // the 18% VAT inside 1875
+        priceBreakdown.FinalPrice.ShouldBe(1875m);
 
         // Verify audit trail
         promotionResult.AppliedPromotionName.ShouldBe("First Order 25% Off");
@@ -221,7 +225,7 @@ public class TriplePassPricingTests
     {
         // Arrange
         var taxProvider = new LocalTaxProvider();
-        var promotionEngine = new SimplePromotionEngine();
+        var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
         decimal basePrice = 50m;
@@ -256,26 +260,27 @@ public class TriplePassPricingTests
             promotionResult.DiscountAmount,
             taxResult.Amount,
             taxResult.Rate,
-            taxResult.Type);
+            taxResult.Type,
+            taxIncluded: true);
 
         // Assert
         // Total before discount: 50 * 3 = 150
         // Discount: 150 * 0.10 = 15
         // Subtotal: 150 - 15 = 135
-        // Tax: 135 * 0.18 = 24.3
-        // Final: 135 + 24.3 = 159.3
+        // Tax inside it: 135 * 0.18 / 1.18 = 20.59
+        // Final: 135
 
         priceBreakdown.BasePrice.ShouldBe(50m);
         priceBreakdown.DiscountAmount.ShouldBe(5m); // 15 / 3 (per unit, backward compat)
         priceBreakdown.SubTotal.ShouldBe(45m); // 50 - 5
-        priceBreakdown.TaxAmount.ShouldBe(8.1m); // 24.3 / 3 (per unit, backward compat)
-        priceBreakdown.FinalPrice.ShouldBe(53.1m); // 45 + 8.1
+        priceBreakdown.TaxAmount.ShouldBe(6.86m); // 20.59 / 3 (per unit, backward compat)
+        priceBreakdown.FinalPrice.ShouldBe(45m);
 
         // 2025 Elite: Verify line totals are stored EXACTLY without division
         priceBreakdown.LineDiscountTotal.ShouldBe(15m); // No penny variance!
-        priceBreakdown.LineTaxTotal.ShouldBe(24.3m); // No penny variance!
+        priceBreakdown.LineTaxTotal.ShouldBe(20.59m); // No penny variance!
         priceBreakdown.LineSubTotal.ShouldBe(135m); // 150 - 15
-        priceBreakdown.LineTotal.ShouldBe(159.3m); // 135 + 24.3
+        priceBreakdown.LineTotal.ShouldBe(135m);
     }
 
     [Fact]
@@ -283,7 +288,7 @@ public class TriplePassPricingTests
     {
         // Arrange - Classic penny variance scenario: $10.00 / 3 items
         var taxProvider = new LocalTaxProvider();
-        var promotionEngine = new SimplePromotionEngine();
+        var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
         decimal basePrice = 10m;
@@ -314,20 +319,21 @@ public class TriplePassPricingTests
             promotionResult.DiscountAmount,
             taxResult.Amount,
             taxResult.Rate,
-            taxResult.Type);
+            taxResult.Type,
+            taxIncluded: true);
 
         // Assert - Verify NO penny variance
         // Old approach: $10.00 discount / 3 = $3.3333... → $3.33 per unit → $9.99 total (WRONG!)
         // New approach: Store $10.00 directly as line total (CORRECT!)
 
         priceBreakdown.LineDiscountTotal.ShouldBe(0m); // No discount in this test
-        priceBreakdown.LineTaxTotal.ShouldBe(5.4m); // 30 * 0.18 = 5.4
+        priceBreakdown.LineTaxTotal.ShouldBe(4.58m); // 30 * 0.18 / 1.18
         priceBreakdown.LineSubTotal.ShouldBe(30m); // 3 * 10
-        priceBreakdown.LineTotal.ShouldBe(35.4m); // 30 + 5.4
+        priceBreakdown.LineTotal.ShouldBe(30m);
 
         // Verify per-unit calculations are backward compatible
         priceBreakdown.BasePrice.ShouldBe(10m);
-        priceBreakdown.TaxAmount.ShouldBe(1.8m); // 5.4 / 3
+        priceBreakdown.TaxAmount.ShouldBe(1.53m); // 4.58 / 3
     }
 
     [Fact]
@@ -335,7 +341,7 @@ public class TriplePassPricingTests
     {
         // Arrange - Another problematic quantity: 7 items with discount
         var taxProvider = new LocalTaxProvider();
-        var promotionEngine = new SimplePromotionEngine();
+        var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
         decimal basePrice = 15m;
@@ -367,19 +373,20 @@ public class TriplePassPricingTests
             promotionResult.DiscountAmount,
             taxResult.Amount,
             taxResult.Rate,
-            taxResult.Type);
+            taxResult.Type,
+            taxIncluded: true);
 
         // Assert
         // Base: 7 * 15 = 105
         // Discount: 105 * 0.20 = 21
         // Subtotal: 105 - 21 = 84
-        // Tax: 84 * 0.18 = 15.12
-        // Final: 84 + 15.12 = 99.12
+        // Tax inside it: 84 * 0.18 / 1.18 = 12.81
+        // Final: 84
 
         priceBreakdown.LineDiscountTotal.ShouldBe(21m); // Exact line total
-        priceBreakdown.LineTaxTotal.ShouldBe(15.12m); // Exact line total
+        priceBreakdown.LineTaxTotal.ShouldBe(12.81m); // Exact line total
         priceBreakdown.LineSubTotal.ShouldBe(84m);
-        priceBreakdown.LineTotal.ShouldBe(99.12m);
+        priceBreakdown.LineTotal.ShouldBe(84m);
 
         // The key is: We store EXACT totals, not derived values
     }

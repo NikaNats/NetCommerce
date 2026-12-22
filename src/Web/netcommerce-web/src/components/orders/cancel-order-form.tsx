@@ -6,6 +6,7 @@ import {
   cancelOrderAction,
   type CancelOrderState,
 } from '@/app/orders/[id]/actions';
+import { useI18n } from '@/lib/i18n/client';
 
 const INITIAL: CancelOrderState = { ok: false, message: '' };
 
@@ -27,30 +28,31 @@ export function CancelOrderForm({
   orderId: string;
   inGracePeriod: boolean;
 }) {
+  const { t } = useI18n();
   const [state, action, pending] = useActionState(cancelOrderAction, INITIAL);
 
   return (
-    <section className="panel stack" aria-label="Cancel this order">
+    <section className="panel stack" aria-label={t.order.cancelSection}>
       <h2 className="heading-minor" style={{ margin: 0 }}>
-        Changed your mind?
+        {t.order.cancelTitle}
       </h2>
       <p style={{ margin: 0 }}>
         {inGracePeriod
-          ? 'Cancellation is instant and free while the order is still being prepared — no payment has been taken.'
-          : 'This order is already being processed. Cancelling now releases the stock and refunds any payment taken.'}
+          ? t.order.cancelFree
+          : t.order.cancelRefund}
       </p>
       <form action={action} className="stack">
         <input type="hidden" name="orderId" value={orderId} />
         <div className="field">
           <label className="field-label" htmlFor={`cancel-reason-${orderId}`}>
-            Reason (optional)
+            {t.order.cancelReason}
           </label>
           <input
             id={`cancel-reason-${orderId}`}
             name="reason"
             type="text"
             maxLength={200}
-            placeholder="Ordered by mistake"
+            placeholder={t.order.cancelReasonExample}
             disabled={pending}
           />
         </div>
@@ -61,7 +63,7 @@ export function CancelOrderForm({
         ) : null}
         <div>
           <button className="btn btn--ghost" type="submit" disabled={pending}>
-            {pending ? 'Cancelling…' : 'Cancel order'}
+            {pending ? t.order.cancelling : t.order.cancel}
           </button>
         </div>
       </form>

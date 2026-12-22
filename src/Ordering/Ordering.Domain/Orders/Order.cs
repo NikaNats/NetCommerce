@@ -45,6 +45,12 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     public string? Carrier { get; private set; }
     public string? TrackingNumber { get; private set; }
     public string? CancellationReason { get; private set; }
+
+    /// <summary>
+    ///     True when a person wrote <see cref="CancellationReason"/> for the customer to read.
+    ///     The saga and the payment events store technical reasons, which only the shop sees.
+    /// </summary>
+    public bool ShowCancellationReason { get; private set; }
     public string? Notes { get; private set; }
 
     /// <summary>
@@ -55,6 +61,9 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
 
     /// <summary>Name used to greet the customer in order emails.</summary>
     public string? CustomerName { get; private set; }
+
+    /// <summary>Language of the order emails: the one the customer used at checkout.</summary>
+    public string Language { get; private set; } = OrderLanguage.Default;
 
     /// <summary>
     ///     Shipping fee charged to the customer, quoted at checkout and
@@ -476,7 +485,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     /// <summary>
     ///     Closes an order whose money is already gone without a refund from
     ///     us: a lost dispute (the bank took it back) or a full refund made
-    ///     outside the order flow. Unlike <see cref="Cancel(string)"/>, no
+    ///     outside the order flow. Unlike <see cref="Cancel(string, bool)"/>, no
     ///     refund may follow. Returns false when the order already shipped.
     /// </summary>
     public bool CloseAfterMoneyReturned(string reason)
@@ -493,15 +502,17 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     ///     During grace period (Submitted status), cancellation is instant and free.
     ///     After grace period, may require refunds and compensating transactions.
     /// </summary>
-    public void Cancel(string reason) => Cancel(CancelReason.Create(reason));
+    public void Cancel(string reason, bool showReasonToCustomer = false) =>
+        Cancel(CancelReason.Create(reason), showReasonToCustomer);
 
-    public void Cancel(CancelReason reason)
+    public void Cancel(CancelReason reason, bool showReasonToCustomer = false)
     {
         ArgumentNullException.ThrowIfNull(reason);
         if (!OrderCancellationPolicy.CanCancel(Status))
             throw new InvalidOperationException($"Cannot cancel order. Current status: {Status}");
 
         MarkAsCancelled(reason.Value);
+        ShowCancellationReason = showReasonToCustomer;
     }
 
     /// <summary>
@@ -518,6 +529,9 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
 
         RaiseDomainEvent(new OrderCancelledDomainEvent(Id, reason, previousStatus));
     }
+
+    /// <summary>Anything but a supported language falls back to the default.</summary>
+    public void SetLanguage(string? language) => Language = OrderLanguage.Normalize(language);
 
     private void RecalculateTotal()
     {

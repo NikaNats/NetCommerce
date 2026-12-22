@@ -18,7 +18,7 @@ public class SimplePromotionEngineTests
 
     public SimplePromotionEngineTests()
     {
-        _engine = new SimplePromotionEngine();
+        _engine = SampleCoupons.Engine();
     }
 
     [Theory]

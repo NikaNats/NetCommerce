@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useI18n } from '@/lib/i18n/client';
 
 /**
  * Route-level error boundary.
@@ -23,6 +24,8 @@ export default function ErrorBoundary({
   error: Error & { digest?: string };
   retry: () => void;
 }) {
+  const { t } = useI18n();
+
   useEffect(() => {
     // Server-side logging already happened where the error was thrown; this is
     // the browser-side breadcrumb tying it to the render that failed.
@@ -33,26 +36,24 @@ export default function ErrorBoundary({
     <main id="main" className="stack rail">
       <section className="panel stack" role="alert" aria-labelledby="err-heading">
         <h1 id="err-heading" className="heading-major">
-          Something went wrong
+          {t.errorPage.title}
         </h1>
         <p style={{ margin: 0 }}>
-          This page could not be displayed. The problem has been logged. Trying
-          again often works; if it does not, the reference below identifies the
-          failure for support.
+          {t.errorPage.body}
         </p>
 
         {error.digest ? (
           <p className="figure" style={{ margin: 0 }}>
-            Reference: <span className="figure">{error.digest}</span>
+            {t.errorPage.reference}: <span className="figure">{error.digest}</span>
           </p>
         ) : null}
 
         <div className="row">
           <button className="btn" type="button" onClick={() => retry()}>
-            Try again
+            {t.common.tryAgain}
           </button>
           <a className="btn btn--ghost" href="/">
-            Go to the storefront
+            {t.common.toHome}
           </a>
         </div>
       </section>

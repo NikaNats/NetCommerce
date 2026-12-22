@@ -8,6 +8,7 @@ using NetCommerce.Ordering.Application.Orders.Services;
 using NetCommerce.Ordering.Domain.Orders;
 using NetCommerce.Ordering.Infrastructure.Handlers;
 using NetCommerce.Ordering.Infrastructure.Persistence;
+using NetCommerce.Ordering.Infrastructure.Services;
 using NSubstitute;
 using Wolverine;
 
@@ -189,7 +190,9 @@ public class CreateOrderHandlerAuditTests : IDisposable
     }
 
     private async Task<(NetCommerce.Kernel.Core.Results.Result<Guid> Result, CreateOrderContext Context)> PlaceAsync(
-        CreateOrderCommand command)
+        CreateOrderCommand command,
+        IPromotionEngine? coupons = null,
+        ITaxProvider? taxes = null)
     {
         var prices = Substitute.For<IPriceLookupService>();
         prices.GetPricesAsync(Arg.Any<IEnumerable<Guid>>(), Arg.Any<CancellationToken>())
@@ -197,10 +200,11 @@ public class CreateOrderHandlerAuditTests : IDisposable
             {
                 [_productId] = new PriceSnapshot("Widget", Money.Create(100m, "GEL"), "SKU-1", 1m, "GENERAL")
             });
-        var tax = Substitute.For<ITaxProvider>();
-        tax.GetTaxAsync(Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+        var noTax = Substitute.For<ITaxProvider>();
+        noTax.GetTaxAsync(Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(TaxCalculationResult.NoTax("test"));
-        var engine = new NetCommerce.Ordering.Infrastructure.Services.SimplePromotionEngine();
+        var tax = taxes ?? noTax;
+        var engine = coupons ?? SampleCoupons.Engine();
         var shipping = Substitute.For<IShippingQuoteService>();
         shipping.QuoteAsync(Arg.Any<ShippingQuoteRequest>(), Arg.Any<CancellationToken>())
             .Returns(call => ShippingQuote.Of(Money.Zero(call.Arg<ShippingQuoteRequest>().MerchandiseTotal.Currency)));
@@ -341,5 +345,57 @@ public class CreateOrderHandlerAuditTests : IDisposable
         var order = await _db.Orders.AsNoTracking().SingleAsync();
         order.CouponCode.ShouldBe("FIRSTORDER");
         order.UsedFirstOrderCoupon.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Checkout_ShouldChargeTheCatalogPrice_WithTheVatInsideIt()
+    {
+        // A 100 GEL product used to cost 118 GEL at checkout.
+        var (result, _) = await PlaceAsync(
+            CommandWithItems([new OrderItemRequest(_productId, 1)]), taxes: new LocalTaxProvider());
+
+        result.IsSuccess.ShouldBeTrue(result.Error?.Description);
+        var order = await _db.Orders.AsNoTracking().Include(o => o.Items).SingleAsync();
+        order.TotalAmount.Amount.ShouldBe(100m);
+        order.Items[0].AppliedPrice.Amount.ShouldBe(100m);
+        order.Items[0].TaxAmount.ShouldBe(15.25m);
+        order.Items[0].PriceBreakdown.TaxIncluded.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("WELCOME10")]
+    [InlineData("SAVE20")]
+    [InlineData("SUMMER15")]
+    [InlineData("FIRSTORDER")]
+    public async Task Checkout_ShouldRejectSampleCoupons_WhenTheShopConfiguredNone(string code)
+    {
+        var (result, _) = await PlaceAsync(
+            CommandWithItems([new OrderItemRequest(_productId, 1)]) with { CouponCode = code },
+            coupons: new SimplePromotionEngine());
+
+        result.Error.Code.ShouldBe("Order.CouponUnknown");
+    }
+
+    [Fact]
+    public async Task Checkout_ShouldRejectAChangedTotal_WithACodeTheStorefrontCanTranslate()
+    {
+        var (result, _) = await PlaceAsync(
+            CommandWithItems([new OrderItemRequest(_productId, 1)]) with { ExpectedTotal = 118m });
+
+        result.Error.Code.ShouldBe("Order.TotalChanged");
+        result.Error.StatusCode.ShouldBe(409);
+    }
+
+    [Theory]
+    [InlineData("en", "en")]
+    [InlineData("EN", "en")]
+    [InlineData("ka", "ka")]
+    [InlineData("fr", "ka")]
+    [InlineData(null, "ka")]
+    public async Task Checkout_ShouldRememberTheLanguageForEmails(string? requested, string stored)
+    {
+        await PlaceAsync(CommandWithItems([new OrderItemRequest(_productId, 1)]) with { Language = requested });
+
+        (await _db.Orders.AsNoTracking().SingleAsync()).Language.ShouldBe(stored);
     }
 }

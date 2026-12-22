@@ -153,7 +153,9 @@ public class OrderEndpoints : IEndpointGroup
         }
 
         var result = await bus.InvokeAsync<Result>(
-            new CancelOrderCommand(orderId, reason ?? "Cancelled by customer."),
+            string.IsNullOrWhiteSpace(reason)
+                ? new CancelOrderCommand(orderId, "Cancelled by customer.", ShowReasonToCustomer: false)
+                : new CancelOrderCommand(orderId, reason),
             cancellationToken);
 
         if (!result.IsSuccess)

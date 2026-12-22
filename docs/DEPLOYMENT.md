@@ -122,6 +122,23 @@ docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
 | `Finance__Alerting__FinanceAlertEmail` | — | Alert recipient |
 | `Finance__Alerting__PagerDutyRoutingKey` | — | PagerDuty integration (empty = log-only) |
 
+## Coupons
+
+There are none unless you configure them. A value is the share taken off the items, from 0 to 1:
+
+```
+Ordering__Promotions__Coupons__SPRING10=0.10
+Ordering__Promotions__AcknowledgedInProduction=true
+```
+
+The second setting is required as soon as a coupon exists: without it the API does not start in production.
+
+## Languages
+
+The shop and the sign-in page open in Georgian, and the visitor can switch to English. The realm built by
+`tools/keycloak/build-prod-realm.mjs` already supports both. For a realm that was imported earlier, turn on
+**Realm settings → Localization → Internationalization**, add `ka` and `en`, and make `ka` the default.
+
 ## One database
 
 All modules share one PostgreSQL database. Each module has a schema of its own (`catalog`, `ordering`,

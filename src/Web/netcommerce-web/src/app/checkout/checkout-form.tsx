@@ -22,7 +22,8 @@ import {
 } from '@/app/checkout/actions';
 import { DEFAULT_COUNTRY, type CountryOption } from '@/lib/orders/countries';
 import type { CheckoutErrors } from '@/lib/orders/checkout';
-import { formatMoney } from '@/lib/format/money';
+import { cardErrorMessage } from '@/lib/orders/card-error';
+import { useI18n } from '@/lib/i18n/client';
 
 const INITIAL: PlaceOrderState = { ok: false, message: '', errors: {} };
 
@@ -77,6 +78,8 @@ export function CheckoutForm({
   countries: CountryOption[];
   stripePublishableKey: string | null;
 }) {
+  const { locale, t } = useI18n();
+
   // loadStripe must run once per key, not on every render.
   const stripePromise = useMemo(
     () => (stripePublishableKey ? loadStripe(stripePublishableKey) : null),
@@ -86,16 +89,15 @@ export function CheckoutForm({
   if (!stripePromise) {
     return (
       <section className="notice" role="status">
-        <strong>Card payments are not configured</strong>
-        <p style={{ margin: 0 }}>
-          Set <span className="figure">STRIPE_PUBLISHABLE_KEY</span> for the storefront to take orders.
-        </p>
+        <strong>{t.checkout.noPayments}</strong>
+        <p style={{ margin: 0 }}>{t.checkout.noPaymentsBody}</p>
       </section>
     );
   }
 
   return (
-    <Elements stripe={stripePromise}>
+    // Stripe has no Georgian texts, so a Georgian page takes the browser's language.
+    <Elements stripe={stripePromise} options={{ locale: locale === 'en' ? 'en' : 'auto' }}>
       <CheckoutFormInner {...props} />
     </Elements>
   );
@@ -114,6 +116,7 @@ function CheckoutFormInner({
   defaults: CheckoutDefaults;
   countries: CountryOption[];
 }) {
+  const { t, money } = useI18n();
   const [state, action, pending] = useActionState(placeOrderAction, INITIAL);
   const [, startTransition] = useTransition();
   const [sameAsBilling, setSameAsBilling] = useState(true);
@@ -130,6 +133,7 @@ function CheckoutFormInner({
   const busy = pending || tokenizing;
 
   /** The country and the coupon change the price; nothing else in the form does. */
+  const quoteFailed = t.checkout.quoteFailed;
   const refreshQuote = useCallback(async () => {
     if (!formRef.current) return;
     const form = new FormData(formRef.current);
@@ -139,11 +143,11 @@ function CheckoutFormInner({
     const result = await quoteOrderAction(
       String(form.get('shipping.country') ?? ''),
       String(form.get('couponCode') ?? '').trim(),
-    ).catch((): QuoteResult => ({ ok: false, message: 'The total could not be calculated. Reload the page.' }));
+    ).catch((): QuoteResult => ({ ok: false, message: quoteFailed }));
 
     // A slow answer for an earlier country must not replace the current one.
     if (request === latestQuote.current) setQuoteResult(result);
-  }, []);
+  }, [quoteFailed]);
 
   useEffect(() => {
     void refreshQuote();
@@ -156,7 +160,7 @@ function CheckoutFormInner({
 
     const card = elements?.getElement(CardElement);
     if (!stripe || !card) {
-      setCardError('The payment form is still loading. Try again in a moment.');
+      setCardError(t.checkout.formLoading);
       return;
     }
 
@@ -191,7 +195,7 @@ function CheckoutFormInner({
         : setupIntent?.payment_method?.id;
 
     if (error || setupIntent?.status !== 'succeeded' || !paymentMethodId) {
-      setCardError(error?.message ?? 'Your card could not be verified.');
+      setCardError(cardErrorMessage(error, t));
       return;
     }
 
@@ -214,10 +218,10 @@ function CheckoutFormInner({
       <input type="hidden" name="idempotencyKey" value={defaults.idempotencyKey} />
 
       <fieldset className="panel stack" disabled={busy}>
-        <legend className="heading-minor">Contact</legend>
+        <legend className="heading-minor">{t.checkout.contact}</legend>
         <div className="field">
           <label className="field-label" htmlFor="checkout-name">
-            Full name
+            {t.checkout.fullName}
           </label>
           <input
             id="checkout-name"
@@ -231,7 +235,7 @@ function CheckoutFormInner({
         </div>
         <div className="field">
           <label className="field-label" htmlFor="checkout-email">
-            Email
+            {t.checkout.email}
           </label>
           <input
             id="checkout-email"
@@ -246,12 +250,12 @@ function CheckoutFormInner({
       </fieldset>
 
       <fieldset className="panel stack" disabled={busy}>
-        <legend className="heading-minor">Shipping address</legend>
+        <legend className="heading-minor">{t.checkout.shippingAddress}</legend>
         <AddressFields prefix="shipping" countries={countries} errors={errors} />
       </fieldset>
 
       <fieldset className="panel stack" disabled={busy}>
-        <legend className="heading-minor">Billing address</legend>
+        <legend className="heading-minor">{t.checkout.billingAddress}</legend>
         <label className="row" style={{ gap: '0.5rem' }}>
           <input
             type="checkbox"
@@ -259,16 +263,16 @@ function CheckoutFormInner({
             checked={sameAsBilling}
             onChange={(event) => setSameAsBilling(event.target.checked)}
           />
-          <span>Same as shipping address</span>
+          <span>{t.checkout.sameAsShipping}</span>
         </label>
         {sameAsBilling ? null : <AddressFields prefix="billing" countries={countries} errors={errors} />}
       </fieldset>
 
       <fieldset className="panel stack" disabled={busy}>
-        <legend className="heading-minor">Discount</legend>
+        <legend className="heading-minor">{t.checkout.discount}</legend>
         <div className="field">
           <label className="field-label" htmlFor="checkout-coupon">
-            Coupon code (optional)
+            {t.checkout.coupon}
           </label>
           <input
             id="checkout-coupon"
@@ -282,37 +286,40 @@ function CheckoutFormInner({
       </fieldset>
 
       <fieldset className="panel stack" disabled={busy}>
-        <legend className="heading-minor">Payment</legend>
+        <legend className="heading-minor">{t.checkout.payment}</legend>
         <div className="field">
           <label className="field-label" htmlFor="checkout-card">
-            Card
+            {t.checkout.card}
           </label>
           <div id="checkout-card" className="input" style={{ padding: '0.75rem' }}>
             <CardElement options={{ hidePostalCode: true, disabled: busy }} />
           </div>
           <FieldError message={cardError ?? undefined} />
           <p className="field-label" style={{ margin: 0 }}>
-            Your card is charged after a 5-minute window in which you can still cancel for free.
+            {t.checkout.chargeNote}
           </p>
         </div>
       </fieldset>
 
-      <section className="basket__summary panel stack" aria-label="Order summary">
+      <section className="basket__summary panel stack" aria-label={t.checkout.summary}>
         <h2 className="heading-minor" style={{ margin: 0 }}>
-          Order summary
+          {t.checkout.summary}
         </h2>
         <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
           {lines.map((line) => (
             <li key={line.productId}>
               {line.productName} × {line.quantity} —{' '}
-              {formatMoney(line.price * line.quantity, line.currency ?? currency)}
+              {money(line.price * line.quantity, line.currency ?? currency)}
             </li>
           ))}
         </ul>
         <QuoteSummary result={quoteResult} subtotal={totalPrice} />
         <p style={{ margin: 0 }}>
-          By placing the order you accept the <a href="/legal/terms">terms of sale</a>. You can
-          return goods within 14 days: see <a href="/legal/returns">returns and refunds</a>.
+          {t.checkout.accept.before}
+          <a href="/legal/terms">{t.checkout.accept.link}</a>
+          {t.checkout.accept.after} {t.checkout.returns.before}
+          <a href="/legal/returns">{t.checkout.returns.link}</a>
+          {t.checkout.returns.after}
         </p>
         {state.message ? (
           <p className="notice" role="status" style={{ margin: 0 }}>
@@ -320,7 +327,7 @@ function CheckoutFormInner({
           </p>
         ) : null}
         <button className="btn" type="submit" disabled={busy || !quote}>
-          {tokenizing ? 'Verifying card…' : pending ? 'Placing order…' : 'Place order'}
+          {tokenizing ? t.checkout.verifying : pending ? t.checkout.placing : t.checkout.place}
         </button>
       </section>
     </form>
@@ -328,7 +335,8 @@ function CheckoutFormInner({
 }
 
 function QuoteSummary({ result, subtotal }: { result: QuoteResult | null; subtotal: number }) {
-  if (!result) return <p role="status">Calculating the total…</p>;
+  const { t, money: format } = useI18n();
+  if (!result) return <p role="status">{t.checkout.calculating}</p>;
   if (!result.ok) {
     return (
       <p className="notice" role="status">
@@ -338,21 +346,26 @@ function QuoteSummary({ result, subtotal }: { result: QuoteResult | null; subtot
   }
 
   const { quote } = result;
-  const money = (amount: number) => formatMoney(amount, quote.currency);
+  const money = (amount: number) => format(amount, quote.currency);
   return (
     <dl className="stack" style={{ gap: '0.5rem', margin: 0 }}>
-      <SummaryRow label="Subtotal" value={money(subtotal)} />
+      <SummaryRow label={t.checkout.subtotal} value={money(subtotal)} />
       {quote.discountAmount > 0 ? (
-        <SummaryRow label="Discount" value={`−${money(quote.discountAmount)}`} />
+        <SummaryRow label={t.checkout.discount} value={`−${money(quote.discountAmount)}`} />
       ) : null}
-      <SummaryRow label="Tax" value={money(quote.taxAmount)} />
-      <SummaryRow label="Delivery" value={quote.shippingAmount > 0 ? money(quote.shippingAmount) : 'Free'} />
+      <SummaryRow
+        label={t.checkout.delivery}
+        value={quote.shippingAmount > 0 ? money(quote.shippingAmount) : t.checkout.free}
+      />
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <dt className="heading-minor">Total to pay</dt>
+        <dt className="heading-minor">{t.checkout.total}</dt>
         <dd className="basket__total figure" style={{ margin: 0 }}>
           {money(quote.totalAmount)}
         </dd>
       </div>
+      {quote.taxAmount > 0 ? (
+        <SummaryRow label={t.checkout.vatPart} value={money(quote.taxAmount)} />
+      ) : null}
     </dl>
   );
 }
@@ -375,8 +388,9 @@ function AddressFields({
 }: {
   prefix: 'shipping' | 'billing';
   countries: CountryOption[];
-  errors: CheckoutErrors;
+    errors: CheckoutErrors;
 }) {
+  const { t } = useI18n();
   const at = (name: 'recipientName' | 'street' | 'city' | 'state' | 'postalCode' | 'country' | 'phone') =>
     errors[`${prefix}.${name}`];
 
@@ -384,7 +398,7 @@ function AddressFields({
     <>
       <div className="field">
         <label className="field-label" htmlFor={`${prefix}-recipient`}>
-          Recipient
+          {t.checkout.recipient}
         </label>
         <input
           id={`${prefix}-recipient`}
@@ -397,7 +411,7 @@ function AddressFields({
       </div>
       <div className="field">
         <label className="field-label" htmlFor={`${prefix}-street`}>
-          Street
+          {t.checkout.street}
         </label>
         <input
           id={`${prefix}-street`}
@@ -411,14 +425,14 @@ function AddressFields({
       <div className="row" style={{ gap: '1rem' }}>
         <div className="field">
           <label className="field-label" htmlFor={`${prefix}-city`}>
-            City
+            {t.checkout.city}
           </label>
           <input id={`${prefix}-city`} name={`${prefix}.city`} type="text" required />
           <FieldError message={at('city')} />
         </div>
         <div className="field">
           <label className="field-label" htmlFor={`${prefix}-postal`}>
-            Postal code
+            {t.checkout.postalCode}
           </label>
           <input id={`${prefix}-postal`} name={`${prefix}.postalCode`} type="text" />
           <FieldError message={at('postalCode')} />
@@ -427,14 +441,14 @@ function AddressFields({
       <div className="row" style={{ gap: '1rem' }}>
         <div className="field">
           <label className="field-label" htmlFor={`${prefix}-state`}>
-            State / region
+            {t.checkout.state}
           </label>
           <input id={`${prefix}-state`} name={`${prefix}.state`} type="text" />
           <FieldError message={at('state')} />
         </div>
         <div className="field">
           <label className="field-label" htmlFor={`${prefix}-country`}>
-            Country
+            {t.checkout.country}
           </label>
           <select
             id={`${prefix}-country`}
@@ -455,7 +469,7 @@ function AddressFields({
       {prefix === 'shipping' ? (
         <div className="field">
           <label className="field-label" htmlFor="shipping-phone">
-            Phone
+            {t.checkout.phone}
           </label>
           <input id="shipping-phone" name="shipping.phone" type="tel" autoComplete="tel" />
           <FieldError message={at('phone')} />

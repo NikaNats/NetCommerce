@@ -6,7 +6,7 @@ import {
   productHref,
   type ProductListItem,
 } from '@/lib/catalog/products';
-import { formatMoney } from '@/lib/format/money';
+import { getI18n } from '@/lib/i18n/server';
 
 /**
  * Product card for the list projection.
@@ -27,7 +27,8 @@ const imageTone = (seed: string) => {
   return hash;
 };
 
-export function ProductCard({ product }: { product: ProductListItem }) {
+export async function ProductCard({ product }: { product: ProductListItem }) {
+  const { t, money } = await getI18n();
   const href = productHref(product);
   const publishable = isPublished(product.status);
 
@@ -56,11 +57,11 @@ export function ProductCard({ product }: { product: ProductListItem }) {
       <div className="card__body">
         <h3 className="card__title">{product.name}</h3>
         <p className="figure card__sku">{product.sku}</p>
-        <p className="card__price figure">{formatMoney(product.price, product.currency)}</p>
+        <p className="card__price figure">{money(product.price, product.currency)}</p>
       </div>
 
       {!publishable ? (
-        <p className="card__flag field-label">{product.status}</p>
+        <p className="card__flag field-label">{t.productStatus[product.status] ?? product.status}</p>
       ) : null}
     </>
   );
@@ -84,11 +85,12 @@ export function ProductCard({ product }: { product: ProductListItem }) {
   );
 }
 
-export function ProductGrid({ products }: { products: readonly ProductListItem[] }) {
+export async function ProductGrid({ products }: { products: readonly ProductListItem[] }) {
   if (products.length === 0) {
+    const { t } = await getI18n();
     return (
       <p className="notice" role="status">
-        Nothing matches that search yet.
+        {t.catalog.empty}
       </p>
     );
   }

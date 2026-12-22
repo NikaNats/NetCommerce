@@ -1,3 +1,5 @@
+import type { Locale } from '@/lib/i18n/locale';
+
 /**
  * ISO 3166-1 alpha-2 country codes accepted at checkout.
  *
@@ -40,7 +42,7 @@ export function isCountryCode(value: string): boolean {
 }
 
 /** Code + display name pairs, sorted by name, for a select. */
-export function countryOptions(locale = 'en'): CountryOption[] {
+export function countryOptions(locale: Locale): CountryOption[] {
   let names: Intl.DisplayNames | null = null;
   try {
     names = new Intl.DisplayNames([locale], { type: 'region' });

@@ -1,61 +1,82 @@
 import { ApiError } from '@/lib/api/client.server';
+import type { Messages } from '@/lib/i18n';
 
 /**
  * One user-facing language for Server Action failures.
  *
- * Every action used to map ApiError statuses to messages inline — the same
- * 401/429 branches copied across checkout, cancel and basket actions, drifting
- * wording and leaking transport detail ("API PUT … failed with 500") wherever
- * a branch was forgotten. Status-to-message knowledge lives here now, once.
- *
- * Special-general split: the defaults cover the common statuses; an action
- * with a context-specific message for one status (the checkout price-conflict,
- * the cancel cooling-off window) passes it as an override instead of
- * re-implementing the whole switch. Behavior beyond the message (revalidating
- * the basket on a price conflict) stays in the action — this module only
- * words failures, never handles them.
+ * The person sees only texts from the message catalog, chosen by the API's error
+ * `code` or by the status. Server text and exception messages are written for
+ * developers, in English, so they go to the log and never to the page. The one
+ * exception is adminErrorMessage, for shop staff.
  */
-export function actionErrorMessage(
-  cause: unknown,
-  overrides: Record<number, string> = {},
-): string {
-  if (cause instanceof ApiError) {
-    const override = overrides[cause.status];
-    if (override !== undefined) return override;
 
-    switch (cause.status) {
-      case 401:
-        return 'Your sign-in expired. Sign in again to continue.';
-      case 403:
-      case 404:
-        return 'This does not exist, or it belongs to another account.';
-      case 409:
-        return 'This conflicts with a newer change. Refresh and try again.';
-      case 429:
-        return 'Too many requests — wait a moment and try again.';
-      default:
-        return `Something went wrong. Reference ${cause.correlationId}.`;
-    }
-  }
-
-  return cause instanceof Error ? cause.message : 'Something went wrong.';
-}
+/** An error whose message was written for the person, in their language. */
+export class UserError extends Error {}
 
 interface ProblemDetails {
-  detail?: string;
+  code?: unknown;
+  detail?: unknown;
   errors?: Record<string, string[]>;
 }
 
+function problemOf(cause: ApiError): ProblemDetails {
+  return cause.body && typeof cause.body === 'object' ? (cause.body as ProblemDetails) : {};
+}
+
+function textForCode(cause: ApiError, t: Messages): string | undefined {
+  const { code } = problemOf(cause);
+  return typeof code === 'string' && Object.hasOwn(t.errors.codes, code) ? t.errors.codes[code] : undefined;
+}
+
 /**
- * The server's own reason ("SKU already exists", "Coupon code 'X' is not valid"),
- * for forms where the person can act on it. Falls back to actionErrorMessage.
+ * `overrides` replaces the text of one status, for an action that knows more than
+ * the status says (the cancel form, the checkout). A known error code always wins.
  */
-export function problemMessage(cause: unknown): string {
-  if (cause instanceof ApiError && cause.status < 500 && cause.status !== 401) {
-    const problem = cause.body as ProblemDetails | undefined;
-    const fieldErrors = Object.values(problem?.errors ?? {}).flat();
-    if (fieldErrors.length > 0) return fieldErrors.join(' ');
-    if (problem?.detail) return problem.detail;
+export function actionErrorMessage(
+  cause: unknown,
+  t: Messages,
+  overrides: Record<number, string> = {},
+): string {
+  if (cause instanceof UserError) return cause.message;
+
+  if (!(cause instanceof ApiError)) {
+    // Timeout, refused connection, or a bug: nothing in it helps the person.
+    console.error('[action] failed without an API answer', cause);
+    return t.errors.unreachable;
   }
-  return actionErrorMessage(cause);
+
+  const known = textForCode(cause, t) ?? overrides[cause.status];
+  if (known !== undefined) return known;
+
+  switch (cause.status) {
+    case 400:
+    case 422:
+      return t.errors.invalid;
+    case 401:
+      return t.errors.signInExpired;
+    case 403:
+    case 404:
+      return t.errors.notYours;
+    case 409:
+      return t.errors.conflict;
+    case 429:
+      return t.errors.tooMany;
+    default:
+      console.error('[action] API failure', cause.correlationId, cause);
+      return t.errors.unexpected(cause.correlationId);
+  }
+}
+
+/**
+ * For shop staff: when the message catalog has no text for the failure, show the
+ * server's own reason ("SKU already exists"), because staff can act on it.
+ */
+export function adminErrorMessage(cause: unknown, t: Messages): string {
+  if (cause instanceof ApiError && cause.status < 500 && cause.status !== 401 && !textForCode(cause, t)) {
+    const { detail, errors } = problemOf(cause);
+    const fieldErrors = Object.values(errors ?? {}).flat();
+    if (fieldErrors.length > 0) return t.errors.server(fieldErrors.join(' '));
+    if (typeof detail === 'string' && detail) return t.errors.server(detail);
+  }
+  return actionErrorMessage(cause, t);
 }
