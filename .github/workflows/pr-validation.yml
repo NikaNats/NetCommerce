@@ -118,3 +118,5 @@ jobs:
           # particular, since their absence degrades the CSP and silently blocks product
           # images and the realtime hub.
           node scripts/check-manifests.mjs
+      - name: Release flag check (the same script the release runs)
+        run: bash scripts/check-release-flags.sh

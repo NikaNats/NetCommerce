@@ -47,6 +47,8 @@ export interface Session {
 export interface TokenStoreOptions {
   baseUrl: string;
   fetchImpl?: typeof fetch;
+  /** Extra headers for each call, e.g. the visitor's address for the API's rate limit. */
+  requestHeaders?: () => Promise<Record<string, string>>;
   now?: () => number;
   /** Refresh this far before expiry so in-flight requests don't race it. */
   refreshSkewMs?: number;
@@ -122,6 +124,7 @@ export function createTokenStore(options: TokenStoreOptions): TokenStore {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   const now = options.now ?? (() => Date.now());
   const skew = options.refreshSkewMs ?? DEFAULT_SKEW_MS;
+  const requestHeaders = options.requestHeaders ?? (async () => ({}));
 
   let session: Session | null = null;
 
@@ -199,7 +202,7 @@ export function createTokenStore(options: TokenStoreOptions): TokenStore {
   async function post(path: string, body: unknown): Promise<Response> {
     const response = await doFetch(`${baseUrl}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(await requestHeaders()) },
       body: JSON.stringify(body),
     });
 
@@ -260,7 +263,7 @@ export function createTokenStore(options: TokenStoreOptions): TokenStore {
         // Both take the same { refresh_token } body; logout returns 204.
         await doFetch(`${baseUrl}/api/v1/auth/logout`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...(await requestHeaders()) },
           body: JSON.stringify({ refresh_token: current.refreshToken }),
         });
       } catch {

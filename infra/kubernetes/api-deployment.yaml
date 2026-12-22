@@ -84,6 +84,10 @@ spec:
             httpGet:
               path: /health/live
               port: http
+              # Without this the probe sends the pod IP, which AllowedHosts rejects.
+              httpHeaders:
+                - name: Host
+                  value: netcommerce-api
             periodSeconds: 5
             failureThreshold: 24
           # Dependency-free liveness: restart only a broken process.
@@ -91,6 +95,10 @@ spec:
             httpGet:
               path: /health/live
               port: http
+              # Without this the probe sends the pod IP, which AllowedHosts rejects.
+              httpHeaders:
+                - name: Host
+                  value: netcommerce-api
             periodSeconds: 15
             timeoutSeconds: 3
             failureThreshold: 3
@@ -99,6 +107,10 @@ spec:
             httpGet:
               path: /health/ready
               port: http
+              # Without this the probe sends the pod IP, which AllowedHosts rejects.
+              httpHeaders:
+                - name: Host
+                  value: netcommerce-api
             periodSeconds: 10
             # A Keycloak outage is reported as Degraded and does not fail readiness, but
             # its check may take 2s, so keep this timeout well above that.

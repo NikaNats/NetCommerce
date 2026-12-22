@@ -286,7 +286,7 @@ When it's running "like prod", these are the properties I'd sign off on:
 - ✅ Payments are **webhook-first** — API never trusts synchronous charge responses (prevents ghost charges)
 - ✅ T+1 reconciliation engine detects `MissingInternal` (ghost charge) / `AmountMismatch` / `MissingExternal`, publishes `CriticalFinancialAlert`
 - ✅ Idempotency: orders require `X-Idempotency-Key` (GUID); webhooks deduplicated via `ON CONFLICT DO NOTHING`
-- ✅ Rate limiting: Global 100/min, `AuthStrict` 5/min, `AdminStrict` 10/min, `PerUser` token bucket (now with `ForwardedHeaders` + `GetRateLimitPartitionKey` for ALB/IPv6)
+- ✅ Rate limiting: Global 100/min, `AuthStrict` 20/min, `AuthSession` 60/min, `AdminStrict` 10/min, `PerUser` token bucket (now with `ForwardedHeaders` + `GetRateLimitPartitionKey` for ALB/IPv6)
 - ✅ Inventory: `SELECT ... FOR UPDATE` pessimistic locking, deterministic ordering, no overselling under concurrency, plus `ReservationCleanupJob` circuit breaker → `CleanupJobHealthCheck` → `Degraded`
 - ✅ Right to erasure: `POST /api/admin/customers/{id}/erase-personal-data` scrubs closed orders, shipments and basket (see §7)
 - ✅ Fail-closed on missing infra (Redis down → no un-locked reservations) and `NpgsqlPoolingExtensions` strict pools (90/pod, see [DEPLOYMENT.md](DEPLOYMENT.md#connections))

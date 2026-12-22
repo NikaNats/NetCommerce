@@ -61,13 +61,14 @@ public sealed class SendGridEmailProvider : IEmailProvider
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             _logger.LogError(
-                "SendGrid rejected email to {To} (subject: {Subject}). Status: {StatusCode}, Body: {Body}",
-                recipient, subject, response.StatusCode, body);
+                "SendGrid rejected an email (subject: {Subject}). Status: {StatusCode}, Body: {Body}",
+                subject, response.StatusCode, body.Replace(recipient, "[recipient]", StringComparison.OrdinalIgnoreCase));
 
             throw new InvalidOperationException(
                 $"SendGrid email send failed with status {(int)response.StatusCode} ({response.StatusCode}).");
         }
 
-        _logger.LogInformation("Order email sent via SendGrid to {To} (subject: {Subject})", recipient, subject);
+        // No address in the log: it is personal data, and the subject names the order.
+        _logger.LogInformation("Email sent via SendGrid (subject: {Subject})", subject);
     }
 }

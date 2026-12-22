@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
@@ -69,7 +70,10 @@ public static class Extensions
                     .AddRuntimeInstrumentation()
                     .AddProcessInstrumentation() // Requires OpenTelemetry.Instrumentation.Process
                     .AddMeter(serviceName)
-                    .AddMeter("Wolverine")
+                    // Every module's meter (order fulfilment, dead letters, ...). A meter that is
+                    // not listed here is never exported, and its alerts stay silent.
+                    .AddMeter("NetCommerce.*")
+                    .AddMeter("Wolverine*")
                     // Best Practice: Enable Exemplars for Metric-to-Trace correlation
                     .SetExemplarFilter(ExemplarFilterType.TraceBased)
                     .AddView("http.server.request.duration",
@@ -116,7 +120,10 @@ public static class Extensions
         builder.Services.AddServiceDiscovery();
         builder.Services.ConfigureHttpClientDefaults(http =>
         {
-            http.AddStandardResilienceHandler();
+            // Retry only GET and the other safe methods. A POST that timed out may have worked:
+            // sending it again could print a second courier label, send a second email or
+            // replay a single-use refresh token.
+            http.AddStandardResilienceHandler(options => options.Retry.DisableForUnsafeHttpMethods());
             http.AddServiceDiscovery();
         });
 

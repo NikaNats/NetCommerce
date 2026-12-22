@@ -50,9 +50,8 @@ public class OrderNotificationHandler
         }
 
         _logger.LogInformation(
-            "Processing order notification for Order {OrderId}, Customer {CustomerEmail}",
-            @event.OrderId,
-            @event.CustomerEmail);
+            "Processing order notification for Order {OrderId}",
+            @event.OrderId);
 
         try
         {

@@ -25,7 +25,8 @@ public sealed class AlertingOptions
     public bool SendEmailAlerts { get; set; } = true;
 
     /// <summary>
-    ///     Email address for finance team alerts.
+    ///     Who gets the alerts by email. No default: an invented address would send payment
+    ///     details to a stranger. While it is empty, every alert logs that nobody was told.
     /// </summary>
-    public string FinanceAlertEmail { get; set; } = "finance-alerts@company.com";
+    public string? FinanceAlertEmail { get; set; }
 }

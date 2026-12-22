@@ -47,7 +47,11 @@ public sealed class ReconciliationEngine
     ///     Perform daily reconciliation for the specified date.
     ///     T+1 Rule: Reconcile yesterday to ensure PSP settlement is complete.
     /// </summary>
-    public async Task ReconcileDailyAsync(DateTime date, CancellationToken ct = default)
+    /// <returns>
+    ///     The day's session. A <see cref="ReconciliationStatus.Failed"/> one means nothing was
+    ///     compared, and the date must run again.
+    /// </returns>
+    public async Task<ReconciliationSession> ReconcileDailyAsync(DateTime date, CancellationToken ct = default)
     {
         _logger.LogInformation("Starting daily reconciliation for {Date}", date.ToShortDateString());
 
@@ -62,7 +66,7 @@ public sealed class ReconciliationEngine
             _logger.LogWarning(
                 "Reconciliation for {Date} already completed with status {Status}; skipping duplicate run.",
                 date.ToShortDateString(), existingSession.Status);
-            return;
+            return existingSession;
         }
 
         var session = ReconciliationSession.Create(date);
@@ -106,6 +110,7 @@ public sealed class ReconciliationEngine
         // Saved whatever the outcome, for the audit trail.
         await _sessionRepo.AddAsync(session, ct);
         await _unitOfWork.SaveChangesAsync(ct);
+        return session;
     }
 
     private async Task CompareWithProviderAsync(

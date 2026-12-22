@@ -45,12 +45,24 @@ public sealed class GlobalExceptionHandler(
             _ => (StatusCodes.Status500InternalServerError, "INTERNAL_SERVER_ERROR")
         };
 
+        // InvalidOperationException, ArgumentException and the like are thrown by our own rules
+        // ("SKU already exists") and also by .NET, EF Core and Npgsql, whose texts name tables,
+        // settings and types. Only our own texts may leave the server.
+        var showMessage = env.IsDevelopment() || (statusCode < 500 && IsThrownByOurCode(exception));
+
         // 2. Categorized Logging (Best Practice #4)
         // Only 5xx errors trigger an 'Error' level log (and subsequent alerts)
         if (statusCode >= 500)
         {
             logger.LogError(exception,
                 "[{ErrorCode}] Server error at {Path}. Trace: {TraceId}",
+                errorCode, httpContext.Request.Path, traceId);
+        }
+        else if (!showMessage)
+        {
+            // The caller gets a general text, so the log must hold everything.
+            logger.LogWarning(exception,
+                "[{ErrorCode}] Client error from library code at {Path}. Trace: {TraceId}",
                 errorCode, httpContext.Request.Path, traceId);
         }
         else
@@ -84,9 +96,7 @@ public sealed class GlobalExceptionHandler(
                 Status = statusCode,
                 Title = GetTitle(exception),
                 // 4. Absolute Sanitization (Best Practice #5)
-                Detail = (statusCode == 500 && !env.IsDevelopment())
-                         ? "An unexpected internal error occurred."
-                         : exception.Message,
+                Detail = showMessage ? exception.Message : GetGeneralDetail(statusCode),
                 Type = uriGenerator.GenerateTypeUri(errorCode)
             };
         }
@@ -132,6 +142,38 @@ public sealed class GlobalExceptionHandler(
 
         return true;
     }
+
+    /// <summary>
+    ///     True when the exception was thrown by a NetCommerce assembly. Unknown counts as no.
+    /// </summary>
+    private static bool IsThrownByOurCode(Exception exception)
+    {
+        var frame = new StackTrace(exception).GetFrame(0);
+        var method = frame is null ? null : DiagnosticMethodInfo.Create(frame);
+        return method?.DeclaringAssemblyName is { } assembly && IsOurAssembly(assembly);
+    }
+
+    // Module assemblies carry the module name alone ("Ordering.Domain"), the rest "NetCommerce.*".
+    private static bool IsOurAssembly(string assemblyName)
+    {
+        var name = assemblyName.Split(',')[0];
+        return OurAssemblyPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
+    }
+
+    private static readonly string[] OurAssemblyPrefixes =
+    [
+        "NetCommerce.", "Basket.", "Catalog.", "Finance.", "Inventory.", "Media.", "Ordering.", "Payments.", "Shipping."
+    ];
+
+    private static string GetGeneralDetail(int statusCode) => statusCode switch
+    {
+        StatusCodes.Status400BadRequest => "The request is not valid.",
+        StatusCodes.Status401Unauthorized => "Sign in to continue.",
+        StatusCodes.Status404NotFound => "The requested resource was not found.",
+        StatusCodes.Status408RequestTimeout => "The request took too long.",
+        StatusCodes.Status409Conflict => "The request conflicts with the current state. Reload and try again.",
+        _ => "An unexpected internal error occurred."
+    };
 
     private static string GetTitle(Exception exception) => exception switch
     {

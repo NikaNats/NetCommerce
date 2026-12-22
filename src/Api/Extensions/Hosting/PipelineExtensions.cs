@@ -12,7 +12,7 @@ namespace NetCommerce.Api.Extensions.Hosting;
 /// <summary>
 ///     Request pipeline, endpoint maps, and migration runners. Extracted verbatim from
 ///     Program.cs. Middleware ORDER IS THE CONTRACT — ForwardedHeaders before security,
-///     RateLimiter before CORS/Auth, Antiforgery after endpoint-aware middleware.
+///     Authentication before RateLimiter, Antiforgery after endpoint-aware middleware.
 ///     Do not reorder without a security review.
 /// </summary>
 public static class PipelineExtensions
@@ -96,9 +96,12 @@ public static class PipelineExtensions
         app.UseEnterpriseWebHost();
 
         app.UseHttpsRedirection();
-        app.UseRateLimiter(); // Rate limiting before CORS/Auth - prevents DoS
         app.UseCors("AllowConfigured");
         app.UseAuthentication();
+        // After authentication, so that a signed-in user is limited by user id and not by an
+        // address shared with others. Checking a token is local work (no network call), and a
+        // request without a valid one is still limited by IP before it reaches an endpoint.
+        app.UseRateLimiter();
         app.UseAuthorization();
 
         // Zero-Trust Middleware (Token Introspection / Kill Switch).

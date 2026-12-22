@@ -22,7 +22,8 @@ All authenticated endpoints require a Bearer JWT token in the `Authorization` he
 | Policy | Scope | Limit |
 |---|---|---|
 | `PerUser` | Authenticated user | Standard rate per user |
-| `AuthStrict` | Auth endpoints | Strict rate for login/token operations |
+| `AuthStrict` | Code exchange | Strict rate for signing in |
+| `AuthSession` | Refresh, revoke, logout | Room for the regular token refresh |
 | `AdminStrict` | Admin endpoints | Strict rate for admin operations |
 
 ---
@@ -684,7 +685,7 @@ Exchange credentials for tokens.
 
 Refresh an access token.
 
-**Auth:** AllowAnonymous + AuthStrict rate limit
+**Auth:** AllowAnonymous + AuthSession rate limit
 
 **Request Body:**
 
@@ -702,7 +703,7 @@ Refresh an access token.
 
 Revoke a token.
 
-**Auth:** AllowAnonymous + AuthStrict rate limit
+**Auth:** AllowAnonymous + AuthSession rate limit
 
 **Request Body:**
 
@@ -721,7 +722,7 @@ Revoke a token.
 
 Logout and revoke refresh token.
 
-**Auth:** AllowAnonymous + AuthStrict rate limit
+**Auth:** AllowAnonymous + AuthSession rate limit
 
 **Request Body:**
 

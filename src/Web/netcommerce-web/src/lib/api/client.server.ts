@@ -4,6 +4,7 @@ import {
   newCorrelationId,
   newIdempotencyKey,
 } from '@/lib/api/headers';
+import { visitorAddressHeaders } from '@/lib/api/visitor-address';
 import { readConfig } from '@/lib/config';
 import { getSession } from '@/lib/auth/server-session';
 
@@ -107,6 +108,12 @@ export async function apiFetch<T>(
     // be cached, which is what `isCached` decides.
     correlationId: isCached ? undefined : correlationId,
   });
+
+  // Left out of cached calls for the same reason as the correlation id: it would make
+  // the cache key unique per visitor. The API gives those calls a budget of their own.
+  if (!isCached) {
+    for (const [name, value] of Object.entries(await visitorAddressHeaders())) headers.set(name, value);
+  }
 
   // For FormData, fetch sets the header itself, because only it knows the boundary.
   const isMultipart = options.body instanceof FormData;
