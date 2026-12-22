@@ -153,7 +153,8 @@ public static class CreateOrderHandler
             return await RecoverFromDuplicateAsync(command, db, ex, logger, cancellationToken);
         }
 
-        // Same outbox transaction as the insert. The saga reserves the stock
+        // Commits together with the insert above (the pipeline owns the transaction), so an
+        // order can never exist without its fulfilment. The saga reserves the stock
         // immediately and owns the cancellation window.
         await messageBus.PublishAsync(OrderFulfillmentStart.ForOrder(order));
         await messageBus.PublishAsync(new OrderPlacedIntegrationEvent(

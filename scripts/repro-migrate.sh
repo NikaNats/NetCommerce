@@ -26,13 +26,7 @@ docker exec nc-corspg psql -U postgres -d netcommerce -q -c \
 
 echo "=== running: dotnet run -- --migrate-only (Production, CORS satisfied) ==="
 out=$(cd src/Api && \
-  ConnectionStrings__CatalogDb="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=catalog" \
-  ConnectionStrings__OrderingDb="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=ordering" \
-  ConnectionStrings__InventoryDb="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=inventory" \
-  ConnectionStrings__PaymentsDb="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=payments" \
-  ConnectionStrings__FinanceDb="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=finance" \
-  ConnectionStrings__ShippingDb="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=shipping" \
-  ConnectionStrings__postgres="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!" \
+  ConnectionStrings__DefaultConnection="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!" \
   ConnectionStrings__Redis="127.0.0.1:6379" \
   ConnectionStrings__meilisearch="http://127.0.0.1:7700" \
   ASPNETCORE_ENVIRONMENT=Production \

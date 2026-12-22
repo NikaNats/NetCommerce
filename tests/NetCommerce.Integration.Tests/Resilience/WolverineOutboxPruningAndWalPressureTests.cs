@@ -71,31 +71,17 @@ public sealed class WolverineOutboxPruningAndWalPressureTests : IntegrationTestB
 
         session.AllExceptions().ShouldBeEmpty();
 
-        // 2. Sample outbox envelope count immediately after execution
-        var incomingCount = await GetTableCountAsync("wolverine.wolverine_incoming_envelopes");
-        var outgoingCount = await GetTableCountAsync("wolverine.wolverine_outgoing_envelopes");
+        // 2. Every message must end as Handled, kept only for the idempotency window
+        // (KeepAfterMessageHandling, 5 minutes) and nothing may stay in the outbox.
+        const string unfinished =
+            "wolverine.wolverine_incoming_envelopes WHERE status <> 'Handled' OR keep_until IS NULL OR keep_until > now() + interval '5 minutes'";
+        (await WaitUntilEmptyAsync(unfinished)).ShouldBeTrue("Some messages were not handled or would be kept too long.");
+        (await WaitUntilEmptyAsync("wolverine.wolverine_outgoing_envelopes")).ShouldBeTrue("Some messages were not sent.");
+        (await GetTableCountAsync("wolverine.wolverine_incoming_envelopes")).ShouldBeGreaterThan(0);
 
-        Console.WriteLine($"[OUTBOX PRUNING] Immediate Envelope State -> Incoming: {incomingCount}, Outgoing: {outgoingCount}");
-
-        // 3. Allow Wolverine's durability agent sweeper to run pruning cycle (default interval: 5-10s)
-        var sw = Stopwatch.StartNew();
-        var pruned = false;
-
-        while (sw.Elapsed < TimeSpan.FromSeconds(25))
-        {
-            var currentIncoming = await GetTableCountAsync("wolverine.wolverine_incoming_envelopes");
-            var currentOutgoing = await GetTableCountAsync("wolverine.wolverine_outgoing_envelopes");
-
-            if (currentIncoming == 0 && currentOutgoing == 0)
-            {
-                pruned = true;
-                break;
-            }
-
-            await Task.Delay(1000);
-        }
-
-        Console.WriteLine($"[OUTBOX PRUNING] Post-Drain Envelope State -> Pruned Cleanly: {pruned} in {sw.Elapsed.TotalSeconds:F1}s");
+        // 3. Once the window has passed, the cleanup agent must delete them.
+        await ExpireHandledEnvelopesAsync();
+        var pruned = await WaitUntilEmptyAsync("wolverine.wolverine_incoming_envelopes");
 
         pruned.ShouldBeTrue(
             "Wolverine outbox tables failed to prune processed messages within the SLA window, leading to long-term table bloat.");
@@ -107,6 +93,27 @@ public sealed class WolverineOutboxPruningAndWalPressureTests : IntegrationTestB
         Console.WriteLine($"[WAL PRESSURE] Total WAL bytes generated for {messageBatchCount} transactions: {totalWalMb:F2} MB");
         totalWalMb.ShouldBeGreaterThan(0);
         totalWalMb.ShouldBeLessThan(100, "Excessive WAL generation detected; transaction volume is causing extreme disk write amplification.");
+    }
+
+    private async Task<bool> WaitUntilEmptyAsync(string source)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (await GetTableCountAsync(source) > 0)
+        {
+            if (elapsed.Elapsed > TimeSpan.FromSeconds(25)) return false;
+            await Task.Delay(250);
+        }
+
+        return true;
+    }
+
+    private async Task ExpireHandledEnvelopesAsync()
+    {
+        await using var connection = new NpgsqlConnection(Fixture.PostgresConnectionString);
+        await connection.OpenAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "UPDATE wolverine.wolverine_incoming_envelopes SET keep_until = now() - interval '1 second';";
+        await cmd.ExecuteNonQueryAsync();
     }
 
     private async Task<long> GetTableCountAsync(string qualifiedTableName)

@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Shipping.Application.Services;
+using Wolverine.Attributes;
+using Wolverine.Persistence;
 
 namespace NetCommerce.Shipping.Application.Handlers;
 
@@ -10,7 +12,8 @@ namespace NetCommerce.Shipping.Application.Handlers;
 ///     confirmation events back to the Ordering module.
 /// </summary>
 /// <remarks>
-///     Retries are handled globally via WolverineExtensions.cs error policies.
+///     A thrown error is retried by MessageRetryPolicy. A repeat finds the saved shipment and
+///     returns its label instead of booking a second one.
 /// </remarks>
 public sealed class OrderReadyForShippingHandler
 {
@@ -30,8 +33,9 @@ public sealed class OrderReadyForShippingHandler
     ///     Creates a shipping label via the courier adapter and publishes
     ///     either a ShipmentCreatedIntegrationEvent or ShipmentCreationFailedEvent.
     ///     Returns nothing when the shop ships by hand.
-    ///     Wolverine handles retries automatically via global error policy.
     /// </summary>
+    // Lightweight: do not hold a database transaction open during the courier call.
+    [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]
     public async Task<object?> Handle(
         OrderReadyForShipping @event,
         CancellationToken cancellationToken)

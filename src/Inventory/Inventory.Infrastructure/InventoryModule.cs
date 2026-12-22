@@ -17,8 +17,7 @@ public static class InventoryModule
 {
     public static IServiceCollection AddInventoryModule(this IServiceCollection services, IConfiguration configuration)
     {
-        // Database - pooled (Inventory high contention: 25). Total 130/pod → 390 for 3 pods → max_connections ≥400
-        services.AddPooledKernelDbContext<InventoryDbContext>(configuration, "InventoryDb", maxPoolSize: 25);
+        services.AddPooledKernelDbContext<InventoryDbContext>(configuration, maxPoolSize: 15);
 
         // Repositories
         services.AddScoped<IStockRepository, StockRepository>();

@@ -38,16 +38,16 @@ public static class DeadLetterQueueExtensions
     /// </summary>
     public static IServiceCollection AddDeadLetterQueueMonitor(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        string connectionString)
     {
         // Bind configuration
         services.AddOptions<DeadLetterQueueMonitorOptions>()
             .Bind(configuration.GetSection(DeadLetterQueueMonitorOptions.SectionName))
             .PostConfigure(options =>
             {
-                // Default to primary connection string if not explicitly configured
-                options.ConnectionString ??= configuration.GetConnectionString("DefaultConnection")
-                    ?? configuration.GetConnectionString("OrderingDb");
+                // The dead letters live next to the inbox and outbox, in the application database.
+                options.ConnectionString ??= connectionString;
             })
             .ValidateOnStart();
 

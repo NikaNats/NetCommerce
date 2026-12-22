@@ -23,8 +23,7 @@ public static class ShippingModule
     /// </summary>
     public static IServiceCollection AddShippingModule(this IServiceCollection services, IConfiguration configuration)
     {
-        // Database - pooled strict limits (Shipping low write: 15)
-        services.AddPooledKernelDbContext<ShippingDbContext>(configuration, "ShippingDb", maxPoolSize: 15);
+        services.AddPooledKernelDbContext<ShippingDbContext>(configuration, maxPoolSize: 5);
 
         // Repository
         services.AddScoped<IShipmentRepository, ShipmentRepository>();

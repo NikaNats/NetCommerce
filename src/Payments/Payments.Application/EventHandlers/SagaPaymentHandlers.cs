@@ -6,6 +6,7 @@ using NetCommerce.Payments.Application.Gateways;
 using NetCommerce.Payments.Domain.Transactions;
 using Wolverine;
 using Wolverine.Attributes;
+using Wolverine.Persistence;
 
 namespace NetCommerce.Payments.Application.EventHandlers;
 
@@ -22,7 +23,8 @@ public static class SagaPaymentHandlers
     ///     <see cref="PaymentInitiated"/> and continues only when the webhook confirms the money.
     ///     Otherwise a crash right after the charge would leave a customer charged with no order.
     /// </summary>
-    [Transactional]
+    // Lightweight: do not hold a database transaction open during the provider call.
+    [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]
     public static async Task<object> Handle(
         RequestPaymentCommand command,
         IPaymentGateway paymentGateway,
@@ -111,7 +113,8 @@ public static class SagaPaymentHandlers
     ///     event. Every failure except cancellation is reported as <see cref="RefundFailed"/>,
     ///     so the saga escalates to manual intervention instead of waiting forever.
     /// </summary>
-    [Transactional]
+    // Lightweight: do not hold a database transaction open during the provider call.
+    [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]
     public static async Task<object> Handle(
         RefundPaymentCommand command,
         IPaymentGateway paymentGateway,

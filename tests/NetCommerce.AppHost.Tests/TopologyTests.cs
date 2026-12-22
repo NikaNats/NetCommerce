@@ -50,8 +50,7 @@ public class TopologyTests
         var api = model.Resources.Single(r => r.Name == "netcommerce-api");
 
         // Verify logical database resources exist (created by .AddDatabase)
-        var catalogDb = model.Resources.OfType<PostgresDatabaseResource>().Single(r => r.Name == "CatalogDb");
-        var orderingDb = model.Resources.OfType<PostgresDatabaseResource>().Single(r => r.Name == "OrderingDb");
+        var database = model.Resources.OfType<PostgresDatabaseResource>().Single(r => r.Name == "netcommerce-db");
 
         // =====================================================================
         // Assert 2: Verify API Dependencies (References)
@@ -64,8 +63,7 @@ public class TopologyTests
             .ToList();
 
         // The API must reference the *logical database*, not just the postgres container
-        Assert.Contains(catalogDb, dependencies);
-        Assert.Contains(orderingDb, dependencies);
+        Assert.Contains(database, dependencies);
 
         // The API must reference Redis, Seq, and Keycloak
         Assert.Contains(redis, dependencies);
@@ -149,7 +147,7 @@ public class TopologyTests
 
         // Assert
         // Check for Standard Aspire Connection Strings
-        Assert.Contains(envVars, kvp => kvp.Key == "ConnectionStrings__CatalogDb");
+        Assert.Contains(envVars, kvp => kvp.Key == "ConnectionStrings__DefaultConnection");
         Assert.Contains(envVars, kvp => kvp.Key == "ConnectionStrings__redis");
 
         // Check for Custom Environment Variables

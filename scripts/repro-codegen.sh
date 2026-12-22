@@ -30,9 +30,7 @@ echo "=== (Meilisearch cleared; DB connection strings supplied) ==="
 # broke the image — so supply one to reproduce the real failure point.
 out=$(cd "$API_DIR" && \
   ConnectionStrings__meilisearch="" \
-  ConnectionStrings__CatalogDb="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=catalog" \
-  ConnectionStrings__OrderingDb="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=ordering" \
-  ConnectionStrings__postgres="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!" \
+  ConnectionStrings__DefaultConnection="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!" \
   ASPNETCORE_ENVIRONMENT=Development \
   timeout 600 dotnet run --no-launch-profile -- codegen write 2>&1)
 code=$?

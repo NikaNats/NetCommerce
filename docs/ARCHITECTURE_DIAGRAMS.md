@@ -267,12 +267,12 @@ Stripe                     API                        Payments              Orde
 │  │  PostgreSQL  │    │    Redis     │    │      Keycloak        │   │
 │  │  (persistent)│    │  (persistent)│    │    (persistent)      │   │
 │  │              │    │              │    │  realm: netcommerce   │   │
-│  │  ┌─CatalogDb│    │  RedisInsight│    │  token-exchange      │   │
-│  │  ├─OrderingDb│    └──────────────┘    │  fine-grained-authz  │   │
-│  │  ├─Inventory │                        └──────────────────────┘   │
-│  │  ├─PaymentsDb│    ┌──────────────┐    ┌──────────────────────┐   │
-│  │  ├─ShippingDb│    │ MeiliSearch  │    │     Azurite          │   │
-│  │  └─KeycloakDb│    │  (persistent)│    │  Blob:10000          │   │
+│  │ netcommerce: │    │  RedisInsight│    │  token-exchange      │   │
+│  │  a schema per│    └──────────────┘    │  fine-grained-authz  │   │
+│  │  module and  │                        └──────────────────────┘   │
+│  │  "wolverine" │    ┌──────────────┐    ┌──────────────────────┐   │
+│  │              │    │ MeiliSearch  │    │     Azurite          │   │
+│  │ keycloak     │    │  (persistent)│    │  Blob:10000          │   │
 │  │              │    │              │    │  Queue:10001         │   │
 │  │  PgAdmin:5050│    └──────────────┘    │  Table:10002         │   │
 │  └──────────────┘                        └──────────────────────┘   │
@@ -285,7 +285,7 @@ Stripe                     API                        Payments              Orde
 │                                                                      │
 │  ┌──────────────────────────────────────────────────────────────┐    │
 │  │                    NetCommerce.Api                            │    │
-│  │  References: CatalogDb, OrderingDb, InventoryDb, PaymentsDb │    │
+│  │  References: netcommerce database,                          │    │
 │  │              redis, blobs, seq, meilisearch, keycloak       │    │
 │  │  Health: /health/ready                                       │    │
 │  └──────────────────────────────────────────────────────────────┘    │
@@ -295,17 +295,14 @@ Stripe                     API                        Payments              Orde
 ## Database Schema Isolation
 
 ```
-PostgreSQL Instance
+PostgreSQL database "netcommerce"
 ├── catalog schema
 │   ├── Products
 │   ├── Categories
 │   └── ProductImages
 ├── ordering schema
 │   ├── Orders
-│   ├── OrderItems
-│   ├── wolverine_incoming_envelopes
-│   ├── wolverine_outgoing_envelopes
-│   └── wolverine_saga_state (OrderFulfillmentSaga)
+│   └── OrderItems
 ├── inventory schema
 │   ├── Stocks
 │   └── StockReservations
@@ -315,10 +312,15 @@ PostgreSQL Instance
 ├── shipping schema
 │   ├── Shipments
 │   └── ShipmentItems
-└── finance schema
-    ├── FinancialAuditEntries
-    ├── ReconciliationSessions
-    └── ReconciliationDiscrepancies
+├── finance schema
+│   ├── FinancialAuditEntries
+│   ├── ReconciliationSessions
+│   └── ReconciliationDiscrepancies
+└── wolverine schema (shared by all modules)
+    ├── wolverine_incoming_envelopes
+    ├── wolverine_outgoing_envelopes
+    ├── wolverine_dead_letters
+    └── orderfulfillmentsaga_saga
 ```
 
 No cross-schema foreign keys. Cross-module data access occurs only through Wolverine messaging.
@@ -335,7 +337,7 @@ No cross-schema foreign keys. Cross-module data access occurs only through Wolve
                     ┌────────▼──────────┐
                     │ Fetch Internal     │
                     │ Completed Txns     │
-                    │ (PaymentsDb)       │
+                    │ (payments schema)  │
                     └────────┬──────────┘
                              │
                     ┌────────▼──────────┐

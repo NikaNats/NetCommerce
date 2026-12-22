@@ -15,6 +15,7 @@ namespace NetCommerce.Ordering.Infrastructure.Handlers;
 ///     it, so the quoted total is the total that gets charged.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetOrderQuoteHandler
 {
     public static async Task<Result<OrderQuoteDto>> HandleAsync(

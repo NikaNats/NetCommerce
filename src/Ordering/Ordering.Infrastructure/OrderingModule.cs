@@ -23,8 +23,7 @@ public static class OrderingModule
 {
     public static IServiceCollection AddOrderingModule(this IServiceCollection services, IConfiguration configuration)
     {
-        // Database - pooled strict limits (Ordering: 20). See NpgsqlPoolingExtensions sizing formula.
-        services.AddPooledKernelDbContext<OrderingDbContext>(configuration, "OrderingDb", maxPoolSize: 20);
+        services.AddPooledKernelDbContext<OrderingDbContext>(configuration, maxPoolSize: 15);
 
         // Repositories
         services.AddScoped<IOrderRepository, OrderRepository>();

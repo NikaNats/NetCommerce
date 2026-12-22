@@ -208,7 +208,9 @@ public sealed class DeadLetterQueueMonitor : BackgroundService, IHealthCheck
 
     /// <summary>
     ///     Health check implementation for the DLQ monitor.
-    ///     Returns Degraded if DLQ has messages, Unhealthy if above threshold.
+    ///     Degraded when the DLQ has messages; the registered failure status (also Degraded)
+    ///     above the threshold. Never Unhealthy: every pod reads the same queue, so failing
+    ///     readiness would take the whole API out of rotation over a few dead letters.
     /// </summary>
     public Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,
@@ -235,7 +237,8 @@ public sealed class DeadLetterQueueMonitor : BackgroundService, IHealthCheck
 
         if (_lastState.TotalCount >= _options.AlertThreshold)
         {
-            return Task.FromResult(HealthCheckResult.Unhealthy(
+            return Task.FromResult(new HealthCheckResult(
+                context.Registration.FailureStatus,
                 $"DLQ has {_lastState.TotalCount} messages (threshold: {_options.AlertThreshold})",
                 data: data));
         }

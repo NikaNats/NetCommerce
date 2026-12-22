@@ -5,7 +5,8 @@ namespace NetCommerce.Inventory.Infrastructure.BackgroundJobs;
 
 /// <summary>
 /// Health check that reflects ReservationCleanupJob state.
-/// Unhealthy when circuit breaker tripped (ConsecutiveFailures >= 3).
+/// Degraded when the circuit breaker tripped (ConsecutiveFailures >= 3): the pod can still
+/// serve requests, so a failing background job must not take it out of rotation.
 /// </summary>
 public sealed class CleanupJobHealthCheck : IHealthCheck
 {
@@ -16,7 +17,7 @@ public sealed class CleanupJobHealthCheck : IHealthCheck
     {
         if (_state.IsDegraded)
         {
-            return Task.FromResult(HealthCheckResult.Unhealthy(
+            return Task.FromResult(HealthCheckResult.Degraded(
                 "Reservation cleanup is failing",
                 data: new Dictionary<string, object>
                 {

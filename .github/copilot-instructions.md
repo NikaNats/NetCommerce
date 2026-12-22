@@ -2,7 +2,7 @@
 
 ## Architecture Overview
 
-NetCommerce is a **Modular Monolith** built with .NET 10 and Aspire 13.1, implementing DDD principles with Clean Architecture. Each bounded context (Catalog, Ordering, Inventory, Payments, Shipping, Media, Basket, Finance) has its own database and communicates via **Wolverine** for messaging.
+NetCommerce is a **Modular Monolith** built with .NET 10 and Aspire 13.1, implementing DDD principles with Clean Architecture. Each bounded context (Catalog, Ordering, Inventory, Payments, Shipping, Media, Basket, Finance) has its own schema in one shared PostgreSQL database and communicates via **Wolverine** for messaging.
 
 ### Module Structure Pattern
 ```

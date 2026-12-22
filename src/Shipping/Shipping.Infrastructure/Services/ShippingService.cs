@@ -288,8 +288,10 @@ public sealed class ShippingService : IShippingService
                 shipment.Id, shipment.TrackingNumber, status.StatusDescription);
         }
 
+        // Not saved here: the handler pipeline saves it together with the event returned below.
+        // Saving first would lose the event if the process stopped in between, because a repeat
+        // skips a shipment that is already delivered.
         var delivered = shipment.ApplyTrackingUpdate(inTransit, status.IsDelivered);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (!delivered)
             return null;

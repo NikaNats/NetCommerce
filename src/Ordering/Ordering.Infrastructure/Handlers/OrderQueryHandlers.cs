@@ -16,6 +16,7 @@ namespace NetCommerce.Ordering.Infrastructure.Handlers;
 ///     Presentation dispatches these via the bus and never touches persistence.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetOrderByIdHandler
 {
     public static async Task<Result<OrderDetailsDto>> HandleAsync(
@@ -40,6 +41,7 @@ public static class GetOrderByIdHandler
 
 /// <summary>The signed-in customer's own orders.</summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetCustomerOrdersHandler
 {
     public static async Task<Result<PagedResult<OrderSummaryDto>>> HandleAsync(
@@ -53,6 +55,7 @@ public static class GetCustomerOrdersHandler
 
 /// <summary>Every order, for the shop's own staff.</summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetShopOrdersHandler
 {
     public static async Task<Result<PagedResult<OrderSummaryDto>>> HandleAsync(
@@ -82,6 +85,7 @@ public static class GetShopOrdersHandler
 
 /// <summary>One order with its delivery address, for the shop's own staff.</summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetShopOrderHandler
 {
     public static async Task<Result<AdminOrderDetailsDto>> HandleAsync(
@@ -169,6 +173,7 @@ internal static class OrderProjections
 }
 
 [WolverineHandler]
+[NonTransactional]
 public static class GetOrderOwnerHandler
 {
     public static async Task<Result<Guid>> HandleAsync(
@@ -186,6 +191,7 @@ public static class GetOrderOwnerHandler
 }
 
 [WolverineHandler]
+[NonTransactional]
 public static class GetStuckSagasHandler
 {
     public static async Task<Result<IReadOnlyList<StuckSagaInfoDto>>> HandleAsync(

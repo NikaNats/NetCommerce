@@ -33,7 +33,6 @@ public class RestockOrderInventoryHandler
             if (productIds.Length == 0)
             {
                 logger.LogInformation("No confirmed reservations to restock for Order {OrderId}.", command.OrderId);
-                await db.Database.RollbackTransactionAsync(ct);
                 return;
             }
 

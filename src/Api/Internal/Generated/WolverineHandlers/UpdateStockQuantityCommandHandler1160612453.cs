@@ -19,45 +19,51 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: Microsoft.EntityFrameworkCore.DbContextOptions"1[NetCommerce.Inventory.Infrastructure.Persistence.InventoryDbContext] Lifetime: Scoped ImplementationFactory: ?.?
             * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Inventory.Infrastructure.Persistence.InventoryDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var inventoryDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Inventory.Infrastructure.Persistence.InventoryDbContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var updateStockQuantityCommand = (NetCommerce.Inventory.Application.Stock.Commands.UpdateStockQuantityCommand)context.Envelope.Message;
 
             
-            // GH-3291: enroll the DbContext & IMessagingContext in the outbox so cascaded messages buffer
-            // and flush AFTER SaveChangesAsync commits. No explicit transaction is started (Lightweight mode).
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(inventoryDbContext, context);
+            // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(inventoryDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Inventory.Infrastructure.Handlers.UpdateStockQuantityHandler");
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Inventory.Infrastructure.Handlers.UpdateStockQuantityHandler");
-            
-            // The actual message execution
-            var outgoing1 = await NetCommerce.Inventory.Infrastructure.Handlers.UpdateStockQuantityHandler.HandleAsync(updateStockQuantityCommand, inventoryDbContext, cancellation).ConfigureAwait(false);
-
-            
-            // Outgoing, cascaded message
-            await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
-
-            // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
-            foreach (var scraper in domainEventScraperIEnumerable)
+            // Start the actual database transaction if one does not already exist
+            if (inventoryDbContext.Database.CurrentTransaction == null)
             {
-                await scraper.ScrapeEvents(inventoryDbContext, context).ConfigureAwait(false);
+                await inventoryDbContext.Database.BeginTransactionAsync(cancellation).ConfigureAwait(false);
             }
 
-            
-            // Added by EF Core Transaction Middleware
-            var result_of_SaveChangesAsync = await inventoryDbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
-
-            // An unmapped DbContext writes envelopes with raw ADO inside a transaction it opens itself
-            if (inventoryDbContext.Database.CurrentTransaction != null)
+            try
             {
-                await inventoryDbContext.Database.CommitTransactionAsync(cancellation).ConfigureAwait(false);
+                Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Inventory.Infrastructure.Handlers.UpdateStockQuantityHandler");
+                Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Inventory.Infrastructure.Handlers.UpdateStockQuantityHandler");
+                
+                // The actual message execution
+                var outgoing1 = await NetCommerce.Inventory.Infrastructure.Handlers.UpdateStockQuantityHandler.HandleAsync(updateStockQuantityCommand, inventoryDbContext, cancellation).ConfigureAwait(false);
+
+                
+                // Outgoing, cascaded message
+                await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+
+                
+                // Added by EF Core Transaction Middleware
+                var result_of_SaveChangesAsync = await inventoryDbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
+
+                // Commit the EF Core transaction before writing the response (GH-2917). The outbox flush follows in its own frame (GH-4742)
+                await efCoreEnvelopeTransaction.CommitAsync(cancellation, flushOutgoingMessages: false).ConfigureAwait(false);
+                // GH-2917/GH-4742: flush the outbox after the commit and before the response is written
+                await Wolverine.EntityFrameworkCore.EfCoreOutboxFlushing.FlushOutgoingMessagesAsync(context).ConfigureAwait(false);
+            }
+            catch (System.Exception)
+            {
+                await efCoreEnvelopeTransaction.RollbackAsync().ConfigureAwait(false);
+                throw;
             }
         }
     }

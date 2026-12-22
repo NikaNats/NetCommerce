@@ -25,10 +25,7 @@ Aspire injects these automatically in development:
 
 | Variable | Source |
 |---|---|
-| `ConnectionStrings__CatalogDb` | PostgreSQL container |
-| `ConnectionStrings__OrderingDb` | PostgreSQL container |
-| `ConnectionStrings__InventoryDb` | PostgreSQL container |
-| `ConnectionStrings__PaymentsDb` | PostgreSQL container |
+| `ConnectionStrings__DefaultConnection` | PostgreSQL container |
 | `ConnectionStrings__redis` | Redis container |
 | `ConnectionStrings__blobs` | Azurite container |
 | `ConnectionStrings__seq` | Seq container |
@@ -97,12 +94,7 @@ docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
 
 | Variable | Description | Example |
 |---|---|---|
-| `ConnectionStrings__CatalogDb` | Catalog database | `Host=pg;Database=catalog;...` |
-| `ConnectionStrings__OrderingDb` | Ordering database (also hosts the Wolverine outbox) | `Host=pg;Database=ordering;...` |
-| `ConnectionStrings__InventoryDb` | Inventory database | `Host=pg;Database=inventory;...` |
-| `ConnectionStrings__PaymentsDb` | Payments database | `Host=pg;Database=payments;...` |
-| `ConnectionStrings__FinanceDb` | Finance database | `Host=pg;Database=finance;...` |
-| `ConnectionStrings__ShippingDb` | Shipping database | `Host=pg;Database=shipping;...` |
+| `ConnectionStrings__DefaultConnection` | The one application database (see [One database](#one-database)) | `Host=pg;Database=netcommerce;...` |
 | `ConnectionStrings__Redis` | Redis (basket, BFF sessions, Data Protection ring) | `redis:6379` |
 | `ConnectionStrings__blobs` | Azure Blob Storage. Selects the Azure driver; when unset the S3 driver activates and `Storage__Endpoint` + keys + `Storage__CdnBaseUrl` are required instead | Azure connection string |
 | `ConnectionStrings__meilisearch` | MeiliSearch URL (key enforced separately) | `http://meilisearch:7700` |
@@ -130,43 +122,72 @@ docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
 | `Finance__Alerting__FinanceAlertEmail` | — | Alert recipient |
 | `Finance__Alerting__PagerDutyRoutingKey` | — | PagerDuty integration (empty = log-only) |
 
+## One database
+
+All modules share one PostgreSQL database. Each module has a schema of its own (`catalog`, `ordering`,
+`inventory`, `payments`, `finance`, `shipping`), and Wolverine keeps its inbox, outbox, dead letters and
+sagas in the `wolverine` schema. Sharing the database lets a handler commit its data and its messages in
+one transaction, so a crash cannot lose a message. Modules still do not read each other's tables.
+
+Only `ConnectionStrings__DefaultConnection` is read. The former per-module names (`CatalogDb`,
+`OrderingDb`, `InventoryDb`, `PaymentsDb`, `FinanceDb`, `ShippingDb`) stop the API at startup, so that a
+leftover setting cannot make it run on an empty database.
+
+### Connections
+
+A pod opens at most 90 connections: Catalog 20, Ordering 15, Inventory 15, Payments 10, Finance 5,
+Shipping 5, messaging 18 and the dead letter monitor 2. Each pool has its own `application_name`
+(`netcommerce-ordering`, `netcommerce-messaging`, …) in `pg_stat_activity`. PostgreSQL's
+`max_connections` must cover 90 times the maximum number of pods, plus one more pod during a rollout:
+1000 for the 10 replicas in `infra/kubernetes/api-deployment.yaml`. Wolverine uses session-level advisory
+locks, so a PgBouncer in between must use session pooling, not transaction pooling.
+
+### Moving from six databases to one
+
+Only for an installation that already runs with one database per module. Try it on a copy first.
+
+1. Stop all API pods, so that nothing writes during the move. Back up all six databases.
+2. Create an empty database and copy each module's schema into it. Ordering also carries `wolverine`,
+   where the running sagas are:
+
+   ```bash
+   createdb netcommerce
+   for module in catalog inventory payments finance shipping; do
+     pg_dump --schema="$module" "$module" | psql -v ON_ERROR_STOP=1 --single-transaction netcommerce
+   done
+   pg_dump --schema=ordering --schema=wolverine ordering | psql -v ON_ERROR_STOP=1 --single-transaction netcommerce
+   ```
+
+3. Replace the six connection strings with `ConnectionStrings__DefaultConnection`.
+4. Run the API once with `--migrate-only`, then start the pods.
+5. Look for tables named `*_retired`. The migration drops the old per-module envelope tables when they are
+   empty and renames them when they still hold messages, because those may never have been handled:
+
+   ```sql
+   SELECT schemaname, tablename FROM pg_tables WHERE tablename LIKE 'wolverine%_retired';
+   ```
+
+   Compare their rows with the orders and payments they belong to, then drop the tables.
+
 ## Database Migrations
 
 ### Development (Automatic)
 
-In development, EF Core migrations run automatically on startup for all six schemas:
+In development the API migrates the database on startup: the six module schemas, then Wolverine's tables.
 
-```csharp
-// Program.cs (development only)
-await app.MigrateDatabaseAsync<CatalogDbContext>();
-await app.MigrateDatabaseAsync<OrderingDbContext>();
-await app.MigrateDatabaseAsync<InventoryDbContext>();
-await app.MigrateDatabaseAsync<PaymentsDbContext>();
-await app.MigrateDatabaseAsync<FinanceDbContext>();
-await app.MigrateDatabaseAsync<ShippingDbContext>();
-```
+### Production
 
-### Production (Manual)
+Run the API image once with `--migrate-only` before the rollout
+(`infra/kubernetes/migrate-job.yaml`). It applies the same migrations, creates or upgrades Wolverine's
+tables, and exits with an error if any migration is still pending.
 
-Run migrations as a separate step before deployment:
-
-```powershell
-# Generate migration script
-dotnet ef migrations script --project src/Catalog/Catalog.Infrastructure --context CatalogDbContext --idempotent -o migrations/catalog.sql
-
-# Apply to production
-psql -h prod-postgres -U admin -d netcommerce -f migrations/catalog.sql
-```
-
-**Wolverine Tables:**
-
-Wolverine creates its own tables (`wolverine_incoming_envelopes`, `wolverine_outgoing_envelopes`, saga state tables) in the `ordering` schema. These are managed automatically by Wolverine — do not modify manually.
+Wolverine owns the tables in the `wolverine` schema. Do not change them by hand.
 
 ## Health Checks
 
 | Endpoint | Purpose | Checks |
 |---|---|---|
-| `GET /health/ready` | Readiness probe | PostgreSQL, Redis, MeiliSearch connectivity |
+| `GET /health/ready` | Readiness probe | PostgreSQL and Redis must answer. Keycloak, dead letters and the reservation cleanup job only report `Degraded`, which stays 200, because taking every pod out of rotation would not repair them |
 | `GET /health/live` | Liveness probe | Process alive |
 
 ### Kubernetes Probes

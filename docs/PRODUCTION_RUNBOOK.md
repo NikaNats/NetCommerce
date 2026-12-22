@@ -116,12 +116,7 @@ Copy the actual values from the **Aspire dashboard → resources → connection 
 ```powershell
 docker run -d --name netcommerce-prod `
   -p 8080:8080 `
-  -e "ConnectionStrings__CatalogDb=Host=host.docker.internal;Port=<pg-port>;Database=catalog;Username=postgres;Password=<pwd>" `
-  -e "ConnectionStrings__OrderingDb=Host=host.docker.internal;Port=<pg-port>;Database=ordering;Username=postgres;Password=<pwd>" `
-  -e "ConnectionStrings__InventoryDb=Host=host.docker.internal;Port=<pg-port>;Database=inventory;Username=postgres;Password=<pwd>" `
-  -e "ConnectionStrings__PaymentsDb=Host=host.docker.internal;Port=<pg-port>;Database=payments;Username=postgres;Password=<pwd>" `
-  -e "ConnectionStrings__FinanceDb=Host=host.docker.internal;Port=<pg-port>;Database=finance;Username=postgres;Password=<pwd>" `
-  -e "ConnectionStrings__ShippingDb=Host=host.docker.internal;Port=<pg-port>;Database=shipping;Username=postgres;Password=<pwd>" `
+  -e "ConnectionStrings__DefaultConnection=Host=host.docker.internal;Port=<pg-port>;Database=netcommerce;Username=postgres;Password=<pwd>" `
   -e "ConnectionStrings__redis=host.docker.internal:<redis-port>" `
   -e "ConnectionStrings__blobs=DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=<azurite-key>;BlobEndpoint=http://host.docker.internal:10000/devstoreaccount1;" `
   -e "ConnectionStrings__meilisearch=http://host.docker.internal:<meili-port>" `
@@ -139,8 +134,8 @@ docker run -d --name netcommerce-prod `
   netcommerce-api-aot
 ```
 
-All six bounded-context databases are required — Finance/Shipping/Payments have
-no fallback resource and previously landed on `DefaultConnection` silently.
+All modules share the one database in `ConnectionStrings__DefaultConnection`; the
+former per-module names are refused at startup.
 `ConnectionStrings__blobs` selects the Azure driver; without it the S3/MinIO
 path activates and demands `Storage__Endpoint` + keys + `CdnBaseUrl` instead
 (fail-closed in Production). `Cors__AllowedOrigins__0` must be the storefront
@@ -271,7 +266,7 @@ Watch it live:
 |---|---|
 | **Aspire dashboard** | Distributed traces across all modules, per-request |
 | **Seq** | Structured JSON logs, `CorrelationId` on every line |
-| **PgAdmin → ordering schema** | `wolverine_outgoing_envelopes` (outbox), saga state tables |
+| **PgAdmin → wolverine schema** | `wolverine_outgoing_envelopes` (outbox), `wolverine_incoming_envelopes` (inbox), saga state tables |
 | **PgAdmin → payments schema** | `processed_webhook_events` (webhook idempotency) |
 | **PgAdmin → inventory schema** | `stocks` + `stock_reservations` (Active → PendingPayment → Confirmed/Released) |
 | **SignalR** `/api/messages` | Real-time order status pushes |
@@ -286,15 +281,15 @@ Admin endpoints need `AdminElevated` = admin role + `X-Admin-Api-Key: <your key>
 When it's running "like prod", these are the properties I'd sign off on:
 
 - ✅ Cold start ~80 ms (Linux), container ~468MB with ICU, non-root, no shell (chiseled-extra)
-- ✅ `/health/ready` gates K8s readiness with real dependency checks (6 bounded-context DBs, Redis, Keycloak discovery); `/health/live` stays dependency-free (also `/health/alive` alias for compat)
+- ✅ `/health/ready` gates K8s readiness with PostgreSQL and Redis; a Keycloak outage only reports `Degraded`, so the shop stays open; `/health/live` stays dependency-free (also `/health/alive` alias for compat)
 - ✅ All inter-module traffic through Wolverine **transactional outbox** (at-least-once, idempotent handlers)
 - ✅ Payments are **webhook-first** — API never trusts synchronous charge responses (prevents ghost charges)
 - ✅ T+1 reconciliation engine detects `MissingInternal` (ghost charge) / `AmountMismatch` / `MissingExternal`, publishes `CriticalFinancialAlert`
 - ✅ Idempotency: orders require `X-Idempotency-Key` (GUID); webhooks deduplicated via `ON CONFLICT DO NOTHING`
 - ✅ Rate limiting: Global 100/min, `AuthStrict` 5/min, `AdminStrict` 10/min, `PerUser` token bucket (now with `ForwardedHeaders` + `GetRateLimitPartitionKey` for ALB/IPv6)
-- ✅ Inventory: `SELECT ... FOR UPDATE` pessimistic locking, deterministic ordering, no overselling under concurrency, plus `ReservationCleanupJob` circuit breaker → `CleanupJobHealthCheck` → readiness fail
+- ✅ Inventory: `SELECT ... FOR UPDATE` pessimistic locking, deterministic ordering, no overselling under concurrency, plus `ReservationCleanupJob` circuit breaker → `CleanupJobHealthCheck` → `Degraded`
 - ✅ Right to erasure: `POST /api/admin/customers/{id}/erase-personal-data` scrubs closed orders, shipments and basket (see §7)
-- ✅ Fail-closed on missing infra (Redis down → no un-locked reservations) and `NpgsqlPoolingExtensions` strict pools (130/pod → 390/3pods → `max_connections` 400 or PgBouncer)
+- ✅ Fail-closed on missing infra (Redis down → no un-locked reservations) and `NpgsqlPoolingExtensions` strict pools (90/pod, see [DEPLOYMENT.md](DEPLOYMENT.md#connections))
 
 ---
 
@@ -307,8 +302,8 @@ Local `docker run` above proves the artifact; this is how it ships:
    build as a gate, and refuses any test/mock bypass flag in the release path.
    Images land in GHCR, never `:latest`.
 2. **Secrets.** Copy `infra/kubernetes/secrets.example.yaml` to your secret
-   manager (External Secrets preferred — never commit values). All six
-   databases, Redis, blobs-or-S3, Meili (+master key), Keycloak, Stripe,
+   manager (External Secrets preferred — never commit values). The
+   database, Redis, blobs-or-S3, Meili (+master key), Keycloak, Stripe,
    mailer, PagerDuty. The API fails closed naming the missing value.
 3. **Prod realm.** `SHOP_ORIGIN=https://shop.example.com node
    tools/keycloak/build-prod-realm.mjs` derives the import from the dev realm
@@ -321,7 +316,7 @@ Local `docker run` above proves the artifact; this is how it ships:
    config, secrets), run the migrate Job to completion (`--migrate-only`
    fails the JOB on leftover pending migrations — the deploy stops there),
    then roll the API and web Deployments. Readiness (`/health/ready`, now
-   backed by per-DB + Redis + Keycloak checks) gates traffic; liveness stays
+   backed by the PostgreSQL and Redis checks) gates traffic; liveness stays
    dependency-free.
 5. **Recover search after a Meili loss.** `POST /api/admin/search/rebuild`
    (AdminElevated + AdminStrict, 10-min timeout) reprojects every product from

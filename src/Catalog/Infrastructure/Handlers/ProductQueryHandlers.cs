@@ -14,6 +14,7 @@ namespace NetCommerce.Catalog.Infrastructure.Handlers;
 ///     Wolverine handler for GetProductByIdQuery.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetProductByIdHandler
 {
     public static async Task<Result<ProductDto>> HandleAsync(
@@ -52,6 +53,7 @@ public static class GetProductByIdHandler
 ///     Wolverine handler for GetProductBySlugQuery.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetProductBySlugHandler
 {
     public static async Task<Result<ProductDto>> HandleAsync(
@@ -85,6 +87,7 @@ public static class GetProductBySlugHandler
 ///     filters and server-side pagination.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class SearchProductsHandler
 {
     public static async Task<Result<PagedResult<ProductListItemDto>>> HandleAsync(
@@ -154,6 +157,7 @@ public static class SearchProductsHandler
 ///     Wolverine handler for <see cref="GetProductOwnerQuery" />.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetProductOwnerHandler
 {
     public static async Task<Result<ProductOwner>> HandleAsync(

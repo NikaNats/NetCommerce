@@ -37,7 +37,7 @@ public class OrderNotificationHandler
 
     /// <summary>
     ///     Wolverine automatically executes this via the Outbox after the order transaction commits.
-    ///     If this fails, Wolverine will retry (3 attempts by default) and eventually move to dead letter queue.
+    ///     If this fails, MessageRetryPolicy retries it and finally moves it to the dead letter queue.
     /// </summary>
     public async Task Handle(OrderPlacedIntegrationEvent @event, CancellationToken cancellationToken)
     {

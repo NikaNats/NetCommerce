@@ -22,15 +22,11 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-CS_CATALOG="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=catalog"
-CS_ORDERING="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=ordering"
 CS_POSTGRES="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!"
 
 run_migrate() {
   (cd src/Api && \
-    ConnectionStrings__CatalogDb="$CS_CATALOG" \
-    ConnectionStrings__OrderingDb="$CS_ORDERING" \
-    ConnectionStrings__postgres="$CS_POSTGRES" \
+    ConnectionStrings__DefaultConnection="$CS_POSTGRES" \
     ConnectionStrings__Redis="127.0.0.1:6379" \
     ConnectionStrings__meilisearch="http://127.0.0.1:7700" \
     ASPNETCORE_ENVIRONMENT="${1:-}" \

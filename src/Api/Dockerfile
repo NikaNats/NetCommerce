@@ -35,9 +35,7 @@ WORKDIR /src/src/Api
 # CRITICAL: Design-Time Isolation for Wolverine Source Code Generation
 # Wolverine's AOT support requires pre-generated handlers (TypeLoadMode.Static).
 # These dummy env vars prevent service startup/connection failures during 'codegen write'.
-ENV ConnectionStrings__OrderingDb="Host=dummy;Database=dummy;Username=dummy;Password=dummy" \
-    ConnectionStrings__postgres="Host=dummy;Database=dummy;Username=dummy;Password=dummy" \
-    ConnectionStrings__NetCommerce="Host=dummy;Database=dummy;Username=dummy;Password=dummy" \
+ENV ConnectionStrings__DefaultConnection="Host=dummy;Database=dummy;Username=dummy;Password=dummy" \
     ConnectionStrings__Redis="dummy:6379" \
     Keycloak__Authority="http://dummy" \
     Keycloak__ClientId="dummy" \

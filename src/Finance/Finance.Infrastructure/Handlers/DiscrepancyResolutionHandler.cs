@@ -6,6 +6,7 @@ using NetCommerce.Domain.Shared;
 using NetCommerce.Domain.Shared.Events;
 using Wolverine;
 using Wolverine.Attributes;
+using Wolverine.Persistence;
 
 namespace NetCommerce.Finance.Infrastructure.Handlers;
 
@@ -20,7 +21,8 @@ public static class DiscrepancyResolutionHandler
     ///     Handle discrepancy resolution command.
     ///     Admin-in-the-loop corrections for financial discrepancies.
     /// </summary>
-    [Transactional]
+    // Lightweight: do not hold a database transaction open during the provider call.
+    [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]
     public static async Task Handle(
         ResolveDiscrepancyCommand command,
         IReconciliationSessionRepository sessionRepo,

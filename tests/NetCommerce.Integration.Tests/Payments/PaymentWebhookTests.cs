@@ -4,12 +4,15 @@ using JasperFx;
 using JasperFx.CommandLine;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using NetCommerce.Domain.Shared;
 using NetCommerce.Integration.Tests.Fixtures;
 using NetCommerce.Kernel.Application.Notifications;
 using NetCommerce.Kernel.Stripe;
+using NetCommerce.Payments.Domain.Transactions;
+using Npgsql;
 using NSubstitute;
 using Shouldly;
 using System;
@@ -20,7 +23,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Wolverine;
 
 namespace NetCommerce.Integration.Tests.Payments;
 
@@ -50,13 +52,7 @@ public class PaymentWebhookTests : IntegrationTestBase
             builder.UseSetting("AutoMigrate", "false");
 
             // Point all connection strings to Testcontainers
-            builder.UseSetting("ConnectionStrings:CatalogDb", fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:InventoryDb", fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:OrderingDb", fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:PaymentsDb", fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:FinanceDb", fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:ShippingDb", fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:postgres", fixture.PostgresConnectionString);
+            builder.UseSetting("ConnectionStrings:DefaultConnection", fixture.PostgresConnectionString);
             builder.UseSetting("ConnectionStrings:Redis", fixture.RedisConnectionString);
 
             builder.ConfigureServices(services =>
@@ -73,10 +69,6 @@ public class PaymentWebhookTests : IntegrationTestBase
 
                 // Register test doubles for external I/O
                 services.AddScoped<IAmazonS3>(_ => Substitute.For<IAmazonS3>());
-
-                // Mock IMessageBus for isolated signature testing
-                services.RemoveAll<IMessageBus>();
-                services.AddSingleton<IMessageBus>(Substitute.For<IMessageBus>());
 
                 services.AddScoped<IEmailProvider>(_ => Substitute.For<IEmailProvider>());
                 services.AddScoped<ITemplateEngine>(_ => Substitute.For<ITemplateEngine>());
@@ -103,21 +95,43 @@ public class PaymentWebhookTests : IntegrationTestBase
         await base.DisposeAsync();
     }
 
-    [Fact(Skip = "Covered by PaymentWebhookContractTests")]
-    public async Task WebhookEndpoint_ValidSignature_ShouldReturn200()
+    /// <summary>
+    ///     Stripe's confirmation must complete the payment and store the message that moves the
+    ///     order on, using the real bus on the migrated schema.
+    /// </summary>
+    [Fact]
+    public async Task WebhookEndpoint_ValidSignature_ShouldCompletePaymentAndPublishConfirmation()
     {
-        string paymentIntentId = "pi_test_123456789";
-        string webhookPayload = CreateStripeWebhookPayload("payment_intent.succeeded", paymentIntentId);
-        string signature = GenerateStripeSignature(webhookPayload, WebhookSecret);
+        string paymentIntentId = $"pi_{Guid.NewGuid():N}";
+        await using (var payments = Fixture.CreatePaymentsDbContext())
+        {
+            var payment = PaymentTransaction.Create(
+                Guid.NewGuid(), Money.Create(100m, "USD"), PaymentProvider.Stripe, $"key-{paymentIntentId}");
+            payment.SetExternalTransactionId(paymentIntentId);
+            payments.Transactions.Add(payment);
+            await payments.SaveChangesAsync();
+        }
 
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/stripe")
+        string webhookPayload = CreateStripeWebhookPayload("payment_intent.succeeded", paymentIntentId);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/stripe")
         {
             Content = new StringContent(webhookPayload, Encoding.UTF8, "application/json")
         };
-        request.Headers.Add("Stripe-Signature", signature);
+        request.Headers.Add("Stripe-Signature", GenerateStripeSignature(webhookPayload, WebhookSecret));
 
         HttpResponseMessage response = await _client.SendAsync(request);
+
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await using var db = Fixture.CreatePaymentsDbContext();
+        var completed = await db.Transactions.AsNoTracking().SingleAsync(t => t.ExternalTransactionId == paymentIntentId);
+        completed.Status.ShouldBe(PaymentStatus.Completed);
+
+        await using var connection = new NpgsqlConnection(Fixture.PostgresConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM wolverine.wolverine_incoming_envelopes WHERE message_type LIKE '%PaymentSucceeded'";
+        (await command.ExecuteScalarAsync()).ShouldBe(1L);
     }
 
     [Fact]

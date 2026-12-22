@@ -7,7 +7,7 @@ namespace NetCommerce.Catalog.Infrastructure.Persistence;
 
 /// <summary>
 ///     Design-time factory for <see cref="CatalogDbContext" /> (dotnet ef migrations).
-///     Reads the connection string from <c>ConnectionStrings__CatalogDb</c>,
+///     Reads the connection string from <c>ConnectionStrings__DefaultConnection</c>,
 ///     falling back to a local-dev default that is never contacted by
 ///     <c>migrations add</c> (model/snapshot generation only).
 /// </summary>
@@ -15,7 +15,7 @@ public sealed class CatalogDbContextFactory : IDesignTimeDbContextFactory<Catalo
 {
     public CatalogDbContext CreateDbContext(string[] args)
     {
-        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__CatalogDb")
+        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
             ?? "Host=localhost;Database=netcommerce;Username=postgres;Password=postgres";
         var options = new DbContextOptionsBuilder<CatalogDbContext>()
             .UseNpgsql(connectionString)

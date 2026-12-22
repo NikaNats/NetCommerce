@@ -43,7 +43,6 @@ public class LockInventoryForPaymentHandler
                 // Drop the partial locks: the pipeline's own SaveChanges would
                 // otherwise persist them next to the failure event.
                 db.ChangeTracker.Clear();
-                await db.Database.RollbackTransactionAsync(ct);
 
                 return (object)new InventoryReservationFailed(
                     command.OrderId,
