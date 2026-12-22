@@ -41,8 +41,10 @@ public class PaymentReconciliationJobTests
         IServiceProvider? mockScopeServiceProvider = Substitute.For<IServiceProvider>();
         mockScopeServiceProvider.GetService(typeof(IPaymentTransactionRepository))
             .Returns(_mockRepository);
-        mockScopeServiceProvider.GetService(typeof(IPaymentGateway))
-            .Returns(_mockGateway);
+        var gateways = Substitute.For<IPaymentGateways>();
+        gateways.For(PaymentProviderDomain.Stripe).Returns(_mockGateway);
+        mockScopeServiceProvider.GetService(typeof(IPaymentGateways))
+            .Returns(gateways);
         mockScopeServiceProvider.GetService(typeof(IMessageBus))
             .Returns(_mockBus);
 
@@ -214,7 +216,7 @@ public class PaymentReconciliationJobTests
     }
 
     [Fact]
-    public async Task ReconcilePayments_PaymentWithoutExternalId_ShouldSkip()
+    public async Task ReconcilePayments_PaymentWithoutExternalId_ShouldBeLookedUpByOrder()
     {
         // Arrange - Payment created but ProcessPaymentAsync failed before storing ExternalId
         var orderId = Guid.NewGuid();
@@ -237,8 +239,11 @@ public class PaymentReconciliationJobTests
 
         await (Task)method!.Invoke(job, new object[] { CancellationToken.None })!;
 
-        // Assert - Should log warning and not call gateway
+        // Assert - nothing to ask a status for; the payment is looked up by order instead
         await _mockGateway.DidNotReceive().GetPaymentStatusAsync(Arg.Any<string>());
+        await _mockBus.Received(1).InvokeAsync(
+            Arg.Is<ResolvePaymentOutcomeCommand>(c => c.OrderId == orderId && !c.GiveUp),
+            Arg.Any<CancellationToken>());
 
         _mockLogger.Received().Log(
             LogLevel.Warning,

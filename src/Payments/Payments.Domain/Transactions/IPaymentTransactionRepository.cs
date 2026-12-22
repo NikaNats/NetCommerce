@@ -14,7 +14,7 @@ public interface IPaymentTransactionRepository : IRepository<PaymentTransaction,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     One page of Pending payments created in <c>[notOlderThan, olderThan)</c>,
+    ///     One page of open payments (Pending, or with an unknown outcome) created in <c>[notOlderThan, olderThan)</c>,
     ///     newest first. Used by PaymentReconciliationJob to catch missed webhooks.
     ///     The caller pages by passing the last row's CreatedAt as the next
     ///     <paramref name="olderThan" />. (The old "oldest 100, forever" query let
@@ -26,8 +26,14 @@ public interface IPaymentTransactionRepository : IRepository<PaymentTransaction,
         int limit,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Partial refunds asked for before <paramref name="createdBefore" /> without a final result, oldest first.</summary>
+    Task<IReadOnlyList<Guid>> GetOpenRefundIdsAsync(
+        DateTime createdBefore,
+        int limit,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
-    ///     Number of payments still Pending that were created before
+    ///     Number of payments still open that were created before
     ///     <paramref name="createdBefore" />: outside the reconciliation window,
     ///     so a person has to look at them.
     /// </summary>

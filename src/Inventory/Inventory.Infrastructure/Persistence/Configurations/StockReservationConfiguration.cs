@@ -54,6 +54,11 @@ public class StockReservationConfiguration : IEntityTypeConfiguration<StockReser
         builder.Property(sr => sr.ReleasedAt)
             .HasColumnName("released_at");
 
+        builder.Property(sr => sr.RestockedQuantity)
+            .HasColumnName("restocked_quantity")
+            .HasDefaultValue(0)
+            .IsRequired();
+
         // Index for finding expired reservations
         builder.HasIndex(sr => new { sr.Status, sr.ExpiresAt })
             .HasFilter("status = 'Active'");

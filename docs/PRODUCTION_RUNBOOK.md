@@ -341,7 +341,7 @@ An account with the `admin` role sees "Manage the shop" on the *My orders* page
 (`/admin/orders`):
 
 - **Orders:** find an order, mark it shipped with a courier and tracking number,
-  mark it delivered, refund a return in full. Cancel an order you cannot send; a
+  mark it delivered, refund a return in full or some of its items. Cancel an order you cannot send; a
   payment already taken is refunded.
 - **Products:** create a draft, set stock, price and images, publish, archive.
 - **Categories:** add one. A product needs a category.

@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Concurrent;
 using JasperFx.CodeGeneration.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -27,6 +28,7 @@ using NetCommerce.Ordering.Infrastructure.Handlers;
 using NetCommerce.Ordering.Infrastructure.Persistence;
 using NetCommerce.Payments.Application.Gateways;
 using NetCommerce.Payments.Application.Transactions.Commands;
+using NetCommerce.Payments.Domain.Transactions;
 using NetCommerce.Payments.Infrastructure.Handlers;
 using NetCommerce.Payments.Infrastructure.Persistence;
 using Npgsql;
@@ -285,6 +287,8 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                     new NetCommerce.Kernel.EfCore.Persistence.AuditRepository(sp.GetRequiredService<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>()));
                 services.AddScoped<ReconciliationEngine>();
                 services.AddSingleton<IPaymentGateway, TestPaymentGateway>();
+                services.Configure<PaymentOptions>(options => options.Provider = PaymentProvider.Stripe);
+                services.AddScoped<IPaymentGateways, PaymentGateways>();
 
                 services.AddScoped<NetCommerce.Ordering.Application.Orders.Services.IPromotionEngine, NetCommerce.Ordering.Infrastructure.Services.SimplePromotionEngine>();
                 services.AddScoped<ITaxProvider, NetCommerce.Ordering.Infrastructure.Services.LocalTaxProvider>();
@@ -445,15 +449,35 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         => Services.GetRequiredService<T>();
 }
 
+/// <summary>A provider that remembers what it did, so that tests can ask it again.</summary>
 internal sealed class TestPaymentGateway : IPaymentGateway
 {
+    private static readonly ConcurrentDictionary<string, PaymentResult> Payments = new();
+    private static readonly ConcurrentDictionary<Guid, string> PaymentOfOrder = new();
+    private static readonly ConcurrentDictionary<string, (RefundRequest Request, RefundResult Result)> Refunds = new();
+
     public static HashSet<Guid> FailingOrderIds { get; } = [];
     public static HashSet<decimal> FailingAmounts { get; } = [];
+
+    /// <summary>Orders whose charge is made while its answer is lost.</summary>
+    public static HashSet<Guid> LostAnswerOrderIds { get; } = [];
+
+    /// <summary>Payments whose refund is made while its answer is lost.</summary>
+    public static HashSet<string> LostRefundAnswers { get; } = [];
+
+    /// <summary>Payments whose refund is refused.</summary>
+    public static HashSet<string> RefusedRefunds { get; } = [];
+
+    public static IEnumerable<RefundRequest> RefundsOf(string transactionId) =>
+        Refunds.Values.Select(r => r.Request).Where(r => r.OriginalTransactionId == transactionId);
 
     public static void Reset()
     {
         FailingOrderIds.Clear();
         FailingAmounts.Clear();
+        LostAnswerOrderIds.Clear();
+        RefusedRefunds.Clear();
+        LostRefundAnswers.Clear();
     }
 
     public PaymentProvider Provider => PaymentProvider.Stripe;
@@ -462,44 +486,61 @@ internal sealed class TestPaymentGateway : IPaymentGateway
         PaymentRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (FailingOrderIds.Contains(request.OrderId))
+        if (FailingOrderIds.Contains(request.OrderId) || FailingAmounts.Contains(request.Amount.Amount))
         {
-            return Task.FromResult(Result.Failure<PaymentResult>(
-                Error.Failure("Payment.Failed", "Simulated payment failure for testing")));
+            return Task.FromResult(Result.Success(new PaymentResult(
+                string.Empty,
+                PaymentResultStatus.Failed,
+                $"Payment declined for amount {request.Amount}",
+                PaymentFailureCodes.CardDeclined)));
         }
 
-        if (FailingAmounts.Contains(request.Amount.Amount))
-        {
-            return Task.FromResult(Result.Failure<PaymentResult>(
-                Error.Failure("Payment.DeclinedAmount", $"Payment declined for amount {request.Amount}")));
-        }
+        var id = PaymentOfOrder.GetOrAdd(request.OrderId, _ => $"test_txn_{Guid.NewGuid():N}");
+        var result = Payments.GetOrAdd(
+            id, _ => new PaymentResult(id, PaymentResultStatus.Succeeded, Amount: request.Amount));
 
-        var result = new PaymentResult(
-            TransactionId: $"test_txn_{Guid.NewGuid():N}",
-            Status: PaymentResultStatus.Succeeded);
-
-        return Task.FromResult(Result.Success(result));
+        return Task.FromResult(LostAnswerOrderIds.Contains(request.OrderId)
+            ? Result.Failure<PaymentResult>(Error.Failure("Payment.NoAnswer", "Simulated lost answer"))
+            : Result.Success(result));
     }
+
+    public Task<Result<PaymentResult>> CapturePaymentAsync(
+        string externalTransactionId, Money amount, string idempotencyKey, CancellationToken cancellationToken = default) =>
+        GetPaymentStatusAsync(externalTransactionId, cancellationToken);
+
+    public Task<Result<PaymentResult>> VoidPaymentAsync(
+        string externalTransactionId, CancellationToken cancellationToken = default) =>
+        GetPaymentStatusAsync(externalTransactionId, cancellationToken);
+
+    public Task<Result<PaymentResult>> GetPaymentStatusAsync(
+        string externalTransactionId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Success(Payments.GetValueOrDefault(
+            externalTransactionId,
+            new PaymentResult(externalTransactionId, PaymentResultStatus.Succeeded))));
+
+    public Task<Result<PaymentResult?>> FindPaymentAsync(
+        Guid orderId, DateTime startedAt, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Success(
+            PaymentOfOrder.TryGetValue(orderId, out var id) ? Payments[id] : null));
 
     public Task<Result<RefundResult>> ProcessRefundAsync(
         RefundRequest request,
         CancellationToken cancellationToken = default)
     {
-        var result = new RefundResult(
-            RefundId: $"test_refund_{Guid.NewGuid():N}",
-            Success: true);
+        if (RefusedRefunds.Contains(request.OriginalTransactionId))
+            return Task.FromResult(Result.Success(new RefundResult(string.Empty, false, "Simulated refusal")));
 
-        return Task.FromResult(Result.Success(result));
+        var refund = Refunds.GetOrAdd(
+            request.IdempotencyKey ?? Guid.NewGuid().ToString(),
+            _ => (request, new RefundResult($"test_refund_{Guid.NewGuid():N}", true)));
+        return Task.FromResult(LostRefundAnswers.Contains(request.OriginalTransactionId)
+            ? Result.Failure<RefundResult>(Error.Failure("Refund.NoAnswer", "Simulated lost answer"))
+            : Result.Success(refund.Result));
     }
 
-    public Task<Result<PaymentResult>> GetPaymentStatusAsync(
-        string externalTransactionId,
-        CancellationToken cancellationToken = default)
-    {
-        var result = new PaymentResult(
-            TransactionId: externalTransactionId,
-            Status: PaymentResultStatus.Succeeded);
-
-        return Task.FromResult(Result.Success(result));
-    }
+    public Task<Result<RefundResult?>> FindRefundAsync(
+        string externalTransactionId, string idempotencyKey, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Success(
+            Refunds.TryGetValue(idempotencyKey, out var refund) ? refund.Result : null));
 }

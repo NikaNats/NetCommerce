@@ -155,7 +155,8 @@ public static class OrderReadEndpoints
             order.Items,
             order.Carrier,
             order.TrackingNumber,
-            order.RefundedAt));
+            order.RefundedAt,
+            order.PartlyRefundedAmount));
     }
 }
 
@@ -179,7 +180,8 @@ public static class OrderReadEndpoints
 /// <param name="Items">What was ordered, as captured at checkout.</param>
 /// <param name="Carrier">Who carries the parcel, or null before it ships.</param>
 /// <param name="TrackingNumber">The courier's tracking number, or null before it ships.</param>
-/// <param name="RefundedAt">When a shipped order was refunded, or null.</param>
+/// <param name="RefundedAt">When a shipped order was refunded in full, or null.</param>
+/// <param name="PartlyRefundedAmount">Money already returned for some items or the delivery.</param>
 /// <remarks>
 /// <para>
 ///     Deliberately minimal: no addresses and no payment identifiers. Every extra
@@ -210,6 +212,7 @@ public record OrderResponse(
     IReadOnlyList<OrderLineDto>? Items = null,
     string? Carrier = null,
     string? TrackingNumber = null,
-    DateTime? RefundedAt = null);
+    DateTime? RefundedAt = null,
+    decimal PartlyRefundedAmount = 0m);
 
 public sealed record OrderQuoteRequest(List<OrderItemRequest> Items, string Country, string? CouponCode = null);

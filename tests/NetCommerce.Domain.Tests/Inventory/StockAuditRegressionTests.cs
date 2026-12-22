@@ -71,6 +71,23 @@ public class StockAuditRegressionTests
     }
 
     [Fact]
+    public void RestockConfirmedReservation_InParts_ShouldNeverReturnMoreThanWasSold()
+    {
+        var stock = Stock.Create(Guid.NewGuid(), "SKU-PART", 10, 0);
+        var reservation = stock.Reserve(Guid.NewGuid(), 4);
+        stock.ConfirmReservation(reservation.Id);
+
+        stock.RestockConfirmedReservation(reservation.Id, "Refund", 1).ShouldBe(1);
+        stock.Quantity.ShouldBe(7);
+        reservation.Status.ShouldBe(ReservationStatus.Confirmed);
+
+        stock.RestockConfirmedReservation(reservation.Id, "Cancelled").ShouldBe(3);
+        stock.RestockConfirmedReservation(reservation.Id, "Cancelled").ShouldBe(0);
+        stock.Quantity.ShouldBe(10);
+        reservation.Status.ShouldBe(ReservationStatus.Restocked);
+    }
+
+    [Fact]
     public void Reserve_SameOrderTwiceWhileHoldLive_ShouldThrow()
     {
         // Arrange

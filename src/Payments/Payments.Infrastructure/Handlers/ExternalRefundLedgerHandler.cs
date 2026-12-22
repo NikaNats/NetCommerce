@@ -16,9 +16,9 @@ namespace NetCommerce.Payments.Infrastructure.Handlers;
 ///     PaymentTransaction Completed forever, so the ledger, admin views and the
 ///     reconciliation engine kept treating refunded money as captured.
 ///     <para>
-///     Only a refund covering the full captured amount changes the ledger status
-///     (the aggregate has no partially-refunded state); partial refunds stay
-///     audited by Finance. Idempotent: an already Refunded payment is a no-op,
+///     Only a refund covering the full captured amount changes the ledger status;
+///     a partial refund raises the refunded total, so later refunds return no
+///     more than what is left. Idempotent: an already Refunded payment is a no-op,
 ///     which also covers the webhook that follows our own saga refunds.
 ///     </para>
 /// </summary>
@@ -37,12 +37,19 @@ public static class ExternalRefundLedgerHandler
         if (!isFullRefund)
         {
             logger.LogInformation(
-                "Partial refund {RefundId} for Order {OrderId}: {Total} of {Original} refunded so far; ledger unchanged.",
+                "Partial refund {RefundId} for Order {OrderId}: {Total} of {Original} refunded so far.",
                 @event.RefundId, @event.OrderId, @event.TotalRefundedSoFar, @event.OriginalAmount);
+
+            var partlyRefunded = await db.Transactions
+                .Include(t => t.Refunds)
+                .Where(t => t.OrderId == @event.OrderId && t.Status == PaymentStatus.Completed)
+                .FirstOrDefaultAsync(cancellationToken);
+            partlyRefunded?.RecordRefundedTotal(@event.TotalRefundedSoFar);
             return null;
         }
 
         var payments = await db.Transactions
+            .Include(t => t.Refunds)
             .Where(t => t.OrderId == @event.OrderId)
             .ToListAsync(cancellationToken);
 
@@ -66,6 +73,11 @@ public static class ExternalRefundLedgerHandler
                 @event.RefundId, @event.OrderId);
             return null;
         }
+
+        // The last of the shop's own partial refunds can reach the full amount too. Its handler
+        // reports it, and the order must not be closed as refunded from outside.
+        if (captured.Refunds.Where(r => r.Status != PaymentRefundStatus.Failed).Sum(r => r.Amount) >= captured.Amount.Amount)
+            return null;
 
         captured.MarkAsRefunded(@event.RefundId);
         ((IHasDomainEvents)captured).ClearDomainEvents();

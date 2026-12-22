@@ -69,6 +69,8 @@ Payment confirmed by Stripe. Triggers the saga to proceed from `ProcessingPaymen
 
 **Saga Effect:** The `OrderFulfillmentSaga` receives `PaymentSucceeded` → sends `ConfirmInventoryCommand`.
 
+When Stripe's answer to the charge was lost, the payment has no `pi_...` id yet. It is then found by the `order_id` in the PaymentIntent's metadata.
+
 ---
 
 ### payment_intent.payment_failed
@@ -128,6 +130,18 @@ Refund processed on a charge. Records the refund and updates the payment transac
 - `PartialRefundProcessed` event published
 - Financial audit entry created
 - If full refund: triggers `DisputeResolved` flow
+
+---
+
+### refund.updated / refund.failed
+
+The final result of a refund that Stripe accepted earlier. `charge.refund.updated` is handled the same way. A refund that is still `pending` is ignored.
+
+**Commands Dispatched:** `ExternalRefundSettled` when it succeeded, `ProcessStripeRefundFailed` when it failed.
+
+**Downstream Effects:**
+- A partial refund of the shop becomes `Completed` or `Failed` on the order. After a failure the same items can be refunded again.
+- A failed refund also publishes `CriticalFinancialAlert`.
 
 ---
 

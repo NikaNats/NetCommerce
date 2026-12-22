@@ -7,7 +7,8 @@ public enum OrderEmailKind
     Shipped = 2,
     Delivered = 3,
     Cancelled = 4,
-    Refunded = 5
+    Refunded = 5,
+    PartiallyRefunded = 6
 }
 
 /// <summary>
@@ -18,5 +19,5 @@ public enum OrderEmailKind
 /// </summary>
 /// <param name="OrderId">Order the email is about.</param>
 /// <param name="Kind">Which email.</param>
-/// <param name="Detail">Tracking number (Shipped) or reason (Cancelled/Refunded).</param>
+/// <param name="Detail">Tracking number (Shipped), reason (Cancelled/Refunded) or amount (PartiallyRefunded).</param>
 public sealed record OrderEmailRequested(Guid OrderId, OrderEmailKind Kind, string? Detail = null);

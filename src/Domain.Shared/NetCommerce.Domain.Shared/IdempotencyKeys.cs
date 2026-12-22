@@ -27,6 +27,15 @@ public static class IdempotencyKeys
     /// <summary>One saga compensation refund per order.</summary>
     public static string ForOrderRefund(Guid orderId) => $"refund_{orderId}";
 
+    /// <summary>One payment found at the provider for an order that has none in our ledger.</summary>
+    public static string ForRecoveredPayment(Guid orderId) => $"payment-recovered_{orderId}";
+
+    /// <summary>One capture per payment whose money was blocked first.</summary>
+    public static string ForCapture(Guid paymentId) => $"capture_{paymentId}";
+
+    /// <summary>One provider refund per partial refund the shop asked for.</summary>
+    public static string ForPartRefund(Guid refundId) => $"refund-part_{refundId}";
+
     /// <summary>One shadow order per ghost charge.</summary>
     public static string ForShadowOrder(string externalTransactionId)
     {

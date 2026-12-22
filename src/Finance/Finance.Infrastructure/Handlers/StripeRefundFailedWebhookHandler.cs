@@ -14,12 +14,12 @@ namespace NetCommerce.Finance.Infrastructure.Handlers;
 ///     A refund that failed after Stripe accepted it. The saga already
 ///     treated the refund as done (pending refunds are accepted), so this is
 ///     the only signal that a customer did not get their money back: it is
-///     audited and paged as a critical financial alert.
+///     audited, paged as a critical financial alert and reported to Payments.
 /// </summary>
 [Transactional(typeof(FinanceDbContext))]
 public static class StripeRefundFailedWebhookHandler
 {
-    public static async Task<CriticalFinancialAlert> Handle(
+    public static async Task<(CriticalFinancialAlert Alert, ExternalRefundSettled Settled)> Handle(
         ProcessStripeRefundFailed command,
         IPaymentTransactionReadService transactionRepo,
         IFinancialAuditRepository auditRepo,
@@ -53,10 +53,11 @@ public static class StripeRefundFailedWebhookHandler
             }),
             correlationId: Activity.Current?.Id), ct);
 
-        return new CriticalFinancialAlert(
+        return (new CriticalFinancialAlert(
             command.PaymentIntentId ?? command.RefundId,
             command.Amount,
             $"REFUND FAILED for order {transaction?.OrderId.ToString() ?? "unknown"}: {command.FailureReason ?? "unknown reason"}. " +
-            "The customer has not been refunded; issue the refund again or contact the customer.");
+            "The customer has not been refunded; issue the refund again or contact the customer."),
+            new ExternalRefundSettled(command.RefundId, Succeeded: false, command.FailureReason));
     }
 }

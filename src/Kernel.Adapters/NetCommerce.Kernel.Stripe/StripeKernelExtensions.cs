@@ -28,6 +28,7 @@ public static class StripeKernelExtensions
 
         // Register shared StripeClientFactory as singleton (thread-safe, configured once)
         services.AddSingleton<StripeClientFactory>();
+        services.AddSingleton(sp => sp.GetRequiredService<StripeClientFactory>().Client);
 
         return services;
     }

@@ -2,6 +2,25 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — Payment Module
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Run `--migrate-only`:** Payments, Ordering and Inventory each have a new migration.
+- **Subscribe the Stripe webhook to `refund.updated` and `refund.failed`.** Without them a refund that Stripe settles later is noticed only by the job that checks open refunds.
+
+### Added
+- **Partial refunds.** Staff choose units, the delivery fee, or both on the order page. The buyer gets back what they paid for those units, discount included, and an email with the amount. The items go back in stock only when staff say so.
+- **One set of rules for every payment provider** (`IPaymentGateway`): start, block, capture, void, refund, look up. `Payments:Provider` chooses who takes new payments; an existing payment always goes back to the provider that took it. Providers that send the buyer to their own page fit the same rules. See `ARCHITECTURE.md` → Payment Providers.
+- **Shared provider tests.** Stripe and a test bank with its own payment page run the same tests, lost answers and repeated notifications included.
+
+### Fixed
+- **A lost answer from Stripe was treated as a declined card**, so an order could be cancelled although its money had been taken. Such a payment now waits as `OutcomeUnknown` until Stripe says what happened.
+- **The payment timeout cancelled the order without asking the provider.** It now asks first, and closes an unfinished payment at the provider before it cancels.
+- **A webhook for a payment whose answer was lost found no payment.** It now finds it by the order id that Stripe keeps with the payment.
+- A full refund or a cancellation after earlier refunds returns only what is left.
+
 ## Release Hardening — Audit Fixes
 
 **Status:** Complete

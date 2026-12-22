@@ -91,6 +91,7 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(ShipOrderRequest))]
 [JsonSerializable(typeof(CancelOrderRequest))]
 [JsonSerializable(typeof(RefundOrderRequest))]
+[JsonSerializable(typeof(RefundOrderItemsRequest))]
 [JsonSerializable(typeof(AddProductImageResponse))]
 [JsonSerializable(typeof(CancelOrderResponse))]
 [JsonSerializable(typeof(WebhookEventResponse))]

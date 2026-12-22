@@ -23,6 +23,9 @@ namespace NetCommerce.Payments.Infrastructure;
 /// </summary>
 public static class PaymentsModule
 {
+    /// <summary>Providers with a gateway below. A new bank is added here and as an <see cref="IPaymentGateway"/>.</summary>
+    private static readonly PaymentProvider[] InstalledProviders = [PaymentProvider.Stripe];
+
     public static IServiceCollection AddPaymentsModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddPooledKernelDbContext<PaymentsDbContext>(configuration, maxPoolSize: 10);
@@ -69,6 +72,15 @@ public static class PaymentsModule
 
         services.AddSingleton(stripeResiliencePipeline);
         services.AddScoped<IPaymentGateway, StripePaymentGateway>();
+
+        // Who takes new payments is configuration. A provider that is not installed stops startup.
+        services.Configure<PaymentOptions>(configuration.GetSection(PaymentOptions.SectionName));
+        services.AddScoped<IPaymentGateways, PaymentGateways>();
+        services.AddOptions<PaymentOptions>()
+            .Validate(
+                options => InstalledProviders.Contains(options.Provider),
+                $"Payments:Provider must be one of: {string.Join(", ", InstalledProviders)}.")
+            .ValidateOnStart();
         services.AddScoped<IPaymentSetupService, StripePaymentSetupService>();
 
         // Background Jobs

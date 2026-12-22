@@ -59,7 +59,7 @@ public sealed class HandlerTransactionTests
     private static bool CallsPaymentProvider(MethodInfo method) =>
         method.GetParameters()
             .Concat(method.DeclaringType!.GetConstructors().SelectMany(c => c.GetParameters()))
-            .Any(parameter => parameter.ParameterType.Name == "IPaymentGateway");
+            .Any(parameter => parameter.ParameterType.Name is "IPaymentGateway" or "IPaymentGateways");
 
     private static bool Has<TAttribute>(MethodInfo method, Func<TAttribute, bool> matches) where TAttribute : Attribute =>
         method.GetCustomAttributes<TAttribute>()

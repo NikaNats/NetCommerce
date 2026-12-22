@@ -22,6 +22,7 @@ namespace NetCommerce.Domain.Tests.Payments;
 public class SagaPaymentRefundTests
 {
     private readonly IPaymentGateway _gateway;
+    private readonly IPaymentGateways _gateways;
     private readonly IPaymentTransactionRepository _repository;
     private readonly ILogger<RefundPaymentCommand> _refundLogger;
     private readonly ILogger<RequestPaymentCommand> _requestLogger;
@@ -29,7 +30,10 @@ public class SagaPaymentRefundTests
     public SagaPaymentRefundTests()
     {
         _gateway = Substitute.For<IPaymentGateway>();
-        _gateway.Provider.Returns(NetCommerce.Payments.Application.Gateways.PaymentProvider.Stripe);
+        _gateway.Provider.Returns(PaymentProvider.Stripe);
+        _gateways = Substitute.For<IPaymentGateways>();
+        _gateways.Active.Returns(_gateway);
+        _gateways.For(PaymentProvider.Stripe).Returns(_gateway);
         _repository = Substitute.For<IPaymentTransactionRepository>();
         _refundLogger = Substitute.For<ILogger<RefundPaymentCommand>>();
         _requestLogger = Substitute.For<ILogger<RequestPaymentCommand>>();
@@ -52,7 +56,7 @@ public class SagaPaymentRefundTests
             .Returns(Result.Success(new RefundResult("re_123", true)));
 
         // Act
-        var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+        var result = await SagaPaymentHandlers.Handle(command, _gateways, _repository, _refundLogger);
 
         // Assert
         var completed = result.ShouldBeOfType<RefundCompleted>();
@@ -69,7 +73,7 @@ public class SagaPaymentRefundTests
             .Returns(Result.Success(new RefundResult("re_123", false, "already refunded")));
 
         // Act
-        var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+        var result = await SagaPaymentHandlers.Handle(command, _gateways, _repository, _refundLogger);
 
         // Assert
         var failed = result.ShouldBeOfType<RefundFailed>();
@@ -87,7 +91,7 @@ public class SagaPaymentRefundTests
             .Returns<Task<Result<RefundResult>>>(_ => throw new InvalidOperationException("PSP timeout"));
 
         // Act
-        var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+        var result = await SagaPaymentHandlers.Handle(command, _gateways, _repository, _refundLogger);
 
         // Assert
         var failed = result.ShouldBeOfType<RefundFailed>();
@@ -106,7 +110,7 @@ public class SagaPaymentRefundTests
 
         // Act + Assert
         await Should.ThrowAsync<OperationCanceledException>(
-            SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger));
+            SagaPaymentHandlers.Handle(command, _gateways, _repository, _refundLogger));
     }
 
     [Fact]
@@ -119,7 +123,7 @@ public class SagaPaymentRefundTests
             .Returns(Result.Success(new RefundResult("re_123", true)));
 
         // Act
-        await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+        await SagaPaymentHandlers.Handle(command, _gateways, _repository, _refundLogger);
 
         // Assert
         captured.ShouldNotBeNull();
@@ -144,8 +148,8 @@ public class SagaPaymentRefundTests
             .Returns(Result.Success(new RefundResult("re_123", true)));
 
         // Act: same command delivered twice (original + redelivery)
-        await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
-        await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+        await SagaPaymentHandlers.Handle(command, _gateways, _repository, _refundLogger);
+        await SagaPaymentHandlers.Handle(command, _gateways, _repository, _refundLogger);
 
         // Assert
         keys.Count.ShouldBe(2);
@@ -156,7 +160,7 @@ public class SagaPaymentRefundTests
     private static PaymentTransaction CompletedLedger(Guid orderId, Money amount)
     {
         var ledger = PaymentTransaction.Create(
-            orderId, amount, NetCommerce.Payments.Domain.Transactions.PaymentProvider.Stripe, "pay_key");
+            orderId, amount, PaymentProvider.Stripe, "pay_key");
         ledger.SetExternalTransactionId("pi_test_123");
         ledger.MarkAsCompleted("pi_test_123");
         return ledger;
@@ -173,7 +177,7 @@ public class SagaPaymentRefundTests
         _gateway.ProcessRefundAsync(Arg.Any<RefundRequest>(), Arg.Any<CancellationToken>())
             .Returns(Result.Success(new RefundResult("re_123", true)));
 
-        var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+        var result = await SagaPaymentHandlers.Handle(command, _gateways, _repository, _refundLogger);
 
         result.ShouldBeOfType<RefundCompleted>();
         ledger.Status.ShouldBe(PaymentStatus.Refunded);
@@ -188,7 +192,7 @@ public class SagaPaymentRefundTests
         ledger.MarkAsRefunded("re_earlier");
         _repository.GetByExternalIdAsync("pi_test_123", Arg.Any<CancellationToken>()).Returns(ledger);
 
-        var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+        var result = await SagaPaymentHandlers.Handle(command, _gateways, _repository, _refundLogger);
 
         result.ShouldBeOfType<RefundCompleted>().OrderId.ShouldBe(command.OrderId);
         await _gateway.DidNotReceive().ProcessRefundAsync(Arg.Any<RefundRequest>(), Arg.Any<CancellationToken>());
@@ -203,7 +207,7 @@ public class SagaPaymentRefundTests
         _gateway.ProcessRefundAsync(Arg.Any<RefundRequest>(), Arg.Any<CancellationToken>())
             .Returns(Result.Success(new RefundResult("re_123", true)));
 
-        await SagaPaymentHandlers.Handle(command, _gateway, _repository, _refundLogger);
+        await SagaPaymentHandlers.Handle(command, _gateways, _repository, _refundLogger);
 
         ledger.Status.ShouldBe(PaymentStatus.Completed);
     }
@@ -223,7 +227,7 @@ public class SagaPaymentRefundTests
 
         // Act
         var result = await SagaPaymentHandlers.Handle(
-            command, _gateway, _repository, envelope, _requestLogger);
+            command, _gateways, _repository, envelope, _requestLogger);
 
         // Assert: webhook-first means Pending + external id, never an immediate success.
         var initiated = result.ShouldBeOfType<PaymentInitiated>();
@@ -236,22 +240,21 @@ public class SagaPaymentRefundTests
     }
 
     [Fact]
-    public async Task Handle_RequestPaymentGatewayError_ShouldReturnPaymentFailedWithGatewayCode()
+    public async Task Handle_RequestPaymentWithoutAnAnswer_ShouldReportNothingAndKeepThePaymentOpen()
     {
-        // Arrange
+        // The provider may have taken the money, so this must not cancel the order.
         var command = PaymentCommand();
-        var envelope = new Envelope { Id = Guid.NewGuid() };
+        PaymentTransaction? saved = null;
+        await _repository.AddAsync(Arg.Do<PaymentTransaction>(t => saved = t), Arg.Any<CancellationToken>());
         _gateway.ProcessPaymentAsync(Arg.Any<PaymentRequest>(), Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<PaymentResult>(Error.Failure("GATEWAY_DOWN", "connection refused")));
+            .Returns(Result.Failure<PaymentResult>(Error.Failure("Payment.NoAnswer", "connection dropped")));
 
-        // Act
         var result = await SagaPaymentHandlers.Handle(
-            command, _gateway, _repository, envelope, _requestLogger);
+            command, _gateways, _repository, new Envelope { Id = Guid.NewGuid() }, _requestLogger);
 
-        // Assert
-        var failed = result.ShouldBeOfType<PaymentFailed>();
-        failed.OrderId.ShouldBe(command.OrderId);
-        failed.Reason.ShouldBe("connection refused");
+        result.ShouldBeNull();
+        saved.ShouldNotBeNull().Status.ShouldBe(PaymentStatus.OutcomeUnknown);
+        saved.FailureReason.ShouldBe("connection dropped");
     }
 
     [Fact]
@@ -265,7 +268,7 @@ public class SagaPaymentRefundTests
 
         // Act
         var result = await SagaPaymentHandlers.Handle(
-            command, _gateway, _repository, envelope, _requestLogger);
+            command, _gateways, _repository, envelope, _requestLogger);
 
         // Assert
         result.ShouldBeOfType<PaymentFailed>();
@@ -289,7 +292,7 @@ public class SagaPaymentRefundTests
                 .Returns(Result.Success(new PaymentResult("pi_ext_1", PaymentResultStatus.Pending)));
 
             // Act
-            await SagaPaymentHandlers.Handle(command, _gateway, _repository, envelope, _requestLogger);
+            await SagaPaymentHandlers.Handle(command, _gateways, _repository, envelope, _requestLogger);
 
             // Assert
             captured.ShouldNotBeNull();
@@ -316,7 +319,7 @@ public class SagaPaymentRefundTests
             var envelope = new Envelope { Id = Guid.NewGuid() };
 
             // Act
-            var result = await SagaPaymentHandlers.Handle(command, _gateway, _repository, envelope, _requestLogger);
+            var result = await SagaPaymentHandlers.Handle(command, _gateways, _repository, envelope, _requestLogger);
 
             // Assert
             var failed = result.ShouldBeOfType<PaymentFailed>();
@@ -342,7 +345,7 @@ public class SagaPaymentRefundTests
 
         // Act + Assert
         await Should.ThrowAsync<InvalidOperationException>(
-            SagaPaymentHandlers.Handle(command, _gateway, _repository, envelope, _requestLogger));
+            SagaPaymentHandlers.Handle(command, _gateways, _repository, envelope, _requestLogger));
     }
 
     #endregion

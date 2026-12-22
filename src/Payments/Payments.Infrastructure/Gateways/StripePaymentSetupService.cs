@@ -1,8 +1,6 @@
 #nullable enable
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NetCommerce.Kernel.Core.Results;
-using NetCommerce.Kernel.Stripe;
 using NetCommerce.Payments.Application.Gateways;
 using Polly;
 using Stripe;
@@ -21,15 +19,16 @@ public sealed class StripePaymentSetupService : IPaymentSetupService
 
     private readonly ILogger<StripePaymentSetupService> _logger;
     private readonly ResiliencePipeline _pipeline;
-    private readonly CustomerService _customerService = new();
-    private readonly SetupIntentService _setupIntentService = new();
+    private readonly CustomerService _customerService;
+    private readonly SetupIntentService _setupIntentService;
 
     public StripePaymentSetupService(
-        IOptions<StripeOptions> options,
+        IStripeClient client,
         ILogger<StripePaymentSetupService> logger,
         ResiliencePipeline pipeline)
     {
-        StripeConfiguration.ApiKey = options.Value.SecretKey;
+        _customerService = new CustomerService(client);
+        _setupIntentService = new SetupIntentService(client);
         _logger = logger;
         _pipeline = pipeline;
     }

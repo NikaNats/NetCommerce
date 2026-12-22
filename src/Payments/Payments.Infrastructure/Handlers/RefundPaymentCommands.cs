@@ -23,11 +23,12 @@ public static class RefundPaymentTransactionHandler
     public static async Task<Result> HandleAsync(
         RefundPaymentTransactionCommand command,
         PaymentsDbContext db,
-        IPaymentGateway paymentGateway,
+        IPaymentGateways gateways,
         ILogger<RefundPaymentTransactionCommand> logger,
         CancellationToken cancellationToken)
     {
         var transaction = await db.Transactions
+            .Include(t => t.Refunds)
             .FirstOrDefaultAsync(t => t.ExternalTransactionId == command.PaymentTransactionId, cancellationToken);
 
         if (transaction is null)
@@ -66,9 +67,18 @@ public static class RefundPaymentTransactionHandler
             return Result.Failure(Error.Conflict(
                 $"Refund amount {command.Amount.Amount} exceeds captured amount {transaction.Amount.Amount}."));
 
+        // Parts of the money may have gone back already: this returns the rest.
+        var amount = command.Amount.Amount > transaction.RefundableAmount.Amount
+            ? transaction.RefundableAmount
+            : command.Amount;
+        if (amount.Amount == 0)
+            return transaction.RefundedAmount == transaction.Amount.Amount
+                ? Result.Success()
+                : Result.Failure(Error.Conflict("Another refund of this payment is still being processed."));
+
         var refundRequest = new RefundRequest(
             transaction.ExternalTransactionId,
-            command.Amount,
+            amount,
             command.Reason,
             // Same business-intent key the saga refund path uses, so a
             // redelivery (or the saga path issuing the same refund) dedups
@@ -76,7 +86,7 @@ public static class RefundPaymentTransactionHandler
             // sent no key, relying on crash timing alone.
             NetCommerce.Domain.Shared.IdempotencyKeys.ForOrderRefund(transaction.OrderId));
 
-        var refundResult = await paymentGateway.ProcessRefundAsync(refundRequest, cancellationToken);
+        var refundResult = await gateways.For(transaction.Provider).ProcessRefundAsync(refundRequest, cancellationToken);
 
         if (!refundResult.IsSuccess)
             return Result.Failure(refundResult.Error!);
@@ -86,7 +96,10 @@ public static class RefundPaymentTransactionHandler
                 "Payment.RefundFailed",
                 refundResult.Value.ErrorMessage ?? "Refund failed"));
 
-        transaction.MarkAsRefunded(refundResult.Value.RefundId);
+        if (amount == transaction.RefundableAmount)
+            transaction.MarkAsRefunded(refundResult.Value.RefundId);
+        else
+            transaction.RecordRefundedTotal(transaction.RefundedAmount + amount.Amount);
 
         logger.LogInformation(
             "PaymentTransaction {TransactionId} refunded. RefundId: {RefundId}",

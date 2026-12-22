@@ -195,6 +195,18 @@ public static class StripeExceptionExtensions
     }
 
     /// <summary>
+    ///     True when Stripe refused the request, so it certainly did not carry it out. Anything else
+    ///     (server error, timeout, conflict with a running request, rate limit after a retry) says
+    ///     nothing about whether the money moved.
+    /// </summary>
+    public static bool IsFinalAnswer(this StripeException ex) =>
+        ex.StripeError is { Type: not "idempotency_error" }
+        && ex.HttpStatusCode is >= System.Net.HttpStatusCode.BadRequest and < System.Net.HttpStatusCode.InternalServerError
+            and not System.Net.HttpStatusCode.RequestTimeout
+            and not System.Net.HttpStatusCode.Conflict
+            and not System.Net.HttpStatusCode.TooManyRequests;
+
+    /// <summary>
     ///     Determine if the error is a card decline.
     /// </summary>
     public static bool IsCardDeclined(this StripeException ex)

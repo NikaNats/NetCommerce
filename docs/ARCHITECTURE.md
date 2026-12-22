@@ -123,6 +123,22 @@ Key characteristics:
 
 See [MESSAGING_PATTERNS.md](MESSAGING_PATTERNS.md) for the complete saga state machine and event catalog.
 
+## Payment Providers
+
+`IPaymentGateway` (Payments.Application) is the contract of every provider. `Payments:Provider` in the configuration chooses who takes new payments. An existing payment always goes back to the provider that took it, so a switch does not strand the refunds of older orders.
+
+- **An answer or no answer.** A successful `Result` means that the provider answered, a decline included. A failed one means that nobody knows whether the money moved. The payment then becomes `OutcomeUnknown` and the order waits.
+- **Who finds out.** The provider's notification, `PaymentReconciliationJob` (payments older than 10 minutes), or the saga's 30-minute payment timer. The timer closes an unfinished payment at the provider before the order is cancelled. While the provider cannot be asked, the order is not cancelled.
+- **Partial refunds.** Ordering decides what the items are worth, Payments saves the refund before it calls the provider, and the result comes back as `OrderPartRefunded` or `OrderPartRefundFailed`.
+
+To add a bank such as BOG or TBC:
+
+1. Implement `IPaymentGateway`. Return `RedirectUrl` for the bank's own payment page.
+2. Register it in `PaymentsModule` and add it to `InstalledProviders`.
+3. Add the endpoint for the bank's notifications. It only has to send `ResolvePaymentOutcomeCommand`: the module then asks the bank for the real status and never trusts the notification itself.
+4. Let the checkout send the buyer to `RedirectUrl`. The checkout knows only Stripe's card form today.
+5. Derive a class from `PaymentProviderContractTests` and make it pass.
+
 ## Data Architecture
 
 ### Database per Schema

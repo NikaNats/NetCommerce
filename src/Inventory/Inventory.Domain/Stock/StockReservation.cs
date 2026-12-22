@@ -26,6 +26,12 @@ public sealed class StockReservation : Entity<Guid>
     public DateTime? ConfirmedAt { get; private set; }
     public DateTime? ReleasedAt { get; private set; }
 
+    /// <summary>Units of a confirmed reservation that already went back on the shelf.</summary>
+    public int RestockedQuantity { get; private set; }
+
+    /// <summary>Units that were deducted and have not come back.</summary>
+    internal int RestockableQuantity => Status == ReservationStatus.Confirmed ? Quantity - RestockedQuantity : 0;
+
     internal static StockReservation Create(
         Guid stockId,
         Guid orderId,
@@ -69,11 +75,15 @@ public sealed class StockReservation : Entity<Guid>
         UpdatedAt = ReleasedAt.Value;
     }
 
-    internal void MarkRestocked(TimeProvider? timeProvider = null)
+    internal void Restock(int units, TimeProvider? timeProvider = null)
     {
+        RestockedQuantity += units;
+        UpdatedAt = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        if (RestockedQuantity < Quantity)
+            return;
+
         Status = ReservationStatus.Restocked;
-        ReleasedAt = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
-        UpdatedAt = ReleasedAt.Value;
+        ReleasedAt = UpdatedAt;
     }
 
     internal void Expire(TimeProvider? timeProvider = null)
