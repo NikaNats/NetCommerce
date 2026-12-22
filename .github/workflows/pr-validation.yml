@@ -106,17 +106,13 @@ jobs:
       # executes them. (The previous Category!=Integration clause excluded nothing:
       # no test carries a Category=Integration trait.)
       - run: dotnet test --no-build -c Release --filter "Category!=AutomatedLoadTest" --logger "console;verbosity=normal"
-      - name: Deployment manifest consistency
+      - name: Server setup consistency
         run: |
-          # Cross-references every ConfigMap and Secret reference in infra/kubernetes
-          # against what configmap.yaml and secrets.example.yaml actually declare.
-          #
-          # An unresolvable reference is accepted by `kubectl apply` and then fails as a
-          # CrashLoop with no obvious cause, so it is cheaper to catch here. This also
-          # asserts the web container receives the variables that next.config.ts and the
-          # session store depend on — PUBLIC_API_ORIGIN and STORAGE_ORIGIN in
-          # particular, since their absence degrades the CSP and silently blocks product
-          # images and the realtime hub.
-          node scripts/check-manifests.mjs
+          # The realm file that the server imports is generated from the development realm.
+          node tools/keycloak/build-prod-realm.mjs --check
+          # Every variable of the compose file must be in .env.example, or a new server cannot start.
+          cd infra/server
+          sed 's/=$/=x/' .env.example > .env
+          VERSION=0 docker compose --profile tools config --quiet
       - name: Release flag check (the same script the release runs)
         run: bash scripts/check-release-flags.sh

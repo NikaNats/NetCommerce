@@ -265,12 +265,12 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                         [$"ConnectionStrings:{NetCommerceDatabase.ConnectionStringName}"] = PostgresConnectionString
                     })
                     .Build();
-                services.AddPooledKernelDbContext<CatalogDbContext>(database, maxPoolSize: 20);
-                services.AddPooledKernelDbContext<InventoryDbContext>(database, maxPoolSize: 15);
-                services.AddPooledKernelDbContext<OrderingDbContext>(database, maxPoolSize: 15);
-                services.AddPooledKernelDbContext<PaymentsDbContext>(database, maxPoolSize: 10);
-                services.AddPooledKernelDbContext<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>(database, maxPoolSize: 5);
-                services.AddPooledKernelDbContext<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>(database, maxPoolSize: 5);
+                services.AddPooledKernelDbContext<CatalogDbContext>(database, maxPoolSize: 8);
+                services.AddPooledKernelDbContext<InventoryDbContext>(database, maxPoolSize: 5);
+                services.AddPooledKernelDbContext<OrderingDbContext>(database, maxPoolSize: 6);
+                services.AddPooledKernelDbContext<PaymentsDbContext>(database, maxPoolSize: 4);
+                services.AddPooledKernelDbContext<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>(database, maxPoolSize: 3);
+                services.AddPooledKernelDbContext<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>(database, maxPoolSize: 2);
 
                 // Domain Services & Repositories
                 services.AddScoped<IPriceLookupService, OrderingPriceLookup>();

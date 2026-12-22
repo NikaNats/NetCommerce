@@ -12,7 +12,7 @@ const require = createRequire(
 );
 const yaml = require('js-yaml');
 
-const files = ['pr-validation.yml', 'frontend.yml', 'release.yml', 'native-aot-verification.yml'];
+const files = ['pr-validation.yml', 'frontend.yml', 'release.yml', 'native-aot-verification.yml', 'server-drill.yml'];
 
 let failures = 0;
 for (const f of files) {

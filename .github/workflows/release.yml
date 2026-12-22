@@ -16,7 +16,7 @@ name: Release Images
 #   Secrets:  GHCR is via GITHUB_TOKEN; image signing via cosign if enabled.
 # Runtime secrets (DB, Redis, Keycloak, Stripe, Meili, Blob) are NOT baked in —
 # they are injected at deploy time from the secret manager (see
-# infra/kubernetes/secrets.example.yaml). The images carry no credentials.
+# infra/server/.env.example). The images carry no credentials.
 
 on:
   push:
@@ -51,7 +51,7 @@ jobs:
           git merge-base --is-ancestor ${{ github.ref }} origin/main
 
       - name: Prod realm builds clean
-        run: node tools/keycloak/build-prod-realm.mjs
+        run: node tools/keycloak/build-prod-realm.mjs --check
 
       - name: Forbidden bypass env scan
         run: bash scripts/check-release-flags.sh

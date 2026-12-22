@@ -74,7 +74,7 @@ public static class FinanceModule
             client.Timeout = TimeSpan.FromSeconds(10);
         });
 
-        services.AddPooledKernelDbContext<FinanceDbContext>(configuration, maxPoolSize: 5);
+        services.AddPooledKernelDbContext<FinanceDbContext>(configuration, maxPoolSize: 3);
 
         return services;
     }

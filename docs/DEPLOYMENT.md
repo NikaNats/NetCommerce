@@ -7,7 +7,7 @@ Deployment guide for NetCommerce covering local development, Docker, Native AOT,
 | Mode | Startup | Memory | Container Size | Use Case |
 |---|---|---|---|---|
 | **JIT (Development)** | ~2.5s | ~180 MB | ~230 MB | Local dev, debugging |
-| **Native AOT (Production)** | ~80ms | ~100 MB | ~65 MB | Production, Kubernetes |
+| **Native AOT (Production)** | ~80ms | ~100 MB | ~65 MB | Production |
 
 ## Local Development
 
@@ -90,6 +90,8 @@ docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
 
 ## Production Configuration
 
+On the server these come from `infra/server/.env`. See [The shop on one server](SERVER.md).
+
 ### Required Environment Variables
 
 | Variable | Description | Example |
@@ -118,7 +120,7 @@ docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
 |---|---|---|
 | `Ordering__Tax__VatRegistered` | `false` | `true` once the shop is a VAT payer. See the [runbook](PRODUCTION_RUNBOOK.md#vat) |
 | `Shipping__Rates__Countries__0`, … | `GE` | Where the shop delivers |
-| `Couriers__ManualShipping` | `false` (`true` in `configmap.yaml`) | Staff enter the tracking number, no courier API |
+| `Couriers__ManualShipping` | `false` (`true` in `infra/server/compose.yaml`) | Staff enter the tracking number, no courier API |
 | `Ordering__Retention__Years` | `3` | When personal data on closed orders is erased (3 to 10) |
 | `ReservationCleanup__IntervalMinutes` | `5` | Cleanup job interval |
 | `ReservationCleanup__ExpiryMinutes` | `30` | Reservation expiry |
@@ -158,11 +160,10 @@ leftover setting cannot make it run on an empty database.
 
 ### Connections
 
-A pod opens at most 90 connections: Catalog 20, Ordering 15, Inventory 15, Payments 10, Finance 5,
-Shipping 5, messaging 18 and the dead letter monitor 2. Each pool has its own `application_name`
-(`netcommerce-ordering`, `netcommerce-messaging`, …) in `pg_stat_activity`. PostgreSQL's
-`max_connections` must cover 90 times the maximum number of pods, plus one more pod during a rollout:
-1000 for the 10 replicas in `infra/kubernetes/api-deployment.yaml`. Wolverine uses session-level advisory
+The API opens at most 37 connections: Catalog 8, Ordering 6, Inventory 5, Payments 4, Finance 3,
+Shipping 2, messaging 8 and the dead letter monitor 1. Keycloak opens up to 8 more, and a backup or an update a few. A
+managed database with 50 connections is enough for one server. Each pool has its own `application_name`
+(`netcommerce-ordering`, `netcommerce-messaging`, …) in `pg_stat_activity`. Wolverine uses session-level advisory
 locks, so a PgBouncer in between must use session pooling, not transaction pooling.
 
 ### Moving from six databases to one
@@ -201,7 +202,7 @@ In development the API migrates the database on startup: the six module schemas,
 ### Production
 
 Run the API image once with `--migrate-only` before the rollout
-(`infra/kubernetes/migrate-job.yaml`). It applies the same migrations, creates or upgrades Wolverine's
+(`./shop update` does it by itself). It applies the same migrations, creates or upgrades Wolverine's
 tables, and exits with an error if any migration is still pending.
 
 Wolverine owns the tables in the `wolverine` schema. Do not change them by hand.
@@ -210,26 +211,8 @@ Wolverine owns the tables in the `wolverine` schema. Do not change them by hand.
 
 | Endpoint | Purpose | Checks |
 |---|---|---|
-| `GET /health/ready` | Readiness probe | PostgreSQL and Redis must answer. Keycloak, dead letters and the reservation cleanup job only report `Degraded`, which stays 200, because taking every pod out of rotation would not repair them |
+| `GET /health/ready` | Readiness probe | PostgreSQL and Redis must answer. Keycloak, dead letters and the reservation cleanup job only report `Degraded`, which stays 200, because closing the shop would not repair them |
 | `GET /health/live` | Liveness probe | Process alive |
-
-### Kubernetes Probes
-
-```yaml
-livenessProbe:
-  httpGet:
-    path: /health/live
-    port: 8080
-  initialDelaySeconds: 5
-  periodSeconds: 10
-
-readinessProbe:
-  httpGet:
-    path: /health/ready
-    port: 8080
-  initialDelaySeconds: 10
-  periodSeconds: 5
-```
 
 ## Wolverine Codegen
 

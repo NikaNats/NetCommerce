@@ -27,7 +27,7 @@ public static class CatalogModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddPooledKernelDbContext<CatalogDbContext>(configuration, maxPoolSize: 20);
+        services.AddPooledKernelDbContext<CatalogDbContext>(configuration, maxPoolSize: 8);
 
         // Repositories
         // Product repository with caching decorator for enterprise-scale read performance

@@ -2,6 +2,22 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — One Server
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **The shop runs on one server with `./shop`**, in `infra/server`. The Kubernetes files are gone. See `SERVER.md`.
+- **The API opens at most 37 database connections instead of 90.** `max_connections` can be lowered to 50.
+- **Set `ALERT_EMAIL`** (`Ordering__Alerting__Email` and `Finance__Alerting__FinanceAlertEmail`). Paid orders that need a person used to reach only PagerDuty or the log.
+- The production realm is now in the repository, without secrets: `infra/server/keycloak/netcommerce-realm.json`. Keycloak fills the secrets in from its environment.
+
+### Added
+- Update with a backup first, and a return to the old version when the new one does not answer.
+- An encrypted nightly backup of both databases and the photos at another company, and a restore into an empty server.
+- A check every 5 minutes that reports to an outside service, so somebody learns even when the whole server is down.
+- A drill on GitHub that installs, updates, breaks, loses and restores the shop.
+
 ## Release Hardening — Georgian Market
 
 **Status:** Complete

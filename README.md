@@ -250,7 +250,8 @@ and the [Production Runbook](docs/PRODUCTION_RUNBOOK.md).
 | [API Reference](docs/API_REFERENCE.md) | All REST endpoints with parameters |
 | [Webhook Reference](docs/WEBHOOK_REFERENCE.md) | Stripe webhook processing |
 | [Testing](docs/TESTING.md) | Test strategy, fixtures, categories |
-| [Deployment](docs/DEPLOYMENT.md) | Docker, CI/CD, production topology |
+| [The shop on one server](docs/SERVER.md) | Install, update, back up, restore, alerts |
+| [Deployment](docs/DEPLOYMENT.md) | Docker, CI/CD, all settings |
 | [Production Runbook](docs/PRODUCTION_RUNBOOK.md) | Day-2 operations, smoke checks, Level-2 container run |
 | [Operations](docs/OPERATIONS.md) | Health checks, monitoring, DLQ management |
 | [Security](docs/SECURITY.md) | Auth, PII isolation, rate limiting |

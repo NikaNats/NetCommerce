@@ -39,7 +39,7 @@ builder.Host.AddEnterpriseWolverine(builder.Configuration, isTestOrDev);
 // Admin DLQ endpoints' repository could not be resolved in production and the
 // monitor/health check never ran, while dead letters auto-expired after 30 days).
 builder.Services.AddDeadLetterQueueMonitor(
-    builder.Configuration, NetCommerceDatabase.GetConnectionString(builder.Configuration, "dead-letters", maxPoolSize: 2));
+    builder.Configuration, NetCommerceDatabase.GetConnectionString(builder.Configuration, "dead-letters", maxPoolSize: 1));
 builder.Services.AddWolverineHttp();
 
 // 3. Problem Details for consistent error responses (RFC 9457)

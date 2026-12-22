@@ -24,4 +24,9 @@ public sealed class StuckSagaAlertOptions
     ///     emits CRITICAL logs (SIEM path) but pages nobody — fail visibly.
     /// </summary>
     public string? PagerDutyRoutingKey { get; set; }
+
+    /// <summary>
+    ///     Who is told by email that an order needs a person. Empty = no email.
+    /// </summary>
+    public string? Email { get; set; }
 }

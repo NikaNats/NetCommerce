@@ -28,7 +28,7 @@ public static class PaymentsModule
 
     public static IServiceCollection AddPaymentsModule(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddPooledKernelDbContext<PaymentsDbContext>(configuration, maxPoolSize: 10);
+        services.AddPooledKernelDbContext<PaymentsDbContext>(configuration, maxPoolSize: 4);
 
         // Repositories
         services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();

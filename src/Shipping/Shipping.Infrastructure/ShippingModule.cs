@@ -23,7 +23,7 @@ public static class ShippingModule
     /// </summary>
     public static IServiceCollection AddShippingModule(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddPooledKernelDbContext<ShippingDbContext>(configuration, maxPoolSize: 5);
+        services.AddPooledKernelDbContext<ShippingDbContext>(configuration, maxPoolSize: 2);
 
         // Repository
         services.AddScoped<IShipmentRepository, ShipmentRepository>();

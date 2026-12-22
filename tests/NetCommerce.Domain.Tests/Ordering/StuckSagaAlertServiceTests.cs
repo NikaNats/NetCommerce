@@ -1,6 +1,7 @@
 #nullable enable
 using System.Net;
 using Microsoft.Extensions.Logging;
+using NetCommerce.Kernel.Application.Notifications;
 using NetCommerce.Ordering.Infrastructure.Metrics;
 
 namespace NetCommerce.Domain.Tests.Ordering;
@@ -22,6 +23,33 @@ public class StuckSagaAlertServiceTests
         "GEL",
         "Refund failed: gateway timeout",
         DateTime.UtcNow.AddHours(-5));
+
+    [Fact]
+    public async Task SendEmailAlert_ShouldNameTheOrderAndTheAmount()
+    {
+        var emails = Substitute.For<IEmailProvider>();
+
+        var sent = await StuckSagaAlertService.SendEmailAlertAsync(
+            emails, "owner@shop.test", StuckOrder(), _logger, CancellationToken.None);
+
+        sent.ShouldBeTrue();
+        await emails.Received(1).SendEmailAsync(
+            "owner@shop.test",
+            Arg.Is<string>(s => s.Contains("ORD-20240101-ABCD1234")),
+            Arg.Is<string>(b => b.Contains("129.99 GEL") && b.Contains("gateway timeout")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SendEmailAlert_WhenMailIsDown_ShouldReturnFalseSoThatItIsTriedAgain()
+    {
+        var emails = Substitute.For<IEmailProvider>();
+        emails.SendEmailAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new HttpRequestException("down")));
+
+        (await StuckSagaAlertService.SendEmailAlertAsync(
+            emails, "owner@shop.test", StuckOrder(), _logger, CancellationToken.None)).ShouldBeFalse();
+    }
 
     [Fact]
     public async Task SendPagerDutyAlert_AcceptedResponse_ShouldReturnTrue()
