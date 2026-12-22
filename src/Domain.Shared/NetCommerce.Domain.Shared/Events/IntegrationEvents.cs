@@ -48,7 +48,8 @@ public sealed record OrderPlacedIntegrationEvent(
     string OrderNumber,
     string CustomerEmail,
     string CustomerName,
-    Money TotalAmount) : IntegrationEvent;
+    Money TotalAmount,
+    string Language = "ka") : IntegrationEvent;
 
 /// <summary>
 ///     Raised when an order is cancelled.

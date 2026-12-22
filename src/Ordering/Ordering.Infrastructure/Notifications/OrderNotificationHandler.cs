@@ -64,13 +64,14 @@ public class OrderNotificationHandler
                     @event.OrderId,
                     @event.OrderNumber,
                     TotalAmount = @event.TotalAmount.Amount,
-                    @event.TotalAmount.Currency
+                    @event.TotalAmount.Currency,
+                    @event.Language
                 }, cancellationToken);
 
             // 2. Send via external provider (with resilience handled by HTTP client)
             await _emailProvider.SendEmailAsync(
                 @event.CustomerEmail,
-                $"Order received - {@event.OrderNumber}",
+                OrderEmailTexts.For(@event.Language).ReceivedSubject(@event.OrderNumber),
                 htmlBody,
                 cancellationToken);
 

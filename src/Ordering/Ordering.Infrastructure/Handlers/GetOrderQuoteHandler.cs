@@ -38,7 +38,7 @@ public static class GetOrderQuoteHandler
             draft, db, priceLookup, promotionEngine, taxProvider, shippingQuotes, logger, cancellationToken);
 
         if ((context.CouponError ?? context.DestinationError) is { } error)
-            return Result.Failure<OrderQuoteDto>(Error.Validation(error));
+            return Result.Failure<OrderQuoteDto>(error);
 
         return OrderItemConsolidator.Consolidate(draft.Items)
             .Bind(items => CreateOrderHandler.BuildOrder(draft, context, items, logger))

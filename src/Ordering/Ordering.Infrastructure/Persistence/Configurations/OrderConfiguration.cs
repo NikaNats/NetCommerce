@@ -113,6 +113,17 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasColumnName("customer_name")
             .HasMaxLength(Order.MaxCustomerNameLength);
 
+        builder.Property(o => o.Language)
+            .HasColumnName("language")
+            .HasMaxLength(2)
+            .HasDefaultValue(OrderLanguage.Default)
+            .IsRequired();
+
+        builder.Property(o => o.ShowCancellationReason)
+            .HasColumnName("show_cancellation_reason")
+            .HasDefaultValue(false)
+            .IsRequired();
+
         builder.Property(o => o.Notes)
             .HasColumnName("notes")
             .HasMaxLength(1000);

@@ -16,6 +16,7 @@
 
 import { isGuid } from '@/lib/validation/guid';
 import { isCountryCode } from '@/lib/orders/countries';
+import type { Messages } from '@/lib/i18n';
 
 export interface CheckoutAddressInput {
   recipientName: string;
@@ -53,15 +54,15 @@ function checkAddress(
   prefix: 'shipping' | 'billing',
   address: CheckoutAddressInput,
   errors: CheckoutErrors,
+  text: Messages['checkout']['invalid'],
 ): void {
   // Required set mirrors ShippingAddress.Create, which throws on a blank
   // recipientName/street/city/country (an ArgumentException would otherwise
   // surface as a 500 instead of a field error).
-  if (!address.recipientName.trim()) errors[`${prefix}.recipientName`] = 'Recipient name is required.';
-  if (!address.street.trim()) errors[`${prefix}.street`] = 'Street is required.';
-  if (!address.city.trim()) errors[`${prefix}.city`] = 'City is required.';
-  if (!address.country.trim()) errors[`${prefix}.country`] = 'Country is required.';
-  else if (!isCountryCode(address.country)) errors[`${prefix}.country`] = 'Choose a country from the list.';
+  if (!address.recipientName.trim()) errors[`${prefix}.recipientName`] = text.recipient;
+  if (!address.street.trim()) errors[`${prefix}.street`] = text.street;
+  if (!address.city.trim()) errors[`${prefix}.city`] = text.city;
+  if (!isCountryCode(address.country)) errors[`${prefix}.country`] = text.country;
 }
 
 /**
@@ -71,21 +72,22 @@ function checkAddress(
  * required attributes — the two must agree, or the browser blocks what the
  * server allows and vice versa.
  */
-export function validateCheckoutInput(input: CheckoutInput): CheckoutErrors {
+export function validateCheckoutInput(input: CheckoutInput, t: Messages): CheckoutErrors {
+  const text = t.checkout.invalid;
   const errors: CheckoutErrors = {};
 
   if (!input.customerName.trim()) {
-    errors.customerName = 'Your name is required.';
+    errors.customerName = text.name;
   }
 
   if (!EMAIL_PATTERN.test(input.customerEmail.trim())) {
-    errors.customerEmail = 'Enter a valid email address.';
+    errors.customerEmail = text.email;
   }
 
-  checkAddress('shipping', input.shipping, errors);
+  checkAddress('shipping', input.shipping, errors, text);
 
   if (!input.sameAsBilling && input.billing) {
-    checkAddress('billing', input.billing, errors);
+    checkAddress('billing', input.billing, errors, text);
   }
 
   return errors;

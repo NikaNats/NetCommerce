@@ -2,6 +2,8 @@ import {
   Bodoni_Moda,
   Archivo,
   IBM_Plex_Mono,
+  Noto_Sans_Georgian,
+  Noto_Serif_Georgian,
 } from 'next/font/google';
 
 /**
@@ -63,7 +65,7 @@ const display = Bodoni_Moda({
   weight: ['400', '500', '600', '700'],
   style: ['normal', 'italic'],
   display: 'swap',
-  variable: '--font-display',
+  variable: '--loaded-display',
 });
 
 /** Body text. */
@@ -71,7 +73,7 @@ const body = Archivo({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
   display: 'swap',
-  variable: '--font-body',
+  variable: '--loaded-body',
 });
 
 /**
@@ -86,35 +88,29 @@ const mono = IBM_Plex_Mono({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
   display: 'swap',
-  variable: '--font-mono',
+  variable: '--loaded-mono',
 });
 
-export const fontVariables = {
-  // NOTE the distinct names. next/font writes these onto <html>, and globals.css
-  // declares its OWN `--font-display` / `--font-body` / `--font-mono` stacks in
-  // :root. Reusing those names would collide: :root wins on the same element, so
-  // the font-face bindings next/font emits would be silently overridden and the
-  // families would never apply.
-  //
-  // So next/font publishes the loaded family name here, and the CSS stacks
-  // consume it via var(--loaded-display) as their first entry.
-  '--loaded-display': display.variable,
-  '--loaded-body': body.variable,
-  '--loaded-mono': mono.variable,
-};
+/** The faces above have no Georgian letters, so these two supply them. */
+const georgianText = Noto_Sans_Georgian({
+  subsets: ['georgian'],
+  display: 'swap',
+  variable: '--loaded-georgian-text',
+});
+
+const georgianDisplay = Noto_Serif_Georgian({
+  subsets: ['georgian'],
+  display: 'swap',
+  variable: '--loaded-georgian-display',
+});
 
 /**
- * The font variables as a className string.
+ * Classes for <html> that publish the loaded families as `--loaded-*`.
  *
- * next/font's `.variable` is a CSS custom-property MAP, not a string, so it
- * cannot be spread onto className directly — React types className as string.
- * `style` is the correct home for custom properties; this exists only for
- * callers that need them on an element's class attribute.
+ * globals.css builds its own `--font-*` stacks from them. The names differ on
+ * purpose: `--font-*` on both sides would collide, and the loaded families would
+ * silently never apply.
  */
-export const fontVariablesClassName = Object.entries(fontVariables)
-  .map(([name, value]) => `${name}:${value}`)
-  .join(';');
-
-export const fontClassNames = `${display.className} ${body.className} ${mono.className}`;
-
-export { display, body, mono };
+export const fontVariablesClassName = [display, body, mono, georgianText, georgianDisplay]
+  .map((font) => font.variable)
+  .join(' ');

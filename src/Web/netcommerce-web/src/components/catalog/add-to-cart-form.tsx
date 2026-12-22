@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 
 import { addToCartAction, type AddToCartState } from '@/app/products/actions';
+import { useI18n } from '@/lib/i18n/client';
 
 const INITIAL: AddToCartState = { ok: false, message: '' };
 
@@ -22,6 +23,7 @@ export function AddToCartForm({
   productId: string;
   productName: string;
 }) {
+  const { t } = useI18n();
   const [state, formAction, pending] = useActionState(addToCartAction, INITIAL);
 
   return (
@@ -44,7 +46,7 @@ export function AddToCartForm({
 
       <div className="addtocart__row">
         <label className="field-label" htmlFor="quantity">
-          Quantity
+          {t.product.quantity}
         </label>
         <input
           id="quantity"
@@ -62,7 +64,7 @@ export function AddToCartForm({
       </div>
 
       <button className="btn" type="submit" disabled={pending}>
-        {pending ? 'Adding…' : 'Add to basket'}
+        {pending ? t.product.adding : t.product.add}
       </button>
 
       {/* role=status so the outcome is announced, not just shown. */}

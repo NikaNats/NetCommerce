@@ -2,8 +2,9 @@
 
 import { useOrderSaga } from '@/lib/real-time/use-order-saga';
 import type { OrderStatusName } from '@/lib/orders/order-status';
-import { formatInstant } from '@/lib/format/date';
+
 import { describeStatus } from '@/lib/ui/status';
+import { useI18n } from '@/lib/i18n/client';
 
 /**
  * The live half of the order page.
@@ -60,16 +61,17 @@ initialStatus: OrderStatusName;
   timeline: OrderTimeline;
   cancellationReason: string | null;
 }) {
-  const { status, message, connected, needsIntervention } = useOrderSaga(
+  const { t, date } = useI18n();
+  const { status, connected, needsIntervention } = useOrderSaga(
     orderId,
     initialStatus,
   );
 
-  const presentation = describeStatus(status);
+  const presentation = describeStatus(status, t);
 
   return (
     <section className="order-status" aria-labelledby="order-status-heading">
-      <h2 id="order-status-heading">Progress</h2>
+      <h2 id="order-status-heading">{t.order.progress}</h2>
 
       {/*
         role=status + aria-live so a status change is announced rather than only
@@ -86,11 +88,11 @@ initialStatus: OrderStatusName;
       </p>
 
       <p className="order-status__meta">
-        <span className="field-label">Reference</span>{' '}
+        <span className="field-label">{t.order.reference}</span>{' '}
         <span className="mono">{orderNumber}</span>
       </p>
       <p className="order-status__meta">
-        <span className="field-label">Placed</span> {formatInstant(placedAt)}
+        <span className="field-label">{t.order.placed}</span> {date(placedAt)}
       </p>
 
       <OrderTimeline milestones={timeline} />
@@ -101,22 +103,20 @@ initialStatus: OrderStatusName;
         would overstate what the page knows.
       */}
       <p className="order-status__meta">
-        <span className="field-label">Live updates</span>{' '}
-        {connected ? 'Connected' : 'Reconnecting…'}
+        <span className="field-label">{t.order.live}</span>{' '}
+        {connected ? t.order.connected : t.order.reconnecting}
       </p>
 
       {needsIntervention ? (
         <p className="notice" role="status">
-          Our team is looking at this order and will be in touch. No action is
-          needed from you.
+          {t.order.review}
         </p>
       ) : null}
 
-      {message ? <p className="order-status__message">{message}</p> : null}
-
-      {cancellationReason ? (
+      {status === 'Cancelled' ? (
         <p className="notice" role="status">
-          Cancelled: {cancellationReason}
+          {cancellationReason ? `${t.order.cancelledBecause(cancellationReason)}. ` : ''}
+          {t.order.cancelledNote}
         </p>
       ) : null}
     </section>
@@ -131,12 +131,13 @@ initialStatus: OrderStatusName;
  * here.
  */
 function OrderTimeline({ milestones }: { milestones: OrderTimeline }) {
+  const { t, date } = useI18n();
   const events = [
-    { label: 'Payment received', at: milestones.paidAt },
-    { label: 'Shipped', at: milestones.shippedAt },
-    { label: 'Delivered', at: milestones.deliveredAt },
-    { label: 'Cancelled', at: milestones.cancelledAt },
-    { label: 'Refunded', at: milestones.refundedAt },
+    { label: t.order.paidAt, at: milestones.paidAt },
+    { label: t.order.shippedAt, at: milestones.shippedAt },
+    { label: t.order.deliveredAt, at: milestones.deliveredAt },
+    { label: t.order.cancelledAt, at: milestones.cancelledAt },
+    { label: t.order.refundedAt, at: milestones.refundedAt },
   ].filter((event): event is { label: string; at: string } => event.at !== null);
 
   if (events.length === 0) return null;
@@ -146,7 +147,7 @@ function OrderTimeline({ milestones }: { milestones: OrderTimeline }) {
       {events.map((event) => (
         <li key={event.label} className="order-status__meta">
           <span className="field-label">{event.label}</span>{' '}
-          <time dateTime={event.at}>{formatInstant(event.at)}</time>
+          <time dateTime={event.at}>{date(event.at)}</time>
         </li>
       ))}
     </ol>

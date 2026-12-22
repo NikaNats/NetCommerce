@@ -305,7 +305,6 @@ jobs:
             -e "Stripe__AllowTestModeInProduction=true" \
             -e "Couriers__AllowMockInProduction=true" \
             -e "Ordering__Tax__AcknowledgedInProduction=true" \
-            -e "Ordering__Promotions__AcknowledgedInProduction=true" \
             -e "Ordering__Email__AllowInMemoryInProduction=true" \
             -e "ASPNETCORE_ENVIRONMENT=Production" \
             -e "ASPNETCORE_URLS=http://+:8080" \

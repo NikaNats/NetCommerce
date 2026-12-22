@@ -10,11 +10,12 @@ import { canCheckout } from '@/lib/basket/basket';
 import { countryOptions } from '@/lib/orders/countries';
 import { CheckoutForm } from '@/app/checkout/checkout-form';
 import { ArrowIcon } from '@/components/icons';
+import { getI18n } from '@/lib/i18n/server';
 
-export const metadata: Metadata = {
-  title: 'Checkout',
-  description: 'Confirm your details and place your order.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.checkout.title, description: t.meta.checkout };
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -28,9 +29,10 @@ export const dynamic = 'force-dynamic';
  */
 export default async function CheckoutPage() {
   await requireSession('/checkout');
+  const { locale, t } = await getI18n();
 
   let basket = null;
-  let apiError: string | null = null;
+  let unavailable = false;
   let forbidden = false;
 
   try {
@@ -39,7 +41,8 @@ export default async function CheckoutPage() {
     if (cause instanceof ApiError && cause.status === 401) {
       forbidden = true;
     } else {
-      apiError = cause instanceof Error ? cause.message : 'Unknown error';
+      console.error('[checkout] basket could not be read', cause);
+      unavailable = true;
     }
   }
 
@@ -61,41 +64,44 @@ export default async function CheckoutPage() {
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() ||
     null;
 
+  if (!stripePublishableKey) {
+    console.error('[checkout] STRIPE_PUBLISHABLE_KEY is not set, so the shop cannot take orders');
+  }
+
   return (
     <main id="main" className="stack rail">
       <header className="stack" style={{ gap: '0.5rem' }}>
-        <h1 className="heading-major">Checkout</h1>
+        <h1 className="heading-major">{t.checkout.title}</h1>
       </header>
 
       {forbidden ? (
         <section className="notice" role="status">
-          <strong>Session expired</strong>
+          <strong>{t.common.sessionExpired}</strong>
           <p style={{ margin: '0 0 1rem' }}>
-            Your sign-in is no longer valid. Sign in again to check out.
+            {t.checkout.signInAgain}
           </p>
           <Link className="btn" href={'/login?returnTo=%2Fcheckout' as Route}>
-            Sign in <ArrowIcon />
+            {t.common.signIn} <ArrowIcon />
           </Link>
         </section>
       ) : null}
 
-      {apiError ? (
+      {unavailable ? (
         <section className="notice" role="status">
-          <strong>Checkout unavailable</strong>
+          <strong>{t.checkout.unavailable}</strong>
           <p style={{ margin: 0 }}>
-            <span className="figure">{apiError}</span> — is the API running under
-            the Aspire AppHost?
+            {t.checkout.unavailableBody}
           </p>
         </section>
       ) : null}
 
       {basket && !canCheckout(basket) ? (
         <section className="panel stack">
-          <h2 className="heading-minor">Nothing to check out</h2>
-          <p style={{ margin: 0 }}>Your basket is empty.</p>
+          <h2 className="heading-minor">{t.checkout.nothing}</h2>
+          <p style={{ margin: 0 }}>{t.checkout.emptyBasket}</p>
           <div>
             <Link className="btn" href={'/catalog' as Route}>
-              Browse the catalog <ArrowIcon />
+              {t.common.browseCatalog} <ArrowIcon />
             </Link>
           </div>
         </section>
@@ -117,7 +123,7 @@ export default async function CheckoutPage() {
             customerEmail: sessionInfo?.email ?? '',
             idempotencyKey,
           }}
-          countries={countryOptions('en')}
+          countries={countryOptions(locale)}
           stripePublishableKey={stripePublishableKey}
         />
       ) : null}

@@ -31,11 +31,13 @@ data:
   # Operational knobs (non-secret; tune per environment).
   GracePeriod__GracePeriodMinutes: "5"
   ReservationCleanup__Enabled: "true"
-  # Finance review of the tax table and promotion catalogue. The API refuses to
-  # start in Production until these are set (TaxTableOptionsValidator,
-  # PromotionOptionsValidator). Set them only after the review is done.
+  # Finance review of the tax table. The API refuses to start in Production until this
+  # is set (TaxTableOptionsValidator). Set it only after the review is done.
   Ordering__Tax__AcknowledgedInProduction: "true"
-  Ordering__Promotions__AcknowledgedInProduction: "true"
+  # No coupons exist unless you add them. After finance approves a code, add both lines
+  # (0.10 = 10% off); the API refuses to start with coupons that are not acknowledged:
+  # Ordering__Promotions__Coupons__SPRING10: "0.10"
+  # Ordering__Promotions__AcknowledgedInProduction: "true"
   # Real outbound mail (InMemory is dev-only). The API key is in the Secret.
   Ordering__Email__Provider: "SendGrid"
   # T+1 reconciliation of yesterday's Stripe ledger, at this UTC hour.

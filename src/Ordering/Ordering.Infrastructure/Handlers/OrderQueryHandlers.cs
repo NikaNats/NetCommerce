@@ -35,7 +35,11 @@ public static class GetOrderByIdHandler
             return Result.Failure<OrderDetailsDto>(
                 Error.Forbidden("Only the owning customer may read this order."));
 
-        return order.ToDetailsDto();
+        return order.ToDetailsDto() with
+        {
+            // Reasons from the saga and the payment provider are technical; only the shop sees them.
+            CancellationReason = order.ShowCancellationReason ? order.CancellationReason : null
+        };
     }
 }
 

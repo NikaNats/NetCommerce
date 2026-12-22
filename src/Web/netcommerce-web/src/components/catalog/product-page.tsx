@@ -4,9 +4,10 @@ import { notFound } from 'next/navigation';
 import { getStockByProductId } from '@/lib/api/catalog.server';
 import { isPublished, primaryImage, type Product } from '@/lib/catalog/products';
 import { canPurchaseStock } from '@/lib/inventory/stock';
-import { formatMoney } from '@/lib/format/money';
+
 import { AddToCartForm } from '@/components/catalog/add-to-cart-form';
 import { StockBadge } from '@/components/catalog/stock-badge';
+import { getI18n } from '@/lib/i18n/server';
 
 /**
  * The product page, shared by its two addresses: /products/{slug} and
@@ -19,9 +20,10 @@ import { StockBadge } from '@/components/catalog/stock-badge';
 type ProductLoader = () => Promise<Product | null>;
 
 export async function productMetadata(load: ProductLoader): Promise<Metadata> {
+  const { t } = await getI18n();
   try {
     const product = await load();
-    if (!product) return { title: 'Not found' };
+    if (!product) return { title: t.notFound.short };
 
     return {
       // Prefer the server's own SEO fields; fall back to the name so a product
@@ -31,7 +33,7 @@ export async function productMetadata(load: ProductLoader): Promise<Metadata> {
     };
   } catch {
     // Must match the outage notice in the body, so not "Not found".
-    return { title: 'Temporarily unavailable', robots: { index: false } };
+    return { title: t.product.unavailableTitle, robots: { index: false } };
   }
 }
 
@@ -41,15 +43,8 @@ export async function renderProductPage(load: ProductLoader) {
   try {
     product = await load();
   } catch (cause) {
-    return (
-      <CatalogUnavailable
-        fault={
-          cause instanceof Error
-            ? cause.message
-            : 'The catalog service could not be reached.'
-        }
-      />
-    );
+    console.error('[catalog] product could not be read', cause);
+    return <CatalogUnavailable />;
   }
 
   if (!product) notFound();
@@ -57,25 +52,23 @@ export async function renderProductPage(load: ProductLoader) {
   return <ProductDetail product={product} />;
 }
 
-function CatalogUnavailable({ fault }: { fault: string }) {
+async function CatalogUnavailable() {
+  const { t } = await getI18n();
+
   return (
     <main id="main" className="stack rail">
-      <nav className="crumbs field-label" aria-label="Breadcrumb">
-        <a href="/catalog">Catalog</a>
+      <nav className="crumbs field-label" aria-label={t.product.breadcrumb}>
+        <a href="/catalog">{t.catalog.title}</a>
       </nav>
       <section className="notice" role="alert">
-        <strong>Catalog temporarily unavailable</strong>
+        <strong>{t.product.unavailable}</strong>
         <p style={{ margin: 0 }}>
-          We could not reach the catalog service, so this product cannot be shown
-          right now. This is a fault on our side — the item has not been
-          withdrawn.
+          {t.product.unavailableBody}
         </p>
-        <p className="figure" style={{ margin: '0.5rem 0 0' }}>
-          {fault}
-        </p>
+
         <div style={{ marginTop: '1rem' }}>
           <a className="btn" href="/catalog">
-            Back to catalog
+            {t.product.backToCatalog}
           </a>
         </div>
       </section>
@@ -84,6 +77,7 @@ function CatalogUnavailable({ fault }: { fault: string }) {
 }
 
 async function ProductDetail({ product }: { product: Product }) {
+  const { t, money } = await getI18n();
   const hero = primaryImage(product.images);
   const published = isPublished(product.status);
   // Best-effort availability: skipped entirely for unpublished products (the
@@ -97,8 +91,8 @@ async function ProductDetail({ product }: { product: Product }) {
 
   return (
     <main id="main" className="stack rail">
-      <nav className="crumbs field-label" aria-label="Breadcrumb">
-        <a href="/catalog">Catalog</a>
+      <nav className="crumbs field-label" aria-label={t.product.breadcrumb}>
+        <a href="/catalog">{t.catalog.title}</a>
         <span aria-hidden="true"> / </span>
         <span>{product.name}</span>
       </nav>
@@ -131,9 +125,12 @@ async function ProductDetail({ product }: { product: Product }) {
             <p className="figure detail__sku">{product.sku}</p>
           </div>
 
-          <p className="detail__price figure">
-            {formatMoney(product.price, product.currency)}
-          </p>
+          <div>
+            <p className="detail__price figure">{money(product.price, product.currency)}</p>
+            <p className="field-label" style={{ margin: 0 }}>
+              {t.common.vatIncluded}
+            </p>
+          </div>
 
           {published ? <StockBadge stock={stock} /> : null}
 
@@ -143,7 +140,7 @@ async function ProductDetail({ product }: { product: Product }) {
 
           {product.attributes.length > 0 ? (
             <table className="specs">
-              <caption className="sr-only">Specifications for {product.name}</caption>
+              <caption className="sr-only">{t.product.specifications(product.name)}</caption>
               <tbody>
                 {product.attributes.map((attribute) => (
                   <tr key={attribute.key}>
@@ -168,8 +165,7 @@ async function ProductDetail({ product }: { product: Product }) {
             // needs no extra branch: the StockBadge above already explains why
             // no form follows.)
             <p className="notice" role="status">
-              This item is <strong>{product.status.toLowerCase()}</strong> and is
-              not available to buy yet.
+              {t.product.notForSale}
             </p>
           ) : null}
         </div>

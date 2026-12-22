@@ -59,7 +59,8 @@ public sealed class LocalTaxProvider : ITaxProvider
             _categoryAdjustments.TryGetValue(category, out decimal adjustment))
             adjustedRate *= adjustment;
 
-        decimal taxAmount = Math.Round(amount * adjustedRate, 2);
+        // The amount already contains the tax: 118 at 18% is 100 + 18.
+        decimal taxAmount = Math.Round(amount * adjustedRate / (1 + adjustedRate), 2);
 
         string taxType = DetermineTaxType(countryCode);
         var result = new TaxCalculationResult(

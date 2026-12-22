@@ -1,13 +1,16 @@
 import { Field } from '@/components/admin/field';
 import type { Product } from '@/lib/catalog/products';
+import { getI18n } from '@/lib/i18n/server';
 
 /** Fields shared by "add" and "edit". */
-export function ProductFields({ product }: { product?: Product }) {
+export async function ProductFields({ product }: { product?: Product }) {
+  const { t } = await getI18n();
+
   return (
     <>
-      <Field label="Name" name="name" defaultValue={product?.name} required maxLength={200} />
+      <Field label={t.admin.name} name="name" defaultValue={product?.name} required maxLength={200} />
       <label className="field">
-        <span className="field-label">Description</span>
+        <span className="field-label">{t.admin.description}</span>
         <textarea
           name="description"
           defaultValue={product?.description}
@@ -23,10 +26,10 @@ export function ProductFields({ product }: { product?: Product }) {
         required
         maxLength={50}
         pattern="[A-Za-z0-9_\-]+"
-        title="Letters, numbers, hyphens and underscores"
+        title={t.admin.skuHint}
       />
       <Field
-        label={product ? 'Weight in kg (empty: no change)' : 'Weight in kg'}
+        label={product ? t.admin.weightEdit : t.admin.weight}
         name="weightKg"
         type="number"
         min={0}
@@ -36,11 +39,13 @@ export function ProductFields({ product }: { product?: Product }) {
   );
 }
 
-export function PriceFields({ product }: { product?: Product }) {
+export async function PriceFields({ product }: { product?: Product }) {
+  const { t } = await getI18n();
+
   return (
     <>
       <Field
-        label="Price"
+        label={t.admin.priceWithVat}
         name="price"
         type="number"
         min="0.01"
@@ -49,12 +54,12 @@ export function PriceFields({ product }: { product?: Product }) {
         required
       />
       <Field
-        label="Currency"
+        label={t.admin.currency}
         name="currency"
         defaultValue={product?.currency ?? 'GEL'}
         required
         pattern="[A-Za-z]{3}"
-        title="Three-letter currency code"
+        title={t.admin.currencyHint}
       />
     </>
   );

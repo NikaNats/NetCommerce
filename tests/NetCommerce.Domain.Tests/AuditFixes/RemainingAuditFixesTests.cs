@@ -51,7 +51,7 @@ public class RemainingAuditFixesTests
     [Fact]
     public async Task LocalTaxProvider_KnownCountry_StillTaxes()
     {
-        var result = await new LocalTaxProvider().GetTaxAsync(100m, "GE", category: null);
+        var result = await new LocalTaxProvider().GetTaxAsync(118m, "GE", category: null);
 
         result.IsUnsupported.ShouldBeFalse();
         result.Amount.ShouldBe(18m);

@@ -25,7 +25,8 @@ public sealed class PriceBreakdown : ValueObject
         string currency,
         int quantity = 1,
         decimal? lineDiscountTotal = null,
-        decimal? lineTaxTotal = null)
+        decimal? lineTaxTotal = null,
+        bool taxIncluded = false)
     {
         if (basePrice < 0)
             throw new ArgumentException("Base price cannot be negative", nameof(basePrice));
@@ -63,6 +64,7 @@ public sealed class PriceBreakdown : ValueObject
         TaxType = taxType.ToUpperInvariant();
         Currency = currency.ToUpperInvariant();
         Quantity = quantity;
+        TaxIncluded = taxIncluded;
 
         LineDiscountTotal = Math.Round(lineDiscountTotal ?? discountAmount * quantity, 2);
         LineTaxTotal = Math.Round(lineTaxTotal ?? taxAmount * quantity, 2);
@@ -78,9 +80,16 @@ public sealed class PriceBreakdown : ValueObject
     public decimal LineDiscountTotal { get; }
     public decimal LineTaxTotal { get; }
 
+    /// <summary>
+    ///     True when the prices already contain the tax, so the tax amounts are a part of the
+    ///     total. False only for orders placed before prices became tax-inclusive: their tax
+    ///     was added on top, and their totals must keep reading the same.
+    /// </summary>
+    public bool TaxIncluded { get; }
+
     public decimal LineSubTotal => Math.Round(BasePrice * Quantity - LineDiscountTotal, 2);
-    public decimal LineTotal => Math.Round(LineSubTotal + LineTaxTotal, 2);
-    public decimal FinalPrice => Math.Round(BasePrice - DiscountAmount + TaxAmount, 2);
+    public decimal LineTotal => Math.Round(LineSubTotal + (TaxIncluded ? 0 : LineTaxTotal), 2);
+    public decimal FinalPrice => Math.Round(BasePrice - DiscountAmount + (TaxIncluded ? 0 : TaxAmount), 2);
     public decimal SubTotal => Math.Round(BasePrice - DiscountAmount, 2);
 
     public static PriceBreakdown Create(
@@ -101,7 +110,8 @@ public sealed class PriceBreakdown : ValueObject
         decimal lineTaxTotal,
         decimal taxRate,
         string taxType,
-        string currency = "GEL")
+        string currency = "GEL",
+        bool taxIncluded = false)
     {
         decimal unitDiscount = quantity > 0 ? lineDiscountTotal / quantity : 0;
         decimal unitTax = quantity > 0 ? lineTaxTotal / quantity : 0;
@@ -115,7 +125,8 @@ public sealed class PriceBreakdown : ValueObject
             currency,
             quantity,
             lineDiscountTotal,
-            lineTaxTotal);
+            lineTaxTotal,
+            taxIncluded);
     }
 
     public static PriceBreakdown CreateSimple(decimal basePrice, string currency = "GEL")
@@ -139,6 +150,7 @@ public sealed class PriceBreakdown : ValueObject
         yield return Quantity;
         yield return LineDiscountTotal;
         yield return LineTaxTotal;
+        yield return TaxIncluded;
     }
 
     public override string ToString()
@@ -149,6 +161,6 @@ public sealed class PriceBreakdown : ValueObject
         return $"{FinalPrice.ToString("N2", CultureInfo.InvariantCulture)} {Currency} " +
                $"(Base: {BasePrice.ToString("N2", CultureInfo.InvariantCulture)}, " +
                $"Discount: -{DiscountAmount.ToString("N2", CultureInfo.InvariantCulture)}, " +
-               $"Tax: +{TaxAmount.ToString("N2", CultureInfo.InvariantCulture)})";
+               $"Tax: {(TaxIncluded ? "included " : "+")}{TaxAmount.ToString("N2", CultureInfo.InvariantCulture)})";
     }
 }

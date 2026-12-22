@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { en } from '@/lib/i18n/messages/en';
 import {
   hasCheckoutErrors,
   isGuid,
@@ -28,12 +29,13 @@ const valid = (overrides: Partial<CheckoutInput> = {}): CheckoutInput => ({
 
 describe('validateCheckoutInput', () => {
   it('accepts a complete submission', () => {
-    expect(validateCheckoutInput(valid())).toEqual({});
+    expect(validateCheckoutInput(valid(), en)).toEqual({});
   });
 
   it('requires a name and a well-formed email', () => {
     const errors = validateCheckoutInput(
       valid({ customerName: '  ', customerEmail: 'not-an-email' }),
+      en,
     );
     expect(errors.customerName).toBeTruthy();
     expect(errors.customerEmail).toBeTruthy();
@@ -50,6 +52,7 @@ describe('validateCheckoutInput', () => {
           country: '',
         },
       }),
+      en,
     );
     expect(errors['shipping.recipientName']).toBeTruthy();
     expect(errors['shipping.street']).toBeTruthy();
@@ -58,13 +61,13 @@ describe('validateCheckoutInput', () => {
   });
 
   it('accepts only ISO 3166 country codes (the API prices and ships by code)', () => {
-    expect(validateCheckoutInput(valid({ shipping: { ...address, country: 'ge' } }))).toEqual({});
-    const errors = validateCheckoutInput(valid({ shipping: { ...address, country: 'Georgia' } }));
+    expect(validateCheckoutInput(valid({ shipping: { ...address, country: 'ge' } }), en)).toEqual({});
+    const errors = validateCheckoutInput(valid({ shipping: { ...address, country: 'Georgia' } }), en);
     expect(errors['shipping.country']).toBeTruthy();
   });
 
   it('skips billing validation when billing matches shipping', () => {
-    const errors = validateCheckoutInput(valid({ sameAsBilling: true }));
+    const errors = validateCheckoutInput(valid({ sameAsBilling: true }), en);
     expect(hasCheckoutErrors(errors)).toBe(false);
   });
 
@@ -74,6 +77,7 @@ describe('validateCheckoutInput', () => {
         sameAsBilling: false,
         billing: { ...address, street: '', country: '' },
       }),
+      en,
     );
     expect(errors['billing.street']).toBeTruthy();
     expect(errors['billing.country']).toBeTruthy();

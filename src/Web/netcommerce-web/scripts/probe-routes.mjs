@@ -92,18 +92,25 @@ const product = find('/products/walnut-desk');
 
 console.log('\n=== /catalog renders its shell and the search form ===');
 if (catalog) {
-  check('heading present', catalog.body.includes('Catalog'));
+  check('heading present', catalog.body.includes('კატალოგი'));
   check('search form present', /name="q"/.test(catalog.body));
   check(
     'shows a graceful API-unavailable notice',
-    /unavailable|API/i.test(catalog.body),
+    /კატალოგი დროებით მიუწვდომელია/.test(catalog.body),
     'no crash, no empty silence',
   );
   // The critical one: an outage must not read as "no products exist".
   check(
     'does NOT claim the catalog is empty',
-    !/Nothing matches that search yet/.test(catalog.body),
+    !/ასეთი პროდუქტი ვერ მოიძებნა/.test(catalog.body),
   );
+}
+
+console.log('\n=== the language choice changes the page ===');
+{
+  const res = await fetch(`${BASE}/catalog`, { headers: { cookie: 'nc_locale=en' } });
+  const body = await res.text();
+  check('English page for the English cookie', /<html[^>]*lang="en"/.test(body) && body.includes('Catalog'));
 }
 
 console.log('\n=== /basket guards an anonymous visitor ===');
@@ -111,12 +118,12 @@ if (basket) {
   check(
     'redirects (3xx) or renders a sign-in path',
     (basket.status >= 300 && basket.status < 400) ||
-      /sign in|login/i.test(basket.body),
+      /შესვლა|login/i.test(basket.body),
     `status=${basket.status}`,
   );
   check(
     'does NOT render an empty-basket state to an anonymous visitor',
-    !/Nothing here yet/.test(basket.body),
+    !/კალათა ცარიელია/.test(basket.body),
     'an empty basket implies "you own nothing", not "you are signed out"',
   );
 }
@@ -126,7 +133,7 @@ if (product) {
   check('did not 500', product.status < 500, `status=${product.status}`);
   check(
     'shows the outage notice',
-    /Catalog temporarily unavailable/.test(product.body),
+    /პროდუქტის გვერდი დროებით მიუწვდომელია/.test(product.body),
   );
   // Assert on the VISIBLE heading and title, not a raw substring. An earlier
   // version grepped for "not found" and matched (a) the phrase "has not been
@@ -145,12 +152,12 @@ if (product) {
   const title = product.body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
   check(
     'title does NOT claim the product is missing',
-    !/not found/i.test(title),
+    !/ვერ მოიძებნა|not found/i.test(title),
     `title="${title}"`,
   );
   check(
     'visible page text does not render a not-found state',
-    !/\bnot found\b/i.test(visibleText),
+    !/ვერ მოიძებნა|\bnot found\b/i.test(visibleText),
     'a 404 here would tell a shopper the item does not exist',
   );
 }

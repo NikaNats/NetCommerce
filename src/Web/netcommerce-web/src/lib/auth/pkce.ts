@@ -60,7 +60,7 @@ export function isValidPkceValue(value: string): boolean {
 }
 
 export function buildAuthorizeUrl(
-  env: PkceEnv & { challenge: string; state: string },
+  env: PkceEnv & { challenge: string; state: string; locale: string },
 ): string {
   const url = new URL(
     `${env.baseUrl.replace(/\/$/, '')}/realms/${env.realm}/protocol/openid-connect/auth`,
@@ -73,6 +73,8 @@ export function buildAuthorizeUrl(
   url.searchParams.set('code_challenge', env.challenge);
   url.searchParams.set('code_challenge_method', 'S256');
   url.searchParams.set('state', env.state);
+  // The sign-in page opens in the language of the shop.
+  url.searchParams.set('ui_locales', env.locale);
 
   return url.toString();
 }

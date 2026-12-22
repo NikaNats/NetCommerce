@@ -11,6 +11,7 @@ import { actionErrorMessage } from '@/lib/api/action-error';
 import { newIdempotencyKey } from '@/lib/api/headers';
 import { isValidQuantity } from '@/lib/basket/basket';
 import { requireSession } from '@/lib/auth/guards';
+import { getI18n } from '@/lib/i18n/server';
 
 export interface BasketActionState {
   ok: boolean;
@@ -23,29 +24,30 @@ export async function setQuantityAction(
   formData: FormData,
 ): Promise<BasketActionState> {
   await requireSession('/basket');
+  const { t } = await getI18n();
 
   const productId = String(formData.get('productId') ?? '');
   const quantity = Number(formData.get('quantity'));
 
   if (!productId) {
-    return { ok: false, message: 'Missing product identifier.' };
+    return { ok: false, message: t.errors.outdatedForm };
   }
 
   // quantity <= 0 removes the row server-side, but that is a hidden side effect
   // of UpdateItemQuantity. Delete is the explicit route for removal, so a
   // non-positive quantity here is rejected rather than silently deleting.
   if (!isValidQuantity(quantity)) {
-    return { ok: false, message: 'Quantity must be at least 1.' };
+    return { ok: false, message: t.product.minimumQuantity };
   }
 
   try {
     await updateBasketItemQuantity(productId, quantity, newIdempotencyKey());
   } catch (cause) {
-    return { ok: false, message: actionErrorMessage(cause) };
+    return { ok: false, message: actionErrorMessage(cause, t) };
   }
 
   revalidatePath('/basket');
-  return { ok: true, message: 'Quantity updated.' };
+  return { ok: true, message: t.basket.updated };
 }
 
 /** DELETE /api/v1/basket/items/{productId} */
@@ -54,20 +56,21 @@ export async function removeItemAction(
   formData: FormData,
 ): Promise<BasketActionState> {
   await requireSession('/basket');
+  const { t } = await getI18n();
 
   const productId = String(formData.get('productId') ?? '');
   if (!productId) {
-    return { ok: false, message: 'Missing product identifier.' };
+    return { ok: false, message: t.errors.outdatedForm };
   }
 
   try {
     await removeBasketItem(productId, newIdempotencyKey());
   } catch (cause) {
-    return { ok: false, message: actionErrorMessage(cause) };
+    return { ok: false, message: actionErrorMessage(cause, t) };
   }
 
   revalidatePath('/basket');
-  return { ok: true, message: 'Item removed.' };
+  return { ok: true, message: t.basket.removed };
 }
 
 /** DELETE /api/v1/basket */
@@ -76,13 +79,14 @@ export async function clearBasketAction(
   _formData: FormData,
 ): Promise<BasketActionState> {
   await requireSession('/basket');
+  const { t } = await getI18n();
 
   try {
     await clearBasket(newIdempotencyKey());
   } catch (cause) {
-    return { ok: false, message: actionErrorMessage(cause) };
+    return { ok: false, message: actionErrorMessage(cause, t) };
   }
 
   revalidatePath('/basket');
-  return { ok: true, message: 'Basket cleared.' };
+  return { ok: true, message: t.basket.cleared };
 }

@@ -94,6 +94,12 @@ public class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
                 .HasMaxLength(3)
                 .IsRequired();
 
+            // The database default keeps orders from before tax-inclusive pricing correct.
+            breakdown.Property(pb => pb.TaxIncluded)
+                .HasColumnName("tax_included")
+                .HasDefaultValue(false)
+                .IsRequired();
+
             breakdown.Property(pb => pb.Quantity)
                 .HasColumnName("breakdown_quantity")
                 .IsRequired()

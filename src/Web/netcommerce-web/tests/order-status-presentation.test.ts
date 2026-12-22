@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { mapOrderStatus } from '@/lib/orders/order-status';
 import { describeStatus } from '@/lib/ui/status';
+import { en } from '@/lib/i18n/messages/en';
 import { REALTIME_STATUS } from '@/lib/real-time/messages';
 
 /**
@@ -32,29 +33,29 @@ const REST_STATUSES = [
   'OnHold',
 ] as const;
 
-const UNKNOWN_LABEL = 'Status unavailable — refreshing';
+const UNKNOWN_LABEL = en.status.unknown;
 
 describe('the persisted status vocabulary is presentable', () => {
   it.each(REST_STATUSES)('%s does NOT fall through to the unknown banner', (name) => {
     // The defect, stated as a test: any of these hitting UNKNOWN meant a customer
     // saw a warning for a normal order state.
-    expect(describeStatus(name).label).not.toBe(UNKNOWN_LABEL);
+    expect(describeStatus(name, en).label).not.toBe(UNKNOWN_LABEL);
   });
 
   it.each(REST_STATUSES)('%s has a distinct label', (name) => {
-    const label = describeStatus(name).label;
+    const label = describeStatus(name, en).label;
     expect(label.length).toBeGreaterThan(0);
     expect(label).not.toBe(UNKNOWN_LABEL);
   });
 
   it('a completed order reads as good news, not a warning', () => {
     // The two a customer most wants confirmed.
-    expect(describeStatus('Paid').tone).toBe('live');
-    expect(describeStatus('Delivered').tone).toBe('good');
+    expect(describeStatus('Paid', en).tone).toBe('live');
+    expect(describeStatus('Delivered', en).tone).toBe('good');
   });
 
   it('a cancelled order is presented as a problem', () => {
-    expect(describeStatus('Cancelled').tone).toBe('alert');
+    expect(describeStatus('Cancelled', en).tone).toBe('alert');
   });
 });
 
@@ -64,7 +65,7 @@ describe('the realtime vocabulary is still presentable', () => {
     (name) => {
       // Guards the half that already worked, so adding the REST entries cannot have
       // displaced them.
-      expect(describeStatus(name).label).not.toBe(UNKNOWN_LABEL);
+      expect(describeStatus(name, en).label).not.toBe(UNKNOWN_LABEL);
     },
   );
 });
@@ -87,11 +88,11 @@ describe('the two vocabularies do not collide', () => {
     // What must differ is the underlying value — asserted by the test above. This
     // pins the intent so a future "fix" does not make one of them read as unknown
     // just because it no longer matches the other.
-    expect(describeStatus('StockConfirmed').label).toBe(
-      describeStatus('StockSecured').label,
+    expect(describeStatus('StockConfirmed', en).label).toBe(
+      describeStatus('StockSecured', en).label,
     );
-    expect(describeStatus('StockConfirmed').tone).toBe(
-      describeStatus('StockSecured').tone,
+    expect(describeStatus('StockConfirmed', en).tone).toBe(
+      describeStatus('StockSecured', en).tone,
     );
   });
 });
@@ -106,7 +107,7 @@ describe('the unknown fallback is still reserved for real unknowns', () => {
     // The fallback must NOT be loosened to make the tests above pass. An
     // unrecognised value must stay visible as unknown rather than being coerced
     // into a confident-sounding state.
-    expect(describeStatus(value).label).toBe(UNKNOWN_LABEL);
+    expect(describeStatus(value, en).label).toBe(UNKNOWN_LABEL);
   });
 });
 
@@ -118,12 +119,12 @@ describe('mapOrderStatus feeds the presentation layer', () => {
 
     for (const code of codes) {
       const name = mapOrderStatus(code);
-      expect(describeStatus(name).label).not.toBe(UNKNOWN_LABEL);
+      expect(describeStatus(name, en).label).not.toBe(UNKNOWN_LABEL);
     }
   });
 
   it('an out-of-range code stays visible as unknown', () => {
     expect(mapOrderStatus(99)).toBe('Unknown(99)');
-    expect(describeStatus(mapOrderStatus(99)).label).toBe(UNKNOWN_LABEL);
+    expect(describeStatus(mapOrderStatus(99), en).label).toBe(UNKNOWN_LABEL);
   });
 });

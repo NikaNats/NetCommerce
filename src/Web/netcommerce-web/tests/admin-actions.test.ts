@@ -7,6 +7,7 @@ vi.mock('@/lib/admin/shop.server', () => ({
   createProduct: vi.fn(),
   addProductImage: vi.fn(),
 }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'en' }) }) }));
 vi.mock('next/cache', () => ({ updateTag: vi.fn(), revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({
   redirect: vi.fn((to: string) => {
@@ -22,6 +23,7 @@ import {
 } from '@/app/admin/actions';
 import * as shop from '@/lib/admin/shop.server';
 import { ApiError } from '@/lib/api/client.server';
+import { en } from '@/lib/i18n/messages/en';
 import { requireAdmin } from '@/lib/auth/guards';
 import { isCancellable } from '@/lib/orders/order-status';
 
@@ -70,7 +72,7 @@ describe('admin actions', () => {
 
     const state = await refundOrderAction(START, form({ id: ID, reason: 'Return', restock: 'on' }));
 
-    expect(state).toEqual({ ok: false, message: 'The order has not been shipped.' });
+    expect(state).toEqual({ ok: false, message: 'Not done. The server answered: The order has not been shipped.' });
     expect(shop.refundOrder).toHaveBeenCalledWith(ID, 'Return', true);
   });
 
@@ -93,7 +95,7 @@ describe('admin actions', () => {
   it('do not upload an empty image field', async () => {
     const state = await addImageAction(START, form({ id: ID, displayOrder: '0' }));
 
-    expect(state.message).toBe('Choose an image first.');
+    expect(state.message).toBe(en.admin.chooseImage);
     expect(shop.addProductImage).not.toHaveBeenCalled();
   });
 });

@@ -32,7 +32,8 @@ public sealed class OrderLifecycleEmailHandler(
                 o.OrderNumber,
                 o.CustomerEmail,
                 o.CustomerName,
-                o.TotalAmount
+                o.TotalAmount,
+                o.Language
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -55,10 +56,11 @@ public sealed class OrderLifecycleEmailHandler(
             request.Kind,
             order.Id,
             order.OrderNumber,
-            order.CustomerName ?? "Customer",
+            order.CustomerName ?? string.Empty,
             order.TotalAmount.Amount,
             order.TotalAmount.Currency,
-            request.Detail);
+            request.Detail,
+            order.Language);
 
         var html = await templates.RenderAsync(OrderEmailModel.TemplateName, model, cancellationToken);
 
@@ -76,17 +78,10 @@ public sealed record OrderEmailModel(
     string CustomerName,
     decimal TotalAmount,
     string Currency,
-    string? Detail)
+    string? Detail,
+    string? Language = null)
 {
     public const string TemplateName = "OrderLifecycle";
 
-    public string Subject => Kind switch
-    {
-        OrderEmailKind.PaymentConfirmed => $"Payment received - order {OrderNumber}",
-        OrderEmailKind.Shipped => $"Your order {OrderNumber} has shipped",
-        OrderEmailKind.Delivered => $"Your order {OrderNumber} was delivered",
-        OrderEmailKind.Cancelled => $"Order {OrderNumber} cancelled",
-        OrderEmailKind.Refunded => $"Order {OrderNumber} refunded",
-        _ => $"Update on order {OrderNumber}"
-    };
+    public string Subject => OrderEmailTexts.For(Language).Subject(Kind, OrderNumber);
 }

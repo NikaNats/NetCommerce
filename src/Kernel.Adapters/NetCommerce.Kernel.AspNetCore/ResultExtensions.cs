@@ -109,7 +109,8 @@ public static class ResultExtensions
             title: title,
             detail: error.Description,
             statusCode: statusCode,
-            extensions: new Dictionary<string, object?> { ["traceId"] = traceId }
+            // "code" is the stable name clients translate by; "detail" is English prose.
+            extensions: new Dictionary<string, object?> { ["code"] = error.Code, ["traceId"] = traceId }
         );
     }
 

@@ -5,8 +5,10 @@ import { redirect } from 'next/navigation';
 import type { Route } from 'next';
 
 import * as shop from '@/lib/admin/shop.server';
-import { problemMessage } from '@/lib/api/action-error';
+import { UserError, adminErrorMessage } from '@/lib/api/action-error';
 import { requireAdmin } from '@/lib/auth/guards';
+import type { Messages } from '@/lib/i18n';
+import { getI18n } from '@/lib/i18n/server';
 import { isGuid } from '@/lib/validation/guid';
 
 export interface AdminActionState {
@@ -17,57 +19,61 @@ export interface AdminActionState {
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
 /** Ids go into API paths, so only a real GUID may pass. */
-function id(form: FormData, name = 'id'): string {
+function id(form: FormData, t: Messages, name = 'id'): string {
   const value = text(form, name);
-  if (!isGuid(value)) throw new Error('This form is out of date. Reload the page.');
+  if (!isGuid(value)) throw new UserError(t.errors.outdatedForm);
   return value;
 }
 
-function number(form: FormData, name: string): number {
+function number(form: FormData, t: Messages, name: keyof Messages['admin']['enterNumber']): number {
   const raw = text(form, name);
   const value = Number(raw);
-  if (raw === '' || !Number.isFinite(value)) throw new Error(`Enter a number for ${name}.`);
+  if (raw === '' || !Number.isFinite(value)) throw new UserError(t.admin.enterNumber[name]);
   return value;
 }
 
 /** Every admin action: check the role, do the work, refresh the pages, report in words. */
-async function run(done: string, work: () => Promise<unknown>): Promise<AdminActionState> {
+async function run(
+  done: keyof Messages['admin']['done'],
+  work: (t: Messages) => Promise<unknown>,
+): Promise<AdminActionState> {
   await requireAdmin();
+  const { t } = await getI18n();
   try {
-    await work();
+    await work(t);
   } catch (cause) {
-    return { ok: false, message: problemMessage(cause) };
+    return { ok: false, message: adminErrorMessage(cause, t) };
   }
   updateTag('catalog');
   revalidatePath('/admin', 'layout');
-  return { ok: true, message: done };
+  return { ok: true, message: t.admin.done[done] };
 }
 
 type Action = (previous: AdminActionState, form: FormData) => Promise<AdminActionState>;
 
 export const shipOrderAction: Action = async (_previous, form) =>
-  run('Marked as shipped. The customer gets an email.', () =>
-    shop.shipOrder(id(form), text(form, 'carrier'), text(form, 'trackingNumber')));
+  run('shipped', (t) =>
+    shop.shipOrder(id(form, t), text(form, 'carrier'), text(form, 'trackingNumber')));
 
 export const deliverOrderAction: Action = async (_previous, form) =>
-  run('Marked as delivered.', () => shop.deliverOrder(id(form)));
+  run('delivered', (t) => shop.deliverOrder(id(form, t)));
 
 export const cancelOrderAction: Action = async (_previous, form) =>
-  run('Cancelled. A payment already taken is refunded.', () =>
-    shop.cancelOrder(id(form), text(form, 'reason')));
+  run('cancelled', (t) =>
+    shop.cancelOrder(id(form, t), text(form, 'reason')));
 
 export const refundOrderAction: Action = async (_previous, form) =>
-  run('Refunded in full.', () =>
-    shop.refundOrder(id(form), text(form, 'reason'), form.get('restock') === 'on'));
+  run('refunded', (t) =>
+    shop.refundOrder(id(form, t), text(form, 'reason'), form.get('restock') === 'on'));
 
 export const createProductAction: Action = async (_previous, form) => {
   let created = '';
-  const result = await run('Product created.', async () => {
+  const result = await run('productCreated', async (t) => {
     const product = await shop.createProduct({
-      ...productInput(form),
-      price: number(form, 'price'),
+      ...productInput(form, t),
+      price: number(form, t, 'price'),
       currency: text(form, 'currency').toUpperCase(),
-      categoryId: id(form, 'categoryId'),
+      categoryId: id(form, t, 'categoryId'),
     });
     created = product.id;
   });
@@ -76,41 +82,41 @@ export const createProductAction: Action = async (_previous, form) => {
 };
 
 export const updateProductAction: Action = async (_previous, form) =>
-  run('Saved.', () => shop.updateProduct(id(form), productInput(form)));
+  run('saved', (t) => shop.updateProduct(id(form, t), productInput(form, t)));
 
 export const updatePriceAction: Action = async (_previous, form) =>
-  run('Price changed.', () =>
-    shop.updateProductPrice(id(form), number(form, 'price'), text(form, 'currency').toUpperCase()));
+  run('priceChanged', (t) =>
+    shop.updateProductPrice(id(form, t), number(form, t, 'price'), text(form, 'currency').toUpperCase()));
 
 export const publishProductAction: Action = async (_previous, form) =>
-  run('Published. Shoppers can see it now.', () => shop.publishProduct(id(form)));
+  run('published', (t) => shop.publishProduct(id(form, t)));
 
 export const archiveProductAction: Action = async (_previous, form) =>
-  run('Archived. Shoppers no longer see it.', () => shop.archiveProduct(id(form)));
+  run('archived', (t) => shop.archiveProduct(id(form, t)));
 
 export const addImageAction: Action = async (_previous, form) =>
-  run('Image added.', () => {
+  run('imageAdded', (t) => {
     const file = form.get('file');
-    if (!(file instanceof File) || file.size === 0) throw new Error('Choose an image first.');
-    return shop.addProductImage(id(form), file, number(form, 'displayOrder'));
+    if (!(file instanceof File) || file.size === 0) throw new UserError(t.admin.chooseImage);
+    return shop.addProductImage(id(form, t), file, number(form, t, 'displayOrder'));
   });
 
 export const createStockAction: Action = async (_previous, form) =>
-  run('Stock saved.', () =>
-    shop.createStock(id(form), text(form, 'sku'), number(form, 'quantity')));
+  run('stockSaved', (t) =>
+    shop.createStock(id(form, t), text(form, 'sku'), number(form, t, 'quantity')));
 
 export const changeStockAction: Action = async (_previous, form) =>
-  run('Stock changed.', () =>
-    shop.changeStock(id(form, 'stockId'), number(form, 'quantity'), text(form, 'reason')));
+  run('stockChanged', (t) =>
+    shop.changeStock(id(form, t, 'stockId'), number(form, t, 'quantity'), text(form, 'reason')));
 
 export const createCategoryAction: Action = async (_previous, form) =>
-  run('Category added.', () => shop.createCategory(text(form, 'name'), text(form, 'description')));
+  run('categoryAdded', () => shop.createCategory(text(form, 'name'), text(form, 'description')));
 
-function productInput(form: FormData): shop.ProductInput {
+function productInput(form: FormData, t: Messages): shop.ProductInput {
   return {
     name: text(form, 'name'),
     description: text(form, 'description'),
     sku: text(form, 'sku'),
-    weightKg: text(form, 'weightKg') === '' ? undefined : number(form, 'weightKg'),
+    weightKg: text(form, 'weightKg') === '' ? undefined : number(form, t, 'weightKg'),
   };
 }

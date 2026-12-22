@@ -1,4 +1,5 @@
 using NetCommerce.Domain.Shared;
+using NetCommerce.Kernel.Core.Results;
 using NetCommerce.Ordering.Application.Orders.Services;
 using NetCommerce.Ordering.Domain.Orders;
 
@@ -13,10 +14,10 @@ public sealed record CreateOrderContext(
     Dictionary<Guid, PromotionResult> PromotionResults,
     Dictionary<Guid, TaxCalculationResult> TaxResults,
     Guid? ExistingOrderId,
-    string? CouponError = null,
+    Error? CouponError = null,
     bool CouponFirstOrderOnly = false,
     ShippingQuote? ShippingQuote = null,
-    string? DestinationError = null)
+    Error? DestinationError = null)
 {
     internal static CreateOrderContext Empty => new([], [], [], null);
 }

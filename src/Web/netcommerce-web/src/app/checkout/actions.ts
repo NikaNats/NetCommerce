@@ -4,11 +4,11 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { Route } from 'next';
 
-import { ApiError } from '@/lib/api/client.server';
-import { actionErrorMessage, problemMessage } from '@/lib/api/action-error';
+import { actionErrorMessage } from '@/lib/api/action-error';
 import { clearBasket, getBasket } from '@/lib/api/catalog.server';
 import { newIdempotencyKey } from '@/lib/api/headers';
 import { requireSession } from '@/lib/auth/guards';
+import { getI18n } from '@/lib/i18n/server';
 import { canCheckout, type Basket } from '@/lib/basket/basket';
 import {
   createCardSetup,
@@ -42,18 +42,17 @@ export type CardSetupResult = { ok: true; clientSecret: string } | { ok: false; 
  */
 export async function createCardSetupAction(): Promise<CardSetupResult> {
   await requireSession('/checkout');
+  const { t } = await getI18n();
   try {
     const setup = await createCardSetup();
     if (!setup.clientSecret) {
-      return { ok: false, message: 'Card verification could not be started. Try again.' };
+      return { ok: false, message: t.checkout.cardNotStarted };
     }
     return { ok: true, clientSecret: setup.clientSecret };
   } catch (cause) {
     return {
       ok: false,
-      message: actionErrorMessage(cause, {
-        401: 'Your sign-in expired. Sign in again to place the order.',
-      }),
+      message: actionErrorMessage(cause, t, { 401: t.checkout.signInExpired }),
     };
   }
 }
@@ -63,11 +62,12 @@ export type QuoteResult = { ok: true; quote: OrderQuote } | { ok: false; message
 /** Prices the basket for a destination, so the shopper sees the full amount before ordering. */
 export async function quoteOrderAction(country: string, couponCode: string): Promise<QuoteResult> {
   await requireSession('/checkout');
+  const { t } = await getI18n();
   try {
     const basket = await getBasket();
     return { ok: true, quote: await quoteOrder(orderItems(basket), country, couponCode || undefined) };
   } catch (cause) {
-    return { ok: false, message: problemMessage(cause) };
+    return { ok: false, message: actionErrorMessage(cause, t) };
   }
 }
 
@@ -114,6 +114,7 @@ export async function placeOrderAction(
   formData: FormData,
 ): Promise<PlaceOrderState> {
   await requireSession('/checkout');
+  const { locale, t } = await getI18n();
 
   const sameAsBilling = formData.get('sameAsBilling') === 'on';
   const shipping = readAddress(formData, 'shipping');
@@ -126,10 +127,10 @@ export async function placeOrderAction(
     billing: sameAsBilling ? undefined : billing,
     sameAsBilling,
     couponCode: field(formData, 'couponCode') || undefined,
-  });
+  }, t);
 
   if (hasCheckoutErrors(errors)) {
-    return { ok: false, message: 'Check the highlighted fields.', errors };
+    return { ok: false, message: t.checkout.checkFields, errors };
   }
 
   // Stripe payment method created in the browser by Stripe Elements. Only
@@ -138,14 +139,14 @@ export async function placeOrderAction(
   if (!PAYMENT_METHOD_ID.test(paymentMethodId)) {
     return {
       ok: false,
-      message: 'Enter your card details to place the order.',
+      message: t.checkout.enterCard,
       errors: INITIAL_ERRORS,
     };
   }
 
   const expectedTotal = Number(field(formData, 'expectedTotal'));
   if (!(expectedTotal > 0)) {
-    return { ok: false, message: 'Wait for the total price, then place the order.', errors: INITIAL_ERRORS };
+    return { ok: false, message: t.checkout.waitForTotal, errors: INITIAL_ERRORS };
   }
 
   // The form's key identifies this logical order across retries. A tampered or
@@ -166,7 +167,7 @@ export async function placeOrderAction(
     }));
 
     if (!canCheckout(basket)) {
-      return { ok: false, message: 'Your basket is empty.', errors: INITIAL_ERRORS };
+      return { ok: false, message: t.checkout.emptyBasket, errors: INITIAL_ERRORS };
     }
 
     const created = await createOrder(
@@ -175,6 +176,7 @@ export async function placeOrderAction(
         customerName: field(formData, 'customerName'),
         items: orderItems(basket),
         expectedTotal,
+        language: locale,
         shippingAddress: {
           street: shipping.street,
           city: shipping.city,
@@ -203,38 +205,13 @@ export async function placeOrderAction(
     );
     orderId = created.id;
   } catch (cause) {
-    if (cause instanceof ApiError && cause.status === 409) {
-      // The server's price guard: the catalog moved under the basket. The
-      // basket is UNCHANGED — send the user back to review it, not to retry
-      // blindly into the same conflict. Surface the server's own detail
-      // (which product, expected vs current price) when present, and name
-      // the actual escape: updating a line's quantity reprices it, or
-      // remove + re-add. The revalidate is behavior, so this branch stays
-      // in the action; the wording of everything else is owned by
-      // actionErrorMessage.
-      revalidatePath('/basket');
-
-      let detail = '';
-      const body = cause.body as { detail?: unknown; title?: unknown } | undefined;
-      if (body && typeof body.detail === 'string' && body.detail.length > 0) {
-        detail = ` ${body.detail}`;
-      }
-
-      return {
-        ok: false,
-        message:
-          `A price changed while you were checking out.${detail} Your basket is unchanged — ` +
-          'reload this page to see the new total. If an item price changed, update its quantity ' +
-          'in your basket first (this refreshes its price).',
-        errors: INITIAL_ERRORS,
-      };
-    }
+    // The price may have moved under the basket (Order.PriceChanged). The basket is
+    // unchanged, so the text sends the shopper back to review it.
+    revalidatePath('/basket');
 
     return {
       ok: false,
-      message: actionErrorMessage(cause, {
-        401: 'Your sign-in expired. Sign in again to place the order.',
-      }),
+      message: actionErrorMessage(cause, t, { 401: t.checkout.signInExpired }),
       errors: INITIAL_ERRORS,
     };
   }

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Kernel.Core.Results;
+using NetCommerce.Ordering.Application.Orders;
 using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Application.Orders.Services;
 using NetCommerce.Ordering.Domain.Orders;
@@ -56,10 +57,7 @@ public static class CreateOrderHandler
         // Tax rates, shipping rates and courier APIs all key on the ISO country code.
         if (!CountryCodes.TryNormalize(command.ShippingAddress.Country, out var country))
         {
-            return CreateOrderContext.Empty with
-            {
-                DestinationError = "Shipping country must be a valid ISO 3166 country code (for example GE)."
-            };
+            return CreateOrderContext.Empty with { DestinationError = OrderErrors.DestinationInvalid() };
         }
 
         var items = consolidation.Value;
@@ -85,7 +83,7 @@ public static class CreateOrderHandler
             {
                 return CreateOrderContext.Empty with
                 {
-                    DestinationError = $"We cannot deliver to country '{country}' yet."
+                    DestinationError = OrderErrors.DestinationUnsupported(country)
                 };
             }
 
@@ -124,7 +122,7 @@ public static class CreateOrderHandler
 
         var inputError = FindInputError(command, context);
         if (inputError is not null)
-            return Result.Failure<Guid>(Error.Validation(inputError));
+            return Result.Failure<Guid>(inputError);
 
         var orderResult = OrderItemConsolidator.Consolidate(command.Items)
             .Bind(items => BuildOrder(command, context, items, logger));
@@ -135,8 +133,8 @@ public static class CreateOrderHandler
 
         if (command.ExpectedTotal is { } expectedTotal && expectedTotal != order.TotalAmount.Amount)
         {
-            return Result.Failure<Guid>(Error.Conflict(
-                $"The order total has changed from {expectedTotal:0.00} to {order.TotalAmount.Amount:0.00} {order.TotalAmount.Currency}."));
+            return Result.Failure<Guid>(OrderErrors.TotalChanged(
+                expectedTotal, order.TotalAmount.Amount, order.TotalAmount.Currency));
         }
 
         try
@@ -158,7 +156,7 @@ public static class CreateOrderHandler
         // immediately and owns the cancellation window.
         await messageBus.PublishAsync(OrderFulfillmentStart.ForOrder(order));
         await messageBus.PublishAsync(new OrderPlacedIntegrationEvent(
-            order.Id, order.OrderNumber, command.CustomerEmail, command.CustomerName, order.TotalAmount));
+            order.Id, order.OrderNumber, command.CustomerEmail, command.CustomerName, order.TotalAmount, order.Language));
 
         logger.LogInformation(
             "Order {OrderId} created for customer {CustomerId} with total {Total}. Idempotency key: {Key}",
@@ -184,7 +182,7 @@ public static class CreateOrderHandler
     ///     Returns a client-facing error when the coupon is unknown, or is first-order-only and
     ///     the customer already has an order that was not cancelled.
     /// </summary>
-    private static async Task<(string? Error, bool FirstOrderOnly)> ValidateCouponAsync(
+    private static async Task<(Error? Error, bool FirstOrderOnly)> ValidateCouponAsync(
         CreateOrderCommand command,
         OrderingDbContext db,
         IPromotionEngine promotionEngine,
@@ -197,7 +195,7 @@ public static class CreateOrderHandler
         var coupon = promotionEngine.ValidateCoupon(code);
 
         if (!coupon.IsKnown)
-            return ($"Coupon code '{code}' is not valid.", false);
+            return (OrderErrors.CouponUnknown(code), false);
 
         if (!coupon.FirstOrderOnly)
             return (null, false);
@@ -208,13 +206,10 @@ public static class CreateOrderHandler
                 && o.Status != OrderStatus.Cancelled
                 && !o.IsShadowOrder, cancellationToken);
 
-        return (hasEarlierOrder ? FirstOrderCouponError(code) : null, true);
+        return (hasEarlierOrder ? OrderErrors.CouponFirstOrderOnly(code) : null, true);
     }
 
-    private static string FirstOrderCouponError(string? code) =>
-        $"Coupon code '{code}' is only valid on your first order.";
-
-    private static string? FindInputError(CreateOrderCommand command, CreateOrderContext context)
+    private static Error? FindInputError(CreateOrderCommand command, CreateOrderContext context)
     {
         if (context.CouponError is not null)
             return context.CouponError;
@@ -223,16 +218,16 @@ public static class CreateOrderHandler
             return context.DestinationError;
 
         if (string.IsNullOrWhiteSpace(command.IdempotencyKey))
-            return "IdempotencyKey is required.";
+            return Error.Validation("IdempotencyKey is required.");
 
         if (command.ShippingAddress is null || command.BillingAddress is null)
-            return "Shipping and billing addresses are required.";
+            return Error.Validation("Shipping and billing addresses are required.");
 
         // The saga charges this token after the grace period, so a placeholder
         // such as "card" would only fail once the order is already placed.
         return IsPaymentMethodToken(command.PaymentMethod)
             ? null
-            : "A card payment method (Stripe pm_ token) is required to place the order.";
+            : Error.Validation("A card payment method (Stripe pm_ token) is required to place the order.");
     }
 
     private static bool IsPaymentMethodToken(string? paymentMethod)
@@ -263,13 +258,13 @@ public static class CreateOrderHandler
 
             if (context.ShippingQuote is not { IsAvailable: true } quote)
             {
-                return Result.Failure<Order>(Error.Validation(
-                    context.ShippingQuote?.UnavailableReason ?? "Shipping could not be quoted for this order."));
+                return Result.Failure<Order>(OrderErrors.ShippingUnavailable(context.ShippingQuote?.UnavailableReason));
             }
 
             order.SetShippingCost(quote.Cost!);
             order.SetPaymentMethod(command.PaymentMethod);
             order.SetCustomerContact(command.CustomerEmail, command.CustomerName);
+            order.SetLanguage(command.Language);
 
             if (!string.IsNullOrWhiteSpace(command.CouponCode))
                 order.ApplyCoupon(command.CouponCode, context.CouponFirstOrderOnly);
@@ -298,8 +293,8 @@ public static class CreateOrderHandler
                 "Price guard triggered for product {ProductId}: expected {Expected}, actual {Actual}",
                 item.ProductId, expectedPrice, unitPrice);
 
-            return Result.Failure(Error.Conflict(
-                $"Price for {product.Name} has changed. Expected {expectedPrice:C}, but current price is {unitPrice:C}. Please review your cart."));
+            return Result.Failure(OrderErrors.PriceChanged(
+                product.Name, expectedPrice, unitPrice, product.Price.Currency));
         }
 
         var tax = context.TaxResults[item.ProductId];
@@ -312,7 +307,8 @@ public static class CreateOrderHandler
             lineTaxTotal: tax.Amount,
             tax.Rate,
             tax.Type,
-            product.Price.Currency);
+            product.Price.Currency,
+            taxIncluded: true);
 
         logger.LogInformation(
             "Pricing calculated for {Product}: Base={Base}, Discount={Discount}, Tax={Tax}, Final={Final}",
@@ -346,7 +342,7 @@ public static class CreateOrderHandler
         CancellationToken cancellationToken)
     {
         if (exception.InnerException is PostgresException { ConstraintName: OrderConfiguration.FirstOrderCouponIndexName })
-            return Result.Failure<Guid>(Error.Validation(FirstOrderCouponError(command.CouponCode)));
+            return Result.Failure<Guid>(OrderErrors.CouponFirstOrderOnly(command.CouponCode));
 
         var existingOrderId = await FindExistingOrderIdAsync(command, db, cancellationToken);
         if (existingOrderId is null)

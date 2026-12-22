@@ -7,6 +7,7 @@ const ENV = {
   realm: 'netcommerce',
   clientId: 'netcommerce-web',
   redirectUri: 'http://localhost:3000/callback',
+  locale: 'ka',
 };
 
 describe('createPkcePair', () => {
@@ -55,6 +56,11 @@ describe('buildAuthorizeUrl', () => {
     const url = new URL(buildAuthorizeUrl({ ...ENV, challenge: 'chal', state: 'st' }));
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+  });
+
+  it('opens the sign-in page in the language of the shop', () => {
+    const url = new URL(buildAuthorizeUrl({ ...ENV, challenge: 'c', state: 's' }));
+    expect(url.searchParams.get('ui_locales')).toBe('ka');
   });
 
   it('passes the challenge, state, client id and redirect uri', () => {

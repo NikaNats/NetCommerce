@@ -30,7 +30,7 @@ public static class CancelOrderHandler
 
         var wasPaid = order.Status == OrderStatus.Paid;
 
-        var cancelled = OrderHandlerHelpers.TryApply(() => order.Cancel(command.Reason));
+        var cancelled = OrderHandlerHelpers.TryApply(() => order.Cancel(command.Reason, command.ShowReasonToCustomer));
         if (cancelled.IsFailure)
             return cancelled;
 
@@ -52,7 +52,7 @@ public static class CancelOrderHandler
         }
 
         await messageBus.PublishAsync(new OrderEmailRequested(
-            command.OrderId, OrderEmailKind.Cancelled, command.Reason));
+            command.OrderId, OrderEmailKind.Cancelled, command.ShowReasonToCustomer ? command.Reason : null));
 
         logger.LogInformation("Order {OrderId} cancelled. Reason: {Reason}", command.OrderId, command.Reason);
 

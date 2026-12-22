@@ -6,6 +6,7 @@ import { readConfig, publicOrigin } from '@/lib/config';
 import { buildAuthorizeUrl, createPkcePair } from '@/lib/auth/pkce';
 import { shouldUseSecureCookie } from '@/lib/auth/session-cookie';
 import { safeReturnTo } from '@/lib/auth/return-to';
+import { getI18n } from '@/lib/i18n/server';
 
 /**
  * Kick off the Authorization Code + PKCE flow.
@@ -47,6 +48,7 @@ export async function GET(request: Request): Promise<never> {
     redirectUri: `${origin}${config.callbackPath}`,
     challenge: codeChallenge,
     state,
+    locale: (await getI18n()).locale,
   });
 
   // typedRoutes narrows redirect() to known app routes; the Keycloak authorize

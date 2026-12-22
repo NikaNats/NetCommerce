@@ -18,14 +18,19 @@ import { requireAdmin } from '@/lib/auth/guards';
 import type { StockDto } from '@/lib/inventory/stock';
 import type { Product } from '@/lib/catalog/products';
 import { isGuid } from '@/lib/validation/guid';
+import { getI18n } from '@/lib/i18n/server';
 
-export const metadata: Metadata = { title: 'Product' };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.admin.product };
+}
 
 export default async function AdminProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isGuid(id)) notFound();
   await requireAdmin(`/admin/products/${id}`);
 
+  const { t } = await getI18n();
   const [product, stock] = await Promise.all([getShopProduct(id), getStock(id)]);
   if (!product) notFound();
 
@@ -34,33 +39,33 @@ export default async function AdminProductPage({ params }: { params: Promise<{ i
       <header>
         <h1 className="heading-major">{product.name}</h1>
         <p>
-          {product.status} · {product.categoryName}
+          {t.productStatus[product.status] ?? product.status} · {product.categoryName}
         </p>
       </header>
 
       {product.status === 'Draft' ? (
-        <ActionForm action={publishProductAction} submit="Publish" hidden={{ id }} />
+        <ActionForm action={publishProductAction} submit={t.admin.publish} hidden={{ id }} />
       ) : null}
 
       <section className="panel" aria-labelledby="stock-heading">
         <h2 id="stock-heading" className="heading-minor">
-          Stock
+          {t.admin.stock}
         </h2>
         <StockForm product={product} stock={stock} />
       </section>
 
       <section className="panel" aria-labelledby="price-heading">
         <h2 id="price-heading" className="heading-minor">
-          Price
+          {t.admin.price}
         </h2>
-        <ActionForm action={updatePriceAction} submit="Change price" hidden={{ id }}>
+        <ActionForm action={updatePriceAction} submit={t.admin.changePrice} hidden={{ id }}>
           <PriceFields product={product} />
         </ActionForm>
       </section>
 
       <section className="panel" aria-labelledby="images-heading">
         <h2 id="images-heading" className="heading-minor">
-          Images
+          {t.admin.images}
         </h2>
         <div className="row">
           {product.images.map((image) => (
@@ -70,11 +75,11 @@ export default async function AdminProductPage({ params }: { params: Promise<{ i
         </div>
         <ActionForm
           action={addImageAction}
-          submit="Add image"
+          submit={t.admin.addImage}
           hidden={{ id, displayOrder: String(product.images.length) }}
         >
           <Field
-            label="JPEG, PNG or WebP, up to 10 MB"
+            label={t.admin.imageHint}
             name="file"
             type="file"
             accept="image/jpeg,image/png,image/webp"
@@ -85,9 +90,9 @@ export default async function AdminProductPage({ params }: { params: Promise<{ i
 
       <section className="panel" aria-labelledby="details-heading">
         <h2 id="details-heading" className="heading-minor">
-          Details
+          {t.admin.details}
         </h2>
-        <ActionForm action={updateProductAction} submit="Save details" hidden={{ id }}>
+        <ActionForm action={updateProductAction} submit={t.admin.saveDetails} hidden={{ id }}>
           <ProductFields product={product} />
         </ActionForm>
       </section>
@@ -95,27 +100,28 @@ export default async function AdminProductPage({ params }: { params: Promise<{ i
       {product.status === 'Archived' ? null : (
         <section className="panel" aria-labelledby="archive-heading">
           <h2 id="archive-heading" className="heading-minor">
-            Archive
+            {t.admin.archive}
           </h2>
-          <p>Removes the product from the shop for good. It cannot be published again.</p>
-          <ActionForm action={archiveProductAction} submit="Archive" hidden={{ id }} />
+          <p>{t.admin.archiveNote}</p>
+          <ActionForm action={archiveProductAction} submit={t.admin.archive} hidden={{ id }} />
         </section>
       )}
     </main>
   );
 }
 
-function StockForm({ product, stock }: { product: Product; stock: StockDto | null }) {
+async function StockForm({ product, stock }: { product: Product; stock: StockDto | null }) {
+  const { t } = await getI18n();
   if (!stock) {
     return (
       <>
-        <p>No stock is recorded yet, so orders for this product will fail.</p>
+        <p>{t.admin.noStock}</p>
         <ActionForm
           action={createStockAction}
-          submit="Save stock"
+          submit={t.admin.saveStock}
           hidden={{ id: product.id, sku: product.sku }}
         >
-          <Field label="Quantity" name="quantity" type="number" min={0} step={1} required />
+          <Field label={t.product.quantity} name="quantity" type="number" min={0} step={1} required />
         </ActionForm>
       </>
     );
@@ -124,11 +130,11 @@ function StockForm({ product, stock }: { product: Product; stock: StockDto | nul
   return (
     <>
       <p className="figure">
-        {stock.availableQuantity} available, {stock.reservedQuantity} reserved
+        {t.admin.stockLevel(stock.availableQuantity, stock.reservedQuantity)}
       </p>
-      <ActionForm action={changeStockAction} submit="Change stock" hidden={{ stockId: stock.id }}>
-        <Field label="Add or remove (for example 10 or -2)" name="quantity" type="number" step={1} required />
-        <Field label="Reason" name="reason" required maxLength={200} placeholder="New delivery" />
+      <ActionForm action={changeStockAction} submit={t.admin.changeStock} hidden={{ stockId: stock.id }}>
+        <Field label={t.admin.stockDelta} name="quantity" type="number" step={1} required />
+        <Field label={t.admin.reason} name="reason" required maxLength={200} placeholder={t.admin.stockReasonExample} />
       </ActionForm>
     </>
   );

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Route } from 'next';
+import { getI18n } from '@/lib/i18n/server';
 
 /**
  * Not-found boundary for the whole app.
@@ -9,23 +10,24 @@ import type { Route } from 'next';
  * and this one says "there is no such page". Collapsing the two would tell a
  * shopper an item was withdrawn when the service is merely unreachable.
  */
-export default function NotFound() {
+export default async function NotFound() {
+  const { t } = await getI18n();
+
   return (
     <main id="main" className="stack rail">
       <section className="panel stack" aria-labelledby="nf-heading">
         <h1 id="nf-heading" className="heading-major">
-          Page not found
+          {t.notFound.title}
         </h1>
         <p style={{ margin: 0 }}>
-          There is no page at this address. If you followed a link from the
-          catalog, the product may have been removed.
+          {t.notFound.body}
         </p>
         <div className="row">
           <Link className="btn" href={'/catalog' as Route}>
-            Browse the catalog
+            {t.common.browseCatalog}
           </Link>
           <Link className="btn btn--ghost" href={'/' as Route}>
-            Go to the storefront
+            {t.common.toHome}
           </Link>
         </div>
       </section>

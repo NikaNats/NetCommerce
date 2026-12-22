@@ -8,8 +8,12 @@ import { requireAdmin } from '@/lib/auth/guards';
 import { firstParam, pageNumber, type SearchParams } from '@/lib/navigation/search-params';
 import { ORDER_STATUS, isKnownStatus } from '@/lib/orders/order-status';
 import { describeStatus } from '@/lib/ui/status';
+import { getI18n } from '@/lib/i18n/server';
 
-export const metadata: Metadata = { title: 'Orders' };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.admin.orders };
+}
 
 export default async function AdminOrdersPage({
   searchParams,
@@ -18,6 +22,7 @@ export default async function AdminOrdersPage({
 }) {
   await requireAdmin('/admin/orders');
 
+  const { t } = await getI18n();
   const params = await searchParams;
   const search = firstParam(params.q)?.trim() || undefined;
   const statusName = firstParam(params.status) ?? '';
@@ -26,11 +31,11 @@ export default async function AdminOrdersPage({
 
   return (
     <main id="main" className="stack rail">
-      <h1 className="heading-major">Orders</h1>
+      <h1 className="heading-major">{t.admin.orders}</h1>
 
-      <SearchForm action="/admin/orders" search={search} placeholder="Order number, name or email">
+      <SearchForm action="/admin/orders" search={search} placeholder={t.admin.orderSearch}>
         <label className="field-label" htmlFor="order-status-filter">
-          Status
+          {t.orders.status}
         </label>
         <select
           id="order-status-filter"
@@ -38,17 +43,17 @@ export default async function AdminOrdersPage({
           name="status"
           defaultValue={statusName}
         >
-          <option value="">All</option>
+          <option value="">{t.admin.all}</option>
           {Object.keys(ORDER_STATUS).map((name) => (
             <option key={name} value={name}>
-              {describeStatus(name).label}
+              {describeStatus(name, t).label}
             </option>
           ))}
         </select>
       </SearchForm>
 
       <p className="figure" role="status">
-        {orders.pagination.totalCount} order{orders.pagination.totalCount === 1 ? '' : 's'}
+        {t.admin.orderCount(orders.pagination.totalCount)}
       </p>
 
       <OrderTable orders={orders.items} hrefFor={(id) => `/admin/orders/${id}`} showCustomer />
@@ -58,7 +63,7 @@ export default async function AdminOrdersPage({
         hrefFor={(page) =>
           `/admin/orders?${new URLSearchParams({ q: search ?? '', status: statusName, page: String(page) })}`
         }
-        label="Order pages"
+        label={t.admin.orderPages}
       />
     </main>
   );

@@ -2,13 +2,13 @@ import Link from 'next/link';
 import type { Route } from 'next';
 
 import { StatusPill } from '@/components/status-pill';
-import { formatInstant } from '@/lib/format/date';
-import { formatMoney } from '@/lib/format/money';
+
 import { mapOrderStatus } from '@/lib/orders/order-status';
 import type { OrderSummary } from '@/lib/orders/orders.server';
+import { getI18n } from '@/lib/i18n/server';
 
 /** Order list for the shopper; the shop passes `showCustomer` and its own link target. */
-export function OrderTable({
+export async function OrderTable({
   orders,
   hrefFor,
   showCustomer = false,
@@ -17,15 +17,17 @@ export function OrderTable({
   hrefFor: (orderId: string) => string;
   showCustomer?: boolean;
 }) {
+  const { t, money, date } = await getI18n();
+
   return (
     <table className="basket">
       <thead>
         <tr>
-          <th scope="col">Order</th>
-          {showCustomer ? <th scope="col">Customer</th> : null}
-          <th scope="col">Placed</th>
-          <th scope="col">Status</th>
-          <th scope="col">Total</th>
+          <th scope="col">{t.orders.order}</th>
+          {showCustomer ? <th scope="col">{t.orders.customer}</th> : null}
+          <th scope="col">{t.orders.placed}</th>
+          <th scope="col">{t.orders.status}</th>
+          <th scope="col">{t.orders.total}</th>
         </tr>
       </thead>
       <tbody>
@@ -34,19 +36,19 @@ export function OrderTable({
             <th scope="row">
               <Link href={hrefFor(order.id) as Route}>{order.orderNumber}</Link>
               <span className="basket__sku">
-                {order.itemCount} item{order.itemCount === 1 ? '' : 's'}
+                {t.orders.items(order.itemCount)}
               </span>
             </th>
             {showCustomer ? <td>{order.customerName ?? '—'}</td> : null}
             <td>
-              <time dateTime={order.createdAt}>{formatInstant(order.createdAt)}</time>
+              <time dateTime={order.createdAt}>{date(order.createdAt)}</time>
             </td>
             <td>
               <StatusPill status={mapOrderStatus(order.status)} />
-              {order.refundedAt ? <span className="basket__sku">Refunded</span> : null}
+              {order.refundedAt ? <span className="basket__sku">{t.orders.refunded}</span> : null}
             </td>
             <td className="basket__line-total figure">
-              {formatMoney(order.totalAmount, order.currency)}
+              {money(order.totalAmount, order.currency)}
             </td>
           </tr>
         ))}

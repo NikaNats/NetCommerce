@@ -6,13 +6,15 @@ import { getBasket } from '@/lib/api/catalog.server';
 import { ApiError } from '@/lib/api/client.server';
 import { canCheckout, distinctItemCount } from '@/lib/basket/basket';
 import { requireSession } from '@/lib/auth/guards';
-import { formatMoney } from '@/lib/format/money';
+
 import { BasketLine } from '@/components/basket/basket-line';
 import { ArrowIcon } from '@/components/icons';
+import { getI18n } from '@/lib/i18n/server';
 
-export const metadata: Metadata = {
-  title: 'Basket',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.basket.title };
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -26,9 +28,10 @@ export const dynamic = 'force-dynamic';
  */
 export default async function BasketPage() {
   await requireSession('/basket');
+  const { t, money } = await getI18n();
 
   let basket = null;
-  let apiError: string | null = null;
+  let unavailable = false;
   let forbidden = false;
 
   try {
@@ -39,7 +42,8 @@ export default async function BasketPage() {
       // session ended). Sign out cleanly rather than showing a broken basket.
       forbidden = true;
     } else {
-      apiError = cause instanceof Error ? cause.message : 'Unknown error';
+      console.error('[basket] basket could not be read', cause);
+      unavailable = true;
     }
   }
 
@@ -49,46 +53,44 @@ export default async function BasketPage() {
   return (
     <main id="main" className="stack rail">
       <header className="stack" style={{ gap: '0.5rem' }}>
-        <h1 className="heading-major">Basket</h1>
+        <h1 className="heading-major">{t.basket.title}</h1>
         {basket ? (
           <p className="figure">
-            {count} line{count === 1 ? '' : 's'}
+            {t.basket.lines(count)}
           </p>
         ) : null}
       </header>
 
       {forbidden ? (
         <section className="notice" role="status">
-          <strong>Session expired</strong>
+          <strong>{t.common.sessionExpired}</strong>
           <p style={{ margin: '0 0 1rem' }}>
-            Your sign-in is no longer valid. Sign in again to see your basket.
+            {t.basket.signInAgain}
           </p>
           <Link className="btn" href={'/login?returnTo=%2Fbasket' as Route}>
-            Sign in <ArrowIcon />
+            {t.common.signIn} <ArrowIcon />
           </Link>
         </section>
       ) : null}
 
-      {apiError ? (
+      {unavailable ? (
         <section className="notice" role="status">
-          <strong>Basket unavailable</strong>
+          <strong>{t.basket.unavailable}</strong>
           <p style={{ margin: 0 }}>
-            <span className="figure">{apiError}</span> — is the API running under
-            the Aspire AppHost?
+            {t.basket.unavailableBody}
           </p>
         </section>
       ) : null}
 
       {basket && lines.length === 0 ? (
         <section className="panel stack">
-          <h2 className="heading-minor">Nothing here yet</h2>
+          <h2 className="heading-minor">{t.basket.empty}</h2>
           <p style={{ margin: 0 }}>
-            Items you add are held server-side against your account, not in this
-            browser.
+            {t.basket.emptyBody}
           </p>
           <div>
             <Link className="btn" href={'/catalog' as Route}>
-              Browse the catalog <ArrowIcon />
+              {t.common.browseCatalog} <ArrowIcon />
             </Link>
           </div>
         </section>
@@ -97,23 +99,23 @@ export default async function BasketPage() {
       {basket && lines.length > 0 ? (
         <>
           <table className="basket">
-            <caption className="sr-only">Items in your basket</caption>
+            <caption className="sr-only">{t.basket.caption}</caption>
             <thead>
               <tr>
                 <th scope="col" className="field-label">
-                  Item
+                  {t.basket.item}
                 </th>
                 <th scope="col" className="field-label">
-                  Unit
+                  {t.basket.unit}
                 </th>
                 <th scope="col" className="field-label">
-                  Quantity
+                  {t.basket.quantity}
                 </th>
                 <th scope="col" className="field-label">
-                  Line total
+                  {t.basket.lineTotal}
                 </th>
                 <th scope="col" className="field-label">
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{t.basket.actions}</span>
                 </th>
               </tr>
             </thead>
@@ -129,27 +131,24 @@ export default async function BasketPage() {
                 disagrees with checkout is a financial-integrity bug. */}
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <h2 className="heading-minor" style={{ margin: 0 }}>
-                Total
+                {t.basket.total}
               </h2>
               <p className="basket__total figure" style={{ margin: 0 }}>
-                {formatMoney(basket.totalPrice, basket.currency ?? null)}
+                {money(basket.totalPrice, basket.currency)}
               </p>
             </div>
 
-            {basket.currency ? null : (
-              <p className="field-label" style={{ margin: 0 }}>
-                Items use more than one currency — each line is priced in its
-                own currency at checkout.
-              </p>
-            )}
+            <p className="field-label" style={{ margin: 0 }}>
+              {basket.currency ? t.basket.vatNote : t.basket.mixedCurrency}
+            </p>
 
             <div className="row">
               <Link className="btn btn--ghost" href={'/catalog' as Route}>
-                Continue shopping
+                {t.basket.continue}
               </Link>
               {canCheckout(basket) ? (
                 <Link className="btn" href={'/checkout' as Route}>
-                  Checkout <ArrowIcon />
+                  {t.basket.checkout} <ArrowIcon />
                 </Link>
               ) : null}
             </div>

@@ -116,7 +116,7 @@ refute('font-family:[^;}]*system-ui', 'no system-ui font stack in authored CSS',
 console.log('\n=== structure / accessibility ===');
 check('skip-link', 'skip link present');
 check('id="main"', 'main landmark target');
-check('lang="en"', 'html lang attribute');
+check('<html[^>]*lang="ka"', 'html lang attribute: Georgian by default');
 check('<main', 'semantic <main> element');
 check('prefers-reduced-motion', 'reduced-motion honoured');
 check(':focus-visible', 'visible keyboard focus styles');
@@ -160,7 +160,7 @@ check('64rem', 'desktop breakpoint in CSS');
 check('clamp\\(', 'fluid type via clamp()');
 
 console.log('\n=== error path (API deliberately unreachable) ===');
-check('The shop is taking a short break', 'outage notice rendered', html);
+check('მაღაზია დროებით მიუწვდომელია', 'outage notice rendered', html);
 
 // Written to .probe/ inside the project, NOT /tmp.
 //

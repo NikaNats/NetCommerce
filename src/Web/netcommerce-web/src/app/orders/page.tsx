@@ -7,8 +7,12 @@ import { Pager } from '@/components/pager';
 import { requireAccount } from '@/lib/auth/guards';
 import { pageNumber, type SearchParams } from '@/lib/navigation/search-params';
 import { getMyOrders } from '@/lib/orders/orders.server';
+import { getI18n } from '@/lib/i18n/server';
 
-export const metadata: Metadata = { title: 'My orders' };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.orders.title };
+}
 
 /** The shopper's account page: their orders and sign-out. */
 export default async function MyOrdersPage({
@@ -16,6 +20,7 @@ export default async function MyOrdersPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const { t } = await getI18n();
   const account = await requireAccount('/orders');
   // Staff accounts may lack the customer role, and the API lists orders for customers only.
   const orders = account.realm_roles.includes('customer')
@@ -25,17 +30,17 @@ export default async function MyOrdersPage({
   return (
     <main id="main" className="stack rail">
       <header className="stack">
-        <h1 className="heading-major">My orders</h1>
+        <h1 className="heading-major">{t.orders.title}</h1>
         <div className="row">
-          <span>Signed in as {account.username}</span>
+          <span>{t.orders.signedInAs(account.username)}</span>
           {account.realm_roles.includes('admin') ? (
             <Link className="btn btn--ghost" href={'/admin/orders' as Route}>
-              Manage the shop
+              {t.orders.manage}
             </Link>
           ) : null}
           <form action="/api/auth/logout" method="post">
             <button className="btn btn--ghost" type="submit">
-              Sign out
+              {t.orders.signOut}
             </button>
           </form>
         </div>
@@ -45,7 +50,7 @@ export default async function MyOrdersPage({
         <OrderTable orders={orders.items} hrefFor={(id) => `/orders/${id}`} />
       ) : (
         <p>
-          You have no orders yet. <Link href="/catalog">Browse the catalog</Link>
+          {t.orders.none} <Link href="/catalog">{t.common.browseCatalog}</Link>
         </p>
       )}
 
@@ -53,7 +58,7 @@ export default async function MyOrdersPage({
         <Pager
           pagination={orders.pagination}
           hrefFor={(target) => `/orders?page=${target}`}
-          label="Order pages"
+          label={t.orders.pages}
         />
       ) : null}
     </main>

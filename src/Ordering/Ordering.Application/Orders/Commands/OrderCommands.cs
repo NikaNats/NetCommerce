@@ -14,6 +14,7 @@ public interface IIdempotentCommand
 /// <summary>
 ///     Command to create a new order. <c>ExpectedTotal</c> is the total the customer saw
 ///     (see GetOrderQuoteQuery); the order is refused when the real total differs.
+///     <c>Language</c> is the storefront language ("ka" or "en") the order emails are sent in.
 /// </summary>
 public record CreateOrderCommand(
     Guid CustomerId,
@@ -25,7 +26,8 @@ public record CreateOrderCommand(
     string PaymentMethod,
     string IdempotencyKey,
     string? CouponCode = null,
-    decimal? ExpectedTotal = null) : ICommand<Guid>, IIdempotentCommand;
+    decimal? ExpectedTotal = null,
+    string? Language = null) : ICommand<Guid>, IIdempotentCommand;
 
 /// <summary>
 ///     Command to add an item to an existing order.
@@ -42,10 +44,12 @@ public record AddOrderItemCommand(
 ///     Command to cancel an order.
 ///     2025 Elite: Implements IAuditableCommand for immutable business event logging.
 ///     This ensures every cancellation is recorded with WHO, WHEN, WHY for legal compliance.
+///     <c>ShowReasonToCustomer</c> is false when nobody wrote the reason for the customer to read.
 /// </summary>
 public record CancelOrderCommand(
     Guid OrderId,
-    string Reason) : ICommand, IAuditableCommand
+    string Reason,
+    bool ShowReasonToCustomer = true) : ICommand, IAuditableCommand
 {
     public string GetResourceId() => OrderId.ToString();
     public string Module => "Ordering";

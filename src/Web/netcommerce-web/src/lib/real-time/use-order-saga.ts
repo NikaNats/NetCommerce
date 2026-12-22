@@ -104,7 +104,6 @@ export interface OrderSagaState {
    * state.
    */
   status: AnyRealtimeStatus | OrderStatusName;
-  message: string;
   /** True once the socket is connected — NOT the same as "data is flowing". */
   connected: boolean;
   /** A human must step in; stop polling, the saga is parked. */
@@ -114,12 +113,10 @@ export interface OrderSagaState {
 export function useOrderSaga(
   orderId: string,
   initialStatus: AnyRealtimeStatus | OrderStatusName,
-  initialMessage = 'Tracking order fulfillment…',
 ): OrderSagaState {
   const [state, setState] = useState<OrderSagaState>({
     orderId,
     status: initialStatus,
-    message: initialMessage,
     connected: false,
     needsIntervention: needsManualIntervention(initialStatus),
   });
@@ -212,11 +209,11 @@ export function useOrderSaga(
       // Ignore other orders on a shared connection.
       if (data.orderId?.toLowerCase() !== orderId.toLowerCase()) return;
 
+      // data.message is English text for operators, so the page words the status itself.
       const status = mapRealtimeStatus(data.status);
       setState((prev) => ({
         ...prev,
         status,
-        message: data.message,
         needsIntervention: needsManualIntervention(status),
       }));
     };
