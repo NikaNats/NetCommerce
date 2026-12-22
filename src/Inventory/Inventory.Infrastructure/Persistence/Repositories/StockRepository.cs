@@ -21,32 +21,26 @@ public class StockRepository : BaseRepository<Stock, Guid>, IStockRepository
     public async Task<Stock?> GetByProductIdAsync(Guid productId, CancellationToken cancellationToken = default)
     {
         return await DbSet
-            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active || r.Status == ReservationStatus.PendingPayment))
+            .IncludeOpenReservations()
             .FirstOrDefaultAsync(s => s.ProductId == productId, cancellationToken);
     }
 
     /// <summary>
     ///     Gets stock by product ID with pessimistic locking (FOR UPDATE).
-    ///     This uses PostgreSQL's row-level locking to prevent concurrent modifications.
+    ///     Must run inside the caller's transaction, which holds the lock.
     /// </summary>
     public async Task<Stock?> GetByProductIdForUpdateAsync(Guid productId, CancellationToken cancellationToken = default)
     {
-        // Lock first, load second, inside the caller's transaction: see StockRowLocks
-        // for why folding FOR UPDATE into the Include query reads stale reservations.
-        await StockRowLocks.LockAsync(_context, [productId], cancellationToken);
+        var stocks = await StockRowLocks.LockAndLoadAsync(
+            _context, [productId], StockQueryExtensions.IncludeOpenReservations, cancellationToken);
 
-        var stock = await _context.Stocks
-            .Where(s => s.ProductId == productId)
-            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active || r.Status == ReservationStatus.PendingPayment))
-            .FirstOrDefaultAsync(cancellationToken);
-
-        return stock;
+        return stocks.SingleOrDefault();
     }
 
     public async Task<Stock?> GetBySkuAsync(string sku, CancellationToken cancellationToken = default)
     {
         return await DbSet
-            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active || r.Status == ReservationStatus.PendingPayment))
+            .IncludeOpenReservations()
             .FirstOrDefaultAsync(s => s.Sku == sku, cancellationToken);
     }
 
@@ -57,7 +51,7 @@ public class StockRepository : BaseRepository<Stock, Guid>, IStockRepository
         // stock is not low in the warehouse sense but IS unavailable to sell.
         var stocks = await DbSet
             .AsNoTracking()
-            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active || r.Status == ReservationStatus.PendingPayment))
+            .IncludeOpenReservations()
             .ToListAsync(cancellationToken);
 
         return stocks
@@ -75,7 +69,7 @@ public class StockRepository : BaseRepository<Stock, Guid>, IStockRepository
     public override async Task<Stock?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await DbSet
-            .Include(s => s.Reservations.Where(r => r.Status == ReservationStatus.Active || r.Status == ReservationStatus.PendingPayment))
+            .IncludeOpenReservations()
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
     }
 }

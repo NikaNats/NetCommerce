@@ -6,9 +6,6 @@ namespace NetCommerce.Ordering.Application.Sagas;
 
 /// <summary>
 ///     Late-message handlers of the OrderFulfillmentSaga for completed/purged sagas.
-///     Moved verbatim from OrderFulfillmentSaga.cs (NotFound Handlers region, all 12).
-///     Wolverine routes messages for unknown saga instances here instead of crashing,
-///     which is the normal race when a reply lands after MarkCompleted purged the row.
 /// </summary>
 public sealed partial class OrderFulfillmentSaga
 {
@@ -16,32 +13,14 @@ public sealed partial class OrderFulfillmentSaga
     ///     Handles late inventory reservation messages for completed/deleted sagas.
     ///     Prevents crashes when messages arrive after saga is purged.
     /// </summary>
-    public static void NotFound(
-        InventoryReserved @event,
-        ILogger<OrderFulfillmentSaga> logger)
-    {
-        logger.LogInformation(
-            "Received late InventoryReserved for Order {OrderId}. Saga already completed, ignoring.",
-            @event.OrderId);
-    }
+    public static void NotFound(InventoryReserved @event, ILogger<OrderFulfillmentSaga> logger) =>
+        LogLateMessage(logger, nameof(InventoryReserved), @event.OrderId);
 
-    public static void NotFound(
-        InventoryLocked @event,
-        ILogger<OrderFulfillmentSaga> logger)
-    {
-        logger.LogInformation(
-            "Received late InventoryLocked for Order {OrderId}. Saga already completed, ignoring.",
-            @event.OrderId);
-    }
+    public static void NotFound(InventoryLocked @event, ILogger<OrderFulfillmentSaga> logger) =>
+        LogLateMessage(logger, nameof(InventoryLocked), @event.OrderId);
 
-    public static void NotFound(
-        InventoryReservationFailed @event,
-        ILogger<OrderFulfillmentSaga> logger)
-    {
-        logger.LogInformation(
-            "Received late InventoryReservationFailed for Order {OrderId}. Saga already completed, ignoring.",
-            @event.OrderId);
-    }
+    public static void NotFound(InventoryReservationFailed @event, ILogger<OrderFulfillmentSaga> logger) =>
+        LogLateMessage(logger, nameof(InventoryReservationFailed), @event.OrderId);
 
     /// <summary>
     ///     A PaymentSucceeded with no live saga means the charge landed AFTER the
@@ -101,68 +80,26 @@ public sealed partial class OrderFulfillmentSaga
             "Payment captured after the order was cancelled");
     }
 
-    public static void NotFound(
-        PaymentFailed @event,
-        ILogger<OrderFulfillmentSaga> logger)
-    {
-        logger.LogInformation(
-            "Received late PaymentFailed for Order {OrderId}. Saga already completed, ignoring.",
-            @event.OrderId);
-    }
+    public static void NotFound(PaymentFailed @event, ILogger<OrderFulfillmentSaga> logger) =>
+        LogLateMessage(logger, nameof(PaymentFailed), @event.OrderId);
 
-    public static void NotFound(
-        InventoryConfirmed @event,
-        ILogger<OrderFulfillmentSaga> logger)
-    {
-        logger.LogInformation(
-            "Received late InventoryConfirmed for Order {OrderId}. Saga already completed, ignoring.",
-            @event.OrderId);
-    }
+    public static void NotFound(InventoryConfirmed @event, ILogger<OrderFulfillmentSaga> logger) =>
+        LogLateMessage(logger, nameof(InventoryConfirmed), @event.OrderId);
 
-    public static void NotFound(
-        InventoryConfirmationFailed @event,
-        ILogger<OrderFulfillmentSaga> logger)
-    {
-        logger.LogInformation(
-            "Received late InventoryConfirmationFailed for Order {OrderId}. Saga already completed, ignoring.",
-            @event.OrderId);
-    }
+    public static void NotFound(InventoryConfirmationFailed @event, ILogger<OrderFulfillmentSaga> logger) =>
+        LogLateMessage(logger, nameof(InventoryConfirmationFailed), @event.OrderId);
 
-    public static void NotFound(
-        InventoryReservationTimeoutMessage timeout,
-        ILogger<OrderFulfillmentSaga> logger)
-    {
-        logger.LogInformation(
-            "Received late InventoryReservationTimeout for Order {OrderId}. Saga already completed, ignoring.",
-            timeout.Id);
-    }
+    public static void NotFound(InventoryReservationTimeoutMessage timeout, ILogger<OrderFulfillmentSaga> logger) =>
+        LogLateMessage(logger, nameof(InventoryReservationTimeoutMessage), timeout.Id);
 
-    public static void NotFound(
-        PaymentTimeoutMessage timeout,
-        ILogger<OrderFulfillmentSaga> logger)
-    {
-        logger.LogInformation(
-            "Received late PaymentTimeout for Order {OrderId}. Saga already completed, ignoring.",
-            timeout.Id);
-    }
+    public static void NotFound(PaymentTimeoutMessage timeout, ILogger<OrderFulfillmentSaga> logger) =>
+        LogLateMessage(logger, nameof(PaymentTimeoutMessage), timeout.Id);
 
-    public static void NotFound(
-        InventoryConfirmationTimeoutMessage timeout,
-        ILogger<OrderFulfillmentSaga> logger)
-    {
-        logger.LogInformation(
-            "Received late InventoryConfirmationTimeout for Order {OrderId}. Saga already completed, ignoring.",
-            timeout.Id);
-    }
+    public static void NotFound(InventoryConfirmationTimeoutMessage timeout, ILogger<OrderFulfillmentSaga> logger) =>
+        LogLateMessage(logger, nameof(InventoryConfirmationTimeoutMessage), timeout.Id);
 
-    public static void NotFound(
-        CompensationStalledTimeoutMessage timeout,
-        ILogger<OrderFulfillmentSaga> logger)
-    {
-        logger.LogInformation(
-            "Received late CompensationStalledTimeout for Order {OrderId}. Saga already completed, ignoring.",
-            timeout.Id);
-    }
+    public static void NotFound(CompensationStalledTimeoutMessage timeout, ILogger<OrderFulfillmentSaga> logger) =>
+        LogLateMessage(logger, nameof(CompensationStalledTimeoutMessage), timeout.Id);
 
     public static void NotFound(
         CancelOrderFulfillmentCommand command,
@@ -215,4 +152,9 @@ public sealed partial class OrderFulfillmentSaga
             command.RequestedBy,
             command.OrderId);
     }
+
+    private static void LogLateMessage(ILogger logger, string messageName, Guid orderId) =>
+        logger.LogInformation(
+            "Received late {MessageName} for Order {OrderId}. Saga already completed, ignoring.",
+            messageName, orderId);
 }

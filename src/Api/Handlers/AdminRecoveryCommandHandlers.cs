@@ -19,6 +19,8 @@ namespace NetCommerce.Api.Handlers;
 [WolverineHandler]
 public static class AdminRecoveryCommandHandlers
 {
+    private const string AdminOverrideReference = "MANUAL_ADMIN_OVERRIDE";
+
     [Transactional]
     public static async Task Handle(
         ForceCompleteOrderSagaCommand command,
@@ -43,7 +45,7 @@ public static class AdminRecoveryCommandHandlers
             throw new InvalidOperationException($"Order {command.OrderId} not found for force-complete.");
         }
 
-        var advanced = AdvanceOrderToDelivered(order, logger, command.OrderId);
+        var advanced = AdvanceOrderToDelivered(order);
 
         if (!advanced && order.Status != OrderStatus.Delivered)
         {
@@ -85,7 +87,7 @@ public static class AdminRecoveryCommandHandlers
 
         if (string.Equals(command.PaymentStatus, "Succeeded", StringComparison.OrdinalIgnoreCase))
         {
-            var advanced = AdvanceOrderToPaid(order, command.StripeChargeId ?? "MANUAL_OVERRIDE", logger);
+            var advanced = AdvanceOrderToPaid(order, command.StripeChargeId ?? "MANUAL_OVERRIDE");
 
             if (!advanced
                 && order.Status is not (OrderStatus.Paid or OrderStatus.Shipped or OrderStatus.Delivered))
@@ -107,7 +109,7 @@ public static class AdminRecoveryCommandHandlers
                  || string.Equals(command.PaymentStatus, "Canceled", StringComparison.OrdinalIgnoreCase)
                  || string.Equals(command.PaymentStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
         {
-            TryCancel(order, $"Payment overridden to failed by admin: {command.Reason}", logger);
+            CancelIfOpen(order, $"Payment overridden to failed by admin: {command.Reason}");
             await bus.PublishAsync(
                 new PaymentFailed(command.OrderId, command.Reason, "ADMIN_OVERRIDE"));
         }
@@ -136,10 +138,8 @@ public static class AdminRecoveryCommandHandlers
         var previousStatus = order?.Status;
         var paymentTransactionId = order?.PaymentTransactionId;
 
-        if (order is not null && order.Status != OrderStatus.Cancelled)
-        {
-            TryCancel(order, command.Reason, logger);
-        }
+        if (order is not null)
+            CancelIfOpen(order, command.Reason);
 
         // Route release + refund decisions through the saga: it knows whether
         // inventory is actually held and whether payment was captured. Publishing
@@ -170,20 +170,7 @@ public static class AdminRecoveryCommandHandlers
         // response echoed it back as if honored.
         if (order is not null && previousStatus == OrderStatus.Paid)
         {
-#pragma warning disable CA1031 // Liveness probe: failure falls back to saga-command-only behavior
-            var sagaAlive = true;
-            try
-            {
-                var liveSagas = await WolverineSagaStateReader.QuerySagasAsync(db, cancellationToken: ct);
-                sagaAlive = liveSagas.Any(s => s.OrderId == command.OrderId);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex,
-                    "Could not determine saga liveness for Order {OrderId} during force-cancel; assuming alive.",
-                    command.OrderId);
-            }
-#pragma warning restore CA1031
+            var sagaAlive = await WolverineSagaStateReader.IsSagaAliveAsync(db, command.OrderId, logger, ct);
 
             // Paid: stock was already deducted; give it back (idempotent).
             await bus.PublishAsync(new RestockOrderInventoryCommand(
@@ -271,60 +258,32 @@ public static class AdminRecoveryCommandHandlers
     // when the transition had failed. Exceptions now propagate: the transactional
     // handler rolls back and Wolverine retries/dead-letters visibly, and success
     // events are published only after the advance actually applied.
-    private static bool AdvanceOrderToPaid(
-        Order order,
-        string transactionId,
-        ILogger logger)
+    private static bool AdvanceOrderToPaid(Order order, string transactionId)
     {
-        var advanced = false;
+        var initialStatus = order.Status;
 
         if (order.Status == OrderStatus.AwaitingValidation)
-        {
             order.ConfirmStock();
-            advanced = true;
-        }
-
         if (order.Status == OrderStatus.StockConfirmed)
-        {
             order.MarkAsPaid(transactionId);
-            advanced = true;
-        }
 
-        return advanced;
+        return order.Status != initialStatus;
     }
 
-    private static bool AdvanceOrderToDelivered(
-        Order order,
-        ILogger logger,
-        Guid orderId)
+    private static bool AdvanceOrderToDelivered(Order order)
     {
-        var advanced = false;
+        var initialStatus = order.Status;
 
-        if (order.Status == OrderStatus.AwaitingValidation)
-        {
-            order.ConfirmStock();
-            advanced = true;
-        }
-        if (order.Status == OrderStatus.StockConfirmed)
-        {
-            order.MarkAsPaid("MANUAL_ADMIN_OVERRIDE");
-            advanced = true;
-        }
+        AdvanceOrderToPaid(order, AdminOverrideReference);
         if (order.Status == OrderStatus.Paid)
-        {
-            order.MarkAsShipped("MANUAL_ADMIN_OVERRIDE");
-            advanced = true;
-        }
+            order.MarkAsShipped(AdminOverrideReference);
         if (order.Status == OrderStatus.Shipped)
-        {
             order.MarkAsDelivered();
-            advanced = true;
-        }
 
-        return advanced;
+        return order.Status != initialStatus;
     }
 
-    private static void TryCancel(Order order, string reason, ILogger logger)
+    private static void CancelIfOpen(Order order, string reason)
     {
         if (order.Status != OrderStatus.Cancelled)
             order.Cancel(reason);

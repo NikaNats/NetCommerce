@@ -23,9 +23,7 @@ public static class GetStockByProductIdHandler
         // Reservations navigation, which AsNoTracking leaves empty without it.
         var stock = await db.Stocks
             .AsNoTracking()
-            .Include(s => s.Reservations.Where(r =>
-                r.Status == Domain.Stock.ReservationStatus.Active ||
-                r.Status == Domain.Stock.ReservationStatus.PendingPayment))
+            .IncludeOpenReservations()
             .FirstOrDefaultAsync(s => s.ProductId == query.ProductId, cancellationToken);
 
         if (stock is null)
@@ -52,9 +50,7 @@ public static class GetLowStockItemsHandler
         // memory keeps the domain's expiry-aware computation authoritative.
         var stocks = await db.Stocks
             .AsNoTracking()
-            .Include(s => s.Reservations.Where(r =>
-                r.Status == Domain.Stock.ReservationStatus.Active ||
-                r.Status == Domain.Stock.ReservationStatus.PendingPayment))
+            .IncludeOpenReservations()
             .ToListAsync(cancellationToken);
 
         var lowStock = stocks.Where(s => s.AvailableQuantity <= s.LowStockThreshold).ToList();
@@ -77,9 +73,7 @@ public static class GetStockBySkuHandler
     {
         var stock = await db.Stocks
             .AsNoTracking()
-            .Include(s => s.Reservations.Where(r =>
-                r.Status == Domain.Stock.ReservationStatus.Active ||
-                r.Status == Domain.Stock.ReservationStatus.PendingPayment))
+            .IncludeOpenReservations()
             .FirstOrDefaultAsync(s => s.Sku == query.Sku, cancellationToken);
 
         if (stock is null)

@@ -151,7 +151,7 @@ public sealed class Stock : AggregateRoot<Guid>
         if (reservation is null)
             throw new InvalidOperationException($"Reservation {reservationId} not found");
 
-        if (reservation.Status != ReservationStatus.Active && reservation.Status != ReservationStatus.PendingPayment)
+        if (!ReservationExpiryPolicy.IsOpen(reservation))
             throw new InvalidOperationException($"Reservation is not active. Status: {reservation.Status}");
 
         // An Active soft reservation past its expiry no longer holds stock

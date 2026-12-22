@@ -13,4 +13,10 @@ public static class ReservationExpiryPolicy
 
     public static bool IsExpired(StockReservation reservation, DateTime now) =>
         reservation.Status == ReservationStatus.Active && reservation.ExpiresAt <= now;
+
+    /// <summary>
+    ///     Not settled yet (Active or PendingPayment), whether or not the soft hold has expired.
+    /// </summary>
+    public static bool IsOpen(StockReservation reservation) =>
+        reservation.Status is ReservationStatus.Active or ReservationStatus.PendingPayment;
 }

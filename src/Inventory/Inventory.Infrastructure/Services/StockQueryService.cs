@@ -26,9 +26,7 @@ public sealed class StockQueryService : IStockQueryService
         // TOTAL quantity, advertising fully-reserved stock as available.
         var stock = await _context.Stocks
             .AsNoTracking()
-            .Include(s => s.Reservations.Where(r =>
-                r.Status == Domain.Stock.ReservationStatus.Active ||
-                r.Status == Domain.Stock.ReservationStatus.PendingPayment))
+            .IncludeOpenReservations()
             .FirstOrDefaultAsync(s => s.ProductId == productId, cancellationToken);
 
         return stock?.AvailableQuantity ?? 0;

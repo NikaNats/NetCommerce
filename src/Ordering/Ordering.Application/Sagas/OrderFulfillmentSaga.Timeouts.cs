@@ -7,10 +7,6 @@ namespace NetCommerce.Ordering.Application.Sagas;
 /// <summary>
 ///     Timer handlers of the OrderFulfillmentSaga (grace period, reservation/payment/
 ///     confirmation timeouts, compensation-stall escalation).
-///     Moved verbatim from OrderFulfillmentSaga.cs (Timeout Handlers region, plus the
-///     GracePeriodTimeout handler relocated from the Happy Path region so all timers
-///     live with their behavioral siblings). Every handler keeps its strict state guard:
-///     late or duplicate timers in any other state are ignored.
 /// </summary>
 public sealed partial class OrderFulfillmentSaga
 {
@@ -88,17 +84,12 @@ public sealed partial class OrderFulfillmentSaga
             "Inventory service did not respond in time.",
             Id);
 
-        State = OrderFulfillmentState.Failed;
-        FailureReason = "Inventory reservation timed out";
-        CompletedAt = DateTime.UtcNow;
-        MarkCompleted();
+        const string reason = "Inventory reservation timed out";
+        Fail(reason);
 
-        var notification = new OrderStatusChanged(
-            Id,
-            "Error",
-            "Order processing timed out. Please try again.");
-
-        return (new FailOrderCommand(Id, "Inventory reservation timed out"), notification);
+        return (
+            new FailOrderCommand(Id, reason),
+            ErrorNotification("Order processing timed out. Please try again."));
     }
 
     /// <summary>
@@ -128,28 +119,13 @@ public sealed partial class OrderFulfillmentSaga
             "Payment timeout for Order {OrderId}. Payment service did not respond in time.",
             Id);
 
-        State = OrderFulfillmentState.Compensating;
-        FailureReason = "Payment processing timed out";
+        const string reason = "Payment processing timed out";
+        Fail(reason);
 
-        // Compensating action if inventory was reserved
-        ReleaseInventoryReservationCommand? releaseCommand = null;
-        if (IsInventoryReserved)
-        {
-            releaseCommand = new ReleaseInventoryReservationCommand(
-                Id,
-                "Payment processing timed out");
-        }
-
-        State = OrderFulfillmentState.Failed;
-        CompletedAt = DateTime.UtcNow;
-        MarkCompleted();
-
-        var notification = new OrderStatusChanged(
-            Id,
-            "Error",
-            "Payment processing timed out. Please try again.");
-
-        return (releaseCommand, new FailOrderCommand(Id, "Payment processing timed out"), notification);
+        return (
+            IsInventoryReserved ? new ReleaseInventoryReservationCommand(Id, reason) : null,
+            new FailOrderCommand(Id, reason),
+            ErrorNotification("Payment processing timed out. Please try again."));
     }
 
     /// <summary>
@@ -190,45 +166,25 @@ public sealed partial class OrderFulfillmentSaga
             Id,
             PaymentTransactionId);
 
-        FailureReason = "Inventory confirmation timed out";
+        const string reason = "Inventory confirmation timed out";
 
-        var releaseCommand = new ReleaseInventoryReservationCommand(
-            Id,
-            "Inventory confirmation timed out");
-
-        // Must refund since payment was taken
         RefundPaymentCommand? refundCommand = null;
         CompensationStalledTimeoutMessage? stallTimeout = null;
-        if (IsPaid && !string.IsNullOrWhiteSpace(PaymentTransactionId))
-        {
-            refundCommand = new RefundPaymentCommand(
-                Id,
-                PaymentTransactionId!,
-                TotalAmount,
-                "Inventory confirmation timed out");
 
-            // Stay alive until the refund outcome is known.
-            State = OrderFulfillmentState.Compensating;
-            stallTimeout = new CompensationStalledTimeoutMessage { Id = Id };
-        }
+        if (CanRefund)
+            (refundCommand, stallTimeout) = StartRefund(reason);
         else
-        {
-            State = OrderFulfillmentState.Failed;
-            CompletedAt = DateTime.UtcNow;
-            MarkCompleted();
-        }
+            Fail(reason);
 
-        var notification = new OrderStatusChanged(
-            Id,
-            "Error",
-            "Order processing timed out. Your payment will be refunded.");
-
-        // The confirmation may still have deducted stock after the timer
-        // fired. Release frees unconfirmed reservations; restock returns any
-        // that were confirmed. Both are idempotent per reservation.
-        var restock = new RestockOrderInventoryCommand(Id, "Inventory confirmation timed out");
-
-        return (refundCommand, releaseCommand, new FailOrderCommand(Id, "Inventory confirmation timed out"), notification, stallTimeout, restock);
+        // The confirmation may still have deducted stock after the timer fired: release
+        // frees unconfirmed reservations, restock returns confirmed ones. Both are idempotent.
+        return (
+            refundCommand,
+            new ReleaseInventoryReservationCommand(Id, reason),
+            new FailOrderCommand(Id, reason),
+            ErrorNotification("Order processing timed out. Your payment will be refunded."),
+            stallTimeout,
+            new RestockOrderInventoryCommand(Id, reason));
     }
 
     /// <summary>

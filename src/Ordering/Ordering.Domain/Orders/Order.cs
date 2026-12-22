@@ -11,6 +11,11 @@ namespace NetCommerce.Ordering.Domain.Orders;
 /// </summary>
 public sealed class Order : AggregateRoot<Guid>, IMultiTenant
 {
+    public const int MaxEmailLength = 320;
+    public const int MaxCustomerNameLength = 200;
+    private const int MaxNotesLength = 1000;
+    private const int MaxCancellationReasonLength = 500;
+
     private readonly List<OrderItem> _items = [];
 
     private Order()
@@ -285,11 +290,6 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
             BillingAddress = BillingAddress.Redacted(BillingAddress);
     }
 
-    public const int MaxEmailLength = 320;
-    public const int MaxCustomerNameLength = 200;
-
-    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
-
     /// <summary>
     ///     Records the payment method the customer authorised at checkout.
     /// </summary>
@@ -347,10 +347,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     ///     Transitions from Submitted to AwaitingValidation.
     ///     Idempotent: second calls are no-ops so retried workers/saga timeouts are safe.
     /// </summary>
-    public void ConfirmGracePeriod()
-    {
-        TryConfirmGracePeriod();
-    }
+    public void ConfirmGracePeriod() => TryConfirmGracePeriod();
 
     /// <summary>
     ///     Tries the Submitted → AwaitingValidation transition.
@@ -398,11 +395,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
-    ///     Transitions to Shipped status directly from Paid.
-    ///     Note: Processing status removed in favor of simplified workflow.
-    /// </summary>
-    /// <summary>
-    ///     Marks order as shipped.
+    ///     Marks a paid order as shipped.
     /// </summary>
     public void MarkAsShipped(string? trackingNumber = null)
     {
@@ -441,7 +434,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
 
         Status = OrderStatus.OnHold;
         var note = string.IsNullOrWhiteSpace(Notes) ? $"On hold: {reason}" : $"{Notes}\nOn hold: {reason}";
-        Notes = note.Length > 1000 ? note[..1000] : note;
+        Notes = Truncate(note, MaxNotesLength);
         return true;
     }
 
@@ -468,11 +461,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         if (Status is not (OrderStatus.Paid or OrderStatus.OnHold))
             return false;
 
-        var previousStatus = Status;
-        Status = OrderStatus.Cancelled;
-        CancelledAt = DateTime.UtcNow;
-        CancellationReason = reason.Length > 500 ? reason[..500] : reason;
-        RaiseDomainEvent(new OrderCancelledDomainEvent(Id, CancellationReason, previousStatus));
+        MarkAsCancelled(Truncate(reason, MaxCancellationReasonLength));
         return true;
     }
 
@@ -481,10 +470,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     ///     During grace period (Submitted status), cancellation is instant and free.
     ///     After grace period, may require refunds and compensating transactions.
     /// </summary>
-    public void Cancel(string reason)
-    {
-        Cancel(CancelReason.Create(reason));
-    }
+    public void Cancel(string reason) => Cancel(CancelReason.Create(reason));
 
     public void Cancel(CancelReason reason)
     {
@@ -492,16 +478,22 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         if (!OrderCancellationPolicy.CanCancel(Status))
             throw new InvalidOperationException($"Cannot cancel order. Current status: {Status}");
 
+        MarkAsCancelled(reason.Value);
+    }
+
+    /// <summary>
+    ///     The event carries the previous status, because subscribers need it to decide
+    ///     whether money was taken and must be refunded.
+    /// </summary>
+    private void MarkAsCancelled(string reason)
+    {
         var previousStatus = Status;
 
         Status = OrderStatus.Cancelled;
         CancelledAt = DateTime.UtcNow;
-        CancellationReason = reason.Value;
+        CancellationReason = reason;
 
-        // The event handler will check previousStatus to determine if refunds are needed
-        // If previousStatus == Submitted: release stock only, no payment was taken
-        // If previousStatus >= Paid: need to process refunds
-        RaiseDomainEvent(new OrderCancelledDomainEvent(Id, reason.Value, previousStatus));
+        RaiseDomainEvent(new OrderCancelledDomainEvent(Id, reason, previousStatus));
     }
 
     private void RecalculateTotal()
@@ -512,11 +504,9 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
             return;
         }
 
-        // Use the currency of the first item (all items should have the same currency)
+        // AddItem guarantees one currency for all items.
         var currency = _items[0].AppliedPrice.Currency;
-        var total = _items.Aggregate(
-            Money.Zero(currency),
-            (sum, item) => sum.Add(LineCharge(item)));
+        var total = _items.Aggregate(Money.Zero(currency), (sum, item) => sum.Add(LineCharge(item)));
 
         if (ShippingCost is { Amount: > 0 })
         {
@@ -551,58 +541,8 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         return item.AppliedPrice.Multiply(item.Quantity);
     }
 
-    private static string GenerateOrderNumber(string? prefix = null)
-    {
-        var prefixPart = string.IsNullOrEmpty(prefix) ? "ORD" : prefix;
-        return $"{prefixPart}-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString()[..8].ToUpperInvariant()}";
-    }
-}
+    private static string GenerateOrderNumber(string prefix = "ORD") =>
+        $"{prefix}-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString()[..8].ToUpperInvariant()}";
 
-/// <summary>
-///     Order status workflow with grace period support.
-/// </summary>
-public enum OrderStatus
-{
-    /// <summary>
-    ///     Order placed. Stock is soft reserved. Payment NOT taken.
-    ///     User can cancel freely during grace period.
-    /// </summary>
-    Submitted = 0,
-
-    /// <summary>
-    ///     Grace period is over. Ready for payment capture.
-    /// </summary>
-    AwaitingValidation = 1,
-
-    /// <summary>
-    ///     Stock confirmed for the order.
-    /// </summary>
-    StockConfirmed = 2,
-
-    /// <summary>
-    ///     Payment received.
-    /// </summary>
-    Paid = 3,
-
-    /// <summary>
-    ///     Order shipped.
-    /// </summary>
-    Shipped = 4,
-
-    /// <summary>
-    ///     Order delivered.
-    /// </summary>
-    Delivered = 5,
-
-    /// <summary>
-    ///     Order cancelled.
-    /// </summary>
-    Cancelled = 6,
-
-    /// <summary>
-    ///     Paid, but the customer's bank opened a dispute (chargeback). The
-    ///     order must not ship while the money is contested. Leaves this state
-    ///     when the dispute is won (back to Paid) or lost (Cancelled).
-    /// </summary>
-    OnHold = 7
+    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
 }

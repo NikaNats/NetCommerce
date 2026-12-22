@@ -69,22 +69,19 @@ public sealed class ShippingService : IShippingService
                 "Shipment {ShipmentId} already exists for Order {OrderId}; returning it without calling the courier",
                 existingShipment.Id, orderId);
 
-            return Result<ShippingLabelDto>.Success(new ShippingLabelDto(
+            return new ShippingLabelDto(
                 existingShipment.Id,
                 existingShipment.TrackingNumber,
                 existingShipment.CourierProvider,
                 string.Empty,
                 0m,
-                existingShipment.EstimatedDeliveryDate));
+                existingShipment.EstimatedDeliveryDate);
         }
 
         // Select courier adapter
         var adapter = SelectCourier(preferredCourier);
-        if (adapter == null)
-        {
-            return Result.Failure<ShippingLabelDto>(
-                new Error("Shipping.CourierNotAvailable", $"Courier '{preferredCourier}' not available"));
-        }
+        if (adapter is null)
+            return CourierNotAvailable(preferredCourier);
 
         try
         {
@@ -131,13 +128,7 @@ public sealed class ShippingService : IShippingService
                 orderId,
                 labelResult.TrackingNumber);
 
-            return Result<ShippingLabelDto>.Success(new ShippingLabelDto(
-                shipment.Id,
-                labelResult.TrackingNumber,
-                adapter.CourierName,
-                labelResult.LabelUrl,
-                labelResult.ShippingCost,
-                labelResult.EstimatedDeliveryDate));
+            return ToLabelDto(shipment.Id, adapter, labelResult);
         }
         catch (Exception ex)
         {
@@ -147,8 +138,7 @@ public sealed class ShippingService : IShippingService
                 orderId,
                 adapter.CourierName);
 
-            return Result.Failure<ShippingLabelDto>(
-                new Error("Shipping.LabelCreationFailed", $"Failed to create shipping label: {ex.Message}"));
+            return LabelCreationFailed(ex);
         }
     }
 
@@ -244,8 +234,7 @@ public sealed class ShippingService : IShippingService
     {
         var adapter = SelectCourier(preferredCourier);
         if (adapter is null)
-            return Result.Failure<ShippingLabelDto>(
-                new Error("Shipping.CourierNotAvailable", $"Courier '{preferredCourier}' not available"));
+            return CourierNotAvailable(preferredCourier);
 
         try
         {
@@ -259,15 +248,12 @@ public sealed class ShippingService : IShippingService
                 "Shipment {ShipmentId} for Order {OrderId} rebooked with tracking {TrackingNumber}",
                 shipment.Id, shipment.OrderId, label.TrackingNumber);
 
-            return Result<ShippingLabelDto>.Success(new ShippingLabelDto(
-                shipment.Id, label.TrackingNumber, adapter.CourierName, label.LabelUrl,
-                label.ShippingCost, label.EstimatedDeliveryDate));
+            return ToLabelDto(shipment.Id, adapter, label);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Failed to rebook shipment {ShipmentId} for Order {OrderId}", shipment.Id, shipment.OrderId);
-            return Result.Failure<ShippingLabelDto>(
-                new Error("Shipping.LabelCreationFailed", $"Failed to create shipping label: {ex.Message}"));
+            return LabelCreationFailed(ex);
         }
     }
 
@@ -326,4 +312,20 @@ public sealed class ShippingService : IShippingService
         return _courierAdapters.GetValueOrDefault(_defaultCourier)
             ?? _courierAdapters.Values.FirstOrDefault();
     }
+
+    private static ShippingLabelDto ToLabelDto(Guid shipmentId, ICourierAdapter adapter, CourierLabelResult label) => new(
+        shipmentId,
+        label.TrackingNumber,
+        adapter.CourierName,
+        label.LabelUrl,
+        label.ShippingCost,
+        label.EstimatedDeliveryDate);
+
+    private static Result<ShippingLabelDto> CourierNotAvailable(string? courier) =>
+        Result.Failure<ShippingLabelDto>(
+            new Error("Shipping.CourierNotAvailable", $"Courier '{courier}' not available"));
+
+    private static Result<ShippingLabelDto> LabelCreationFailed(Exception exception) =>
+        Result.Failure<ShippingLabelDto>(
+            new Error("Shipping.LabelCreationFailed", $"Failed to create shipping label: {exception.Message}"));
 }
