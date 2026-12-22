@@ -79,7 +79,7 @@ Money.Create(50m, "USD");     // 50 USD
 ## Build & Test Commands
 
 ```powershell
-# Run entire solution with Aspire (starts Postgres, Redis, Keycloak, Seq, Meilisearch)
+# Run entire solution with Aspire (starts Postgres, Redis, Keycloak, Seq)
 dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 
 # Run all tests

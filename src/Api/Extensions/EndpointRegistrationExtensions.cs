@@ -32,7 +32,6 @@ public static class EndpointRegistrationExtensions
         // Catalog
         new ProductEndpoints().MapEndpoints(app, versionSet);
         new CategoryEndpoints().MapEndpoints(app, versionSet);
-        new SearchEndpoints().MapEndpoints(app, versionSet);
 
         // Ordering
             new ShopEndpoints().MapEndpoints(app, versionSet);
@@ -62,7 +61,6 @@ public static class EndpointRegistrationExtensions
         new AdminFinanceEndpoints().MapEndpoints(app, versionSet);
         new AdminOrderRecoveryEndpoints().MapEndpoints(app, versionSet);
         new AdminDlqEndpoints().MapEndpoints(app, versionSet);
-        new AdminSearchEndpoints().MapEndpoints(app, versionSet);
         new AdminCustomerDataEndpoints().MapEndpoints(app, versionSet);
 
         return app;

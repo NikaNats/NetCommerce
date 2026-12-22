@@ -14,7 +14,7 @@ name: Release Images
 # (configure: repository Settings -> Environments -> production):
 #   Vars:     PROD_API_ORIGIN, PROD_STORAGE_ORIGIN, PROD_PUBLIC_ORIGIN
 #   Secrets:  GHCR is via GITHUB_TOKEN; image signing via cosign if enabled.
-# Runtime secrets (DB, Redis, Keycloak, Stripe, Meili, Blob) are NOT baked in —
+# Runtime secrets (DB, Redis, Keycloak, Stripe, Blob) are NOT baked in —
 # they are injected at deploy time from the secret manager (see
 # infra/server/.env.example). The images carry no credentials.
 

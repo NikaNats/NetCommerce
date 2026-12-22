@@ -32,8 +32,6 @@ x-api: &api
     ForwardedHeaders__ForwardLimit: '1'
     ConnectionStrings__DefaultConnection: Host=${DB_HOST:?};Port=${DB_PORT:-5432};Database=${DB_NAME:-netcommerce};Username=${DB_USER:?};Password=${DB_PASSWORD:?};SSL Mode=${DB_SSL_MODE:-require}
     ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?}
-    ConnectionStrings__meilisearch: http://meilisearch:7700
-    Meilisearch__MasterKey: ${MEILI_MASTER_KEY:?}
     Storage__Endpoint: ${STORAGE_ENDPOINT:?}
     Storage__AccessKey: ${STORAGE_ACCESS_KEY:?}
     Storage__SecretKey: ${STORAGE_SECRET_KEY:?}
@@ -122,7 +120,6 @@ services:
     stop_grace_period: 45s
     depends_on:
       redis: {condition: service_healthy}
-      meilisearch: {condition: service_started}
 
   # Runs once in every update, before the new version starts.
   migrate:
@@ -190,16 +187,6 @@ services:
       timeout: 3s
       retries: 20
 
-  meilisearch:
-    <<: *defaults
-    image: getmeili/meilisearch:v1.12
-    environment:
-      MEILI_ENV: production
-      MEILI_NO_ANALYTICS: 'true'
-      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?}
-    networks: [data]
-    volumes: [meili-data:/meili_data]
-
   # The two below are tools for backup and restore. Nothing runs between them.
   postgres-tools:
     <<: *defaults
@@ -246,7 +233,7 @@ services:
 networks:
   # Containers that take requests from Caddy or call the internet.
   edge:
-  # Redis and Meilisearch: no way in or out except for the site and the API.
+  # Redis: no way in or out except for the site and the API.
   data:
     internal: true
 
@@ -254,5 +241,4 @@ volumes:
   caddy-data:
   caddy-config:
   redis-data:
-  meili-data:
   backup-staging:

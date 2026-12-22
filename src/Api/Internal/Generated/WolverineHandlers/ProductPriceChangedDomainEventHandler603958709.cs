@@ -5,14 +5,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Internal.Generated.WolverineHandlers
 {
-    // START: ProductPriceChangedDomainEvent603958709_ProductCacheInvalidationHandlerHandler1607690828
+    // START: ProductPriceChangedDomainEventHandler603958709
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    public sealed class ProductPriceChangedDomainEvent603958709_ProductCacheInvalidationHandlerHandler1607690828 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class ProductPriceChangedDomainEventHandler603958709 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.Caching.Hybrid.HybridCache _hybridCache;
         private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Catalog.Domain.Products.ProductPriceChangedDomainEvent> _loggerForMessage;
 
-        public ProductPriceChangedDomainEvent603958709_ProductCacheInvalidationHandlerHandler1607690828(Microsoft.Extensions.Caching.Hybrid.HybridCache hybridCache, Microsoft.Extensions.Logging.ILogger<NetCommerce.Catalog.Domain.Products.ProductPriceChangedDomainEvent> loggerForMessage)
+        public ProductPriceChangedDomainEventHandler603958709(Microsoft.Extensions.Caching.Hybrid.HybridCache hybridCache, Microsoft.Extensions.Logging.ILogger<NetCommerce.Catalog.Domain.Products.ProductPriceChangedDomainEvent> loggerForMessage)
         {
             _hybridCache = hybridCache;
             _loggerForMessage = loggerForMessage;
@@ -31,7 +31,7 @@ namespace Internal.Generated.WolverineHandlers
         }
     }
 
-    // END: ProductPriceChangedDomainEvent603958709_ProductCacheInvalidationHandlerHandler1607690828
+    // END: ProductPriceChangedDomainEventHandler603958709
     
     
 }

@@ -274,7 +274,6 @@ Respawn resets all database tables between tests by truncating data while preser
 
 #### Performance
 - `LargeCartSerializationTests` — large basket serialization
-- `MeilisearchSyncLagTests` — search index sync latency
 
 #### Resilience
 - `DeadLetterQueueReplayTests` — DLQ replay mechanism

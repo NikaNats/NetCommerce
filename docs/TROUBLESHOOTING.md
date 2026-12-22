@@ -26,7 +26,6 @@ Common issues, error patterns, and resolution steps for NetCommerce development 
 | 5432 | PostgreSQL | Stop local PostgreSQL or change Aspire port |
 | 6379 | Redis | Stop local Redis |
 | 8080 | Keycloak / API | Change in `launchSettings.json` |
-| 7700 | MeiliSearch | Stop local MeiliSearch |
 | 5341 | Seq | Stop local Seq |
 
 ### Database Migration Issues
@@ -53,16 +52,6 @@ psql -h localhost -U postgres -d netcommerce -c "\dn"
 3. Verify client configuration matches `Auth:ClientId` / `Auth:Audience`
 4. Check role mappings (admin, vendor, customer)
 5. Verify realm URL matches `Auth:Authority` config
-
-### MeiliSearch Sync
-
-**Problem:** Product search returns no results despite existing products.
-
-**Resolution:**
-1. Verify MeiliSearch is running: `GET http://localhost:7700/health`
-2. Check search index: `GET http://localhost:7700/indexes`
-3. Trigger index rebuild by updating a product
-4. Check Seq logs for search sync errors
 
 ## Build Issues
 
@@ -221,7 +210,6 @@ See [Operations](OPERATIONS.md) for recovery procedures.
 2. Verify database indexes exist on frequently queried columns
 3. Check Redis cache hit rates
 4. Monitor connection pool utilization
-5. Check if MeiliSearch is healthy (search endpoints)
 
 ### High Memory Usage
 

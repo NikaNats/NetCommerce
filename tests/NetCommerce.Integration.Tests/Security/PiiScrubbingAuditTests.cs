@@ -253,65 +253,6 @@ public class PiiScrubbingAuditTests : IntegrationTestBase
 
     #endregion
 
-    #region Test 4: Search Index Should Not Contain PII
-
-    /// <summary>
-    ///     Verifies that Meilisearch indexes don't contain PII.
-    ///
-    ///     <para>
-    ///     Search indexes often expose data publicly or with less access control.
-    ///     PII should never be indexed directly.
-    ///     </para>
-    /// </summary>
-    [Fact]
-    public void SearchIndex_ShouldNotContainPii()
-    {
-        // ═══════════════════════════════════════════════════════════════════════
-        // DEFINE: Fields that should NEVER be in search index
-        // ═══════════════════════════════════════════════════════════════════════
-
-        var forbiddenSearchFields = new[]
-        {
-            "customerName",
-            "customerEmail",
-            "customerPhone",
-            "shippingAddress",
-            "billingAddress",
-            "creditCardNumber",
-            "creditCardCvv",
-            "socialSecurityNumber",
-            "dateOfBirth",
-            "ipAddress"
-        };
-
-        // Example product document that might be indexed
-        var productDocument = new Dictionary<string, object>
-        {
-            ["id"] = Guid.NewGuid(),
-            ["name"] = "PlayStation 5",
-            ["description"] = "Gaming console",
-            ["price"] = 499.99m,
-            ["sku"] = "PS5-CONSOLE-001",
-            // These would be WRONG to include:
-            // ["lastPurchasedBy"] = "john@example.com"
-        };
-
-        // ═══════════════════════════════════════════════════════════════════════
-        // ASSERT: Document doesn't contain forbidden fields
-        // ═══════════════════════════════════════════════════════════════════════
-
-        foreach (var forbiddenField in forbiddenSearchFields)
-        {
-            productDocument.ContainsKey(forbiddenField).ShouldBeFalse(
-                $"Search document contains forbidden PII field: {forbiddenField}");
-        }
-
-        Console.WriteLine($"[PiiScrubbing] Validated {forbiddenSearchFields.Length} forbidden fields");
-        Console.WriteLine($"[PiiScrubbing] ✓ Search index PII-free");
-    }
-
-    #endregion
-
     #region Test 5: Error Messages Should Not Leak PII
 
     /// <summary>

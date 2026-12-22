@@ -12,6 +12,9 @@ All notable changes to NetCommerce, organized by development phase.
 - **Set `ALERT_EMAIL`** (`Ordering__Alerting__Email` and `Finance__Alerting__FinanceAlertEmail`). Paid orders that need a person used to reach only PagerDuty or the log.
 - The production realm is now in the repository, without secrets: `infra/server/keycloak/netcommerce-realm.json`. Keycloak fills the secrets in from its environment.
 
+### Removed
+- **Meilisearch.** The shop never used it: catalog and admin search run in PostgreSQL. `GET /api/v1/products/search` and `POST /api/admin/search/rebuild` are gone. Remove `ConnectionStrings__meilisearch` and `MEILI_MASTER_KEY` from the settings.
+
 ### Added
 - Update with a backup first, and a return to the old version when the new one does not answer.
 - An encrypted nightly backup of both databases and the photos at another company, and a restore into an empty server.

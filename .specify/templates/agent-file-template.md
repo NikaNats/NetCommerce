@@ -11,7 +11,6 @@ Auto-generated from all feature plans. Last updated: 2026-02-28
 - **Database**: PostgreSQL — one schema per bounded context
 - **Cache**: Redis via `IHybridCache` (HybridCache) + token introspection cache
 - **Auth**: Keycloak 26 — OAuth 2.1, PKCE, BFF pattern (`KeycloakTokenProxy`), no ROPC
-- **Search**: Meilisearch
 - **Logging**: Serilog → Seq (structured, per-request correlation ID)
 - **API**: ASP.NET Core Minimal APIs, `IEndpointGroup` convention, API versioning
 - **Testing**: xUnit 2.9 · Shouldly 4.3 · NSubstitute 5.3 · Bogus · Testcontainers 4 · Respawn · NetArchTest
@@ -37,7 +36,7 @@ NetCommerce/
 │   │   └── NetCommerce.Kernel.EfCore/      # BaseDbContext, BaseRepository<T,TId>
 │   ├── Domain.Shared/
 │   │   └── NetCommerce.Domain.Shared/      # Money, integration events (cross-module)
-│   ├── NetCommerce.AppHost/             # Aspire host (Postgres, Redis, Keycloak, Seq, Meilisearch)
+│   ├── NetCommerce.AppHost/             # Aspire host (Postgres, Redis, Keycloak, Seq)
 │   └── NetCommerce.ServiceDefaults/     # OTEL, health checks, resilience defaults
 ├── tests/
 │   ├── NetCommerce.Domain.Tests/        # Pure unit tests (no I/O)
@@ -55,7 +54,7 @@ NetCommerce/
 ## Commands
 
 ```powershell
-# Start full system (Postgres, Redis, Keycloak, Seq, Meilisearch)
+# Start full system (Postgres, Redis, Keycloak, Seq)
 dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 
 # Run all tests

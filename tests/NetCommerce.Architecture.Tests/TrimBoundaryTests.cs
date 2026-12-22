@@ -183,7 +183,6 @@ public sealed class TrimBoundaryTests
         var ns = type.Namespace ?? string.Empty;
         return ns.StartsWith("Microsoft.AspNetCore")
             || ns.StartsWith("Microsoft.Extensions")
-            || ns.StartsWith("Meilisearch")
             || ns.StartsWith("Wolverine")
             // ClaimsPrincipal / auth principals are injected by the auth middleware, not deserialized.
             || ns.StartsWith("System.Security.Claims")
@@ -268,7 +267,6 @@ public sealed class TrimBoundaryTests
 
         var ns = type.Namespace ?? string.Empty;
         return ns.StartsWith("Wolverine")
-            || ns.StartsWith("Meilisearch")
             || ns.StartsWith("NetCommerce.Kernel.Security.Authentication");
     }
 

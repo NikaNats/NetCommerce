@@ -2223,7 +2223,6 @@
           "Catalog.Application": "[1.0.0, )",
           "Catalog.Domain": "[1.0.0, )",
           "FluentValidation.DependencyInjectionExtensions": "[12.2.0, )",
-          "MeiliSearch": "[0.20.0, )",
           "Microsoft.EntityFrameworkCore": "[11.0.1, )",
           "Microsoft.Extensions.Caching.Hybrid": "[11.1.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
@@ -2317,7 +2316,6 @@
           "Basket.Infrastructure": "[1.0.0, )",
           "Catalog.Application": "[1.0.0, )",
           "Catalog.Infrastructure": "[1.0.0, )",
-          "CommunityToolkit.Aspire.Meilisearch": "[17.0.0, )",
           "Finance.Application": "[1.0.0, )",
           "Finance.Domain": "[1.0.0, )",
           "Finance.Infrastructure": "[1.0.0, )",
@@ -2651,18 +2649,6 @@
           "Azure.Storage.Common": "12.29.1"
         }
       },
-      "CommunityToolkit.Aspire.Meilisearch": {
-        "type": "CentralTransitive",
-        "requested": "[17.0.0, )",
-        "resolved": "17.0.0",
-        "contentHash": "7DR5jgXHzmQ2p43zTaFHuzpMgmIFpyfX9F3GBgNbHTShEQLKQiBeNoLQIZiUE5TJ1aJYlyG118QMpBXK/i9RCw==",
-        "dependencies": {
-          "MeiliSearch": "0.20.0",
-          "Microsoft.Extensions.Configuration.Binder": "11.0.0",
-          "Microsoft.Extensions.Diagnostics.HealthChecks": "11.0.0",
-          "OpenTelemetry.Extensions.Hosting": "1.18.0"
-        }
-      },
       "FluentValidation": {
         "type": "CentralTransitive",
         "requested": "[12.2.0, )",
@@ -2698,15 +2684,6 @@
           "Microsoft.Extensions.ObjectPool": "11.0.0",
           "Polly.Core": "8.6.5",
           "Spectre.Console": "0.55.0"
-        }
-      },
-      "MeiliSearch": {
-        "type": "CentralTransitive",
-        "requested": "[0.20.0, )",
-        "resolved": "0.20.0",
-        "contentHash": "vXE3+hRop/DF8a00BFQ4f/y2xdQ/14jGwQmxLjHh+tuqVl9qN+uMu5DrIAKL1qBSLFsDoYcmopf4M+nunPhMRA==",
-        "dependencies": {
-          "System.IdentityModel.Tokens.Jwt": "8.16.0"
         }
       },
       "Microsoft.AspNetCore.Authentication.OpenIdConnect": {

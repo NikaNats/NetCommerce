@@ -48,7 +48,6 @@ dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 | Redis 8 | basket + cache + locks | RedisInsight (link in Aspire dashboard) |
 | Keycloak 26 | Identity provider, realm `netcommerce` pre-imported | Admin console: credentials from the `KeycloakAdminUsername`/`KeycloakAdminPassword` Aspire parameters (user-secrets) |
 | Seq | Structured logs | link in Aspire dashboard |
-| MeiliSearch | Product search engine | link in Aspire dashboard |
 | Azurite | Blob storage (ports 10000–10002) | — |
 | **netcommerce-api** | The API itself (JIT dev mode) | `https://localhost:5001` |
 
@@ -75,7 +74,7 @@ dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 ### First smoke checks
 
 ```powershell
-curl https://localhost:5001/health/ready     # → Healthy (DB, Redis, MeiliSearch up)
+curl https://localhost:5001/health/ready     # → Healthy (DB, Redis up)
 curl https://localhost:5001/health/alive     # → alive (also available as /health/live for compat)
 ```
 
@@ -119,7 +118,6 @@ docker run -d --name netcommerce-prod `
   -e "ConnectionStrings__DefaultConnection=Host=host.docker.internal;Port=<pg-port>;Database=netcommerce;Username=postgres;Password=<pwd>" `
   -e "ConnectionStrings__redis=host.docker.internal:<redis-port>" `
   -e "ConnectionStrings__blobs=DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=<azurite-key>;BlobEndpoint=http://host.docker.internal:10000/devstoreaccount1;" `
-  -e "ConnectionStrings__meilisearch=http://host.docker.internal:<meili-port>" `
   -e "Cors__AllowedOrigins__0=https://localhost:3000" `
   -e "Keycloak__AuthServerUrl=http://host.docker.internal:<keycloak-port>" `
   -e "Keycloak__Realm=netcommerce" `
@@ -406,7 +404,6 @@ A customer asks to have their data deleted:
 | Port 5050 conflict | Stop whatever owns PgAdmin port |
 | `relation "..." does not exist` | Schema drift → delete the Postgres volume and re-run AppHost |
 | Keycloak realm missing / 401 everywhere | First-boot realm import still running → wait, then retry |
-| MeiliSearch empty results | No products yet → create one via API (vendor token); after a volume loss → `POST /api/admin/search/rebuild` |
 | AOT container can't reach DB | Use `host.docker.internal` + the **mapped** port from Aspire dashboard |
 | Elevated admin 403 | `Auth__AdminElevated__ApiKey` not set or < 32 chars (Strict mode fails closed) |
 | AOT build slow first time | Normal — ILC compile takes 3–5 min; layer cache makes rebuilds ~30 s |

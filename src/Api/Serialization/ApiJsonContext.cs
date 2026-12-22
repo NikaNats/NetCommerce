@@ -136,9 +136,6 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(ProductAttributeDto))]
 [JsonSerializable(typeof(ProductListItemDto))]
 [JsonSerializable(typeof(CategoryDto))]
-[JsonSerializable(typeof(SearchResponse))]
-[JsonSerializable(typeof(ProductSearchResult))]
-[JsonSerializable(typeof(ProductSearchResult[]))]
 
 // Basket
 // PEAA Remote Facade: endpoints return BasketDto/BasketItemDto. ShoppingBasket
@@ -189,7 +186,6 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(BulkReplayResponse))]
 
 // Admin Search Endpoints
-[JsonSerializable(typeof(RebuildSearchIndexResponse))]
 
 // Admin Finance Endpoints
 [JsonSerializable(typeof(TriggerReconciliationRequest))]

@@ -578,7 +578,7 @@ public class ContentionStressTests
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════
-    // TEST 4: STALE CACHE RACE (MEILISEARCH VS POSTGRES)
+    // TEST 4: STALE CACHE RACE (CACHE VS POSTGRES)
     // ═══════════════════════════════════════════════════════════════════════════════
 
     /// <summary>
@@ -735,7 +735,7 @@ public class ContentionStressTests
         Console.WriteLine($"Stale Price Bugs:          {staleSuccesses}");
         Console.WriteLine("═══════════════════════════════════════════════════════════════");
 
-        staleSuccesses.ShouldBe(0, "TRIPLE-PASS PRICING FAILURE: Orders succeeded with stale Meilisearch price.");
+        staleSuccesses.ShouldBe(0, "TRIPLE-PASS PRICING FAILURE: Orders succeeded with stale cached price.");
         priceConflicts.ShouldBeGreaterThan(0, "TEST VALIDITY: No price conflicts detected.");
 
         await stats.AssertNoSagaLeaksAsync(ApiBaseUrl);

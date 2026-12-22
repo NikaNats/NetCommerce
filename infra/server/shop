@@ -189,7 +189,7 @@ cmd_restore() {
 cmd_check() {
   need_env
   local problems=() body used age url
-  for service in caddy web api keycloak redis meilisearch; do
+  for service in caddy web api keycloak redis; do
     [ -n "$(compose ps -q --status running "$service" 2>/dev/null)" ] || problems+=("$service is not running")
   done
   # "Degraded" still answers 200: messages that failed for good, or no connection to Keycloak.

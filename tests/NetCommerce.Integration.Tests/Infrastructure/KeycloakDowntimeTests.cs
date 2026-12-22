@@ -357,8 +357,7 @@ public class KeycloakDowntimeTests : IntegrationTestBase
             {
                 database = new { status = "Healthy", latency = "5ms" },
                 redis = new { status = "Healthy", latency = "2ms" },
-                keycloak = new { status = "Healthy", latency = "50ms" },
-                meilisearch = new { status = "Healthy", latency = "10ms" }
+                keycloak = new { status = "Healthy", latency = "50ms" }
             }
         };
 
@@ -369,8 +368,7 @@ public class KeycloakDowntimeTests : IntegrationTestBase
             {
                 database = new { status = "Healthy", latency = "5ms" },
                 redis = new { status = "Healthy", latency = "2ms" },
-                keycloak = new { status = "Unhealthy", error = "Connection refused" },
-                meilisearch = new { status = "Healthy", latency = "10ms" }
+                keycloak = new { status = "Unhealthy", error = "Connection refused" }
             },
             degradedCapabilities = new[] { "authentication", "token-refresh", "user-provisioning" }
         };

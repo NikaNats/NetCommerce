@@ -1,7 +1,7 @@
 # The shop on one server
 
-Everything runs from `infra/server` with one command, `./shop`. The server runs the site, the API, Keycloak, Redis,
-Meilisearch and Caddy, which takes care of the HTTPS certificates. The database and the product photos live
+Everything runs from `infra/server` with one command, `./shop`. The server runs the site, the API, Keycloak, Redis
+and Caddy, which takes care of the HTTPS certificates. The database and the product photos live
 outside, so losing the server loses no orders.
 
 One server has a price: while it is down, the shop is down. [Bringing the shop back](#bringing-the-shop-back) is
@@ -94,7 +94,7 @@ For a new server: repeat the first install up to `./shop init`, but put your sav
   `restore` refuses a database that is not empty. The time it took is in `restore.log`.
 
 After restoring a backup, compare the lost hours with the payments in Stripe. The daily comparison reports payments that
-have no order. If product search is used, rebuild its index with `POST /api/admin/search/rebuild`.
+have no order.
 
 Personal data that was erased from the shop stays in backups until they expire. After a restore, erase it again.
 

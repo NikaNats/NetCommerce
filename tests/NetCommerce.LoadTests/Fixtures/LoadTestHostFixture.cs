@@ -165,7 +165,6 @@ public sealed class LoadTestHostFixture : IAsyncLifetime
         await _factory.Services.MigrateAllAsync();
 
         // 4. Prove the pipeline serves: dependency-free /health/live via the factory client.
-        // (Deliberately NOT /health/ready: its Meilisearch probe has no container here.)
         using var probe = _factory.CreateClient();
         probe.Timeout = TimeSpan.FromSeconds(30);
         var ready = await probe.GetAsync("/health/live");

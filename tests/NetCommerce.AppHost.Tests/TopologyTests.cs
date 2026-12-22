@@ -34,7 +34,6 @@ public class TopologyTests
         appHost.Configuration["Parameters:KeycloakAdminUsername"] = "test-admin";
         appHost.Configuration["Parameters:KeycloakAdminPassword"] = "test-admin-password";
         appHost.Configuration["Parameters:ApiClientSecret"] = "test-api-client-secret";
-        appHost.Configuration["Parameters:meilisearch-masterkey"] = "test-meilisearch-master-key";
 
         // Act: Build the application model (We do NOT start the containers here, just the model)
         await using var app = await appHost.BuildAsync();
@@ -120,7 +119,6 @@ public class TopologyTests
         appHost.Configuration["Parameters:KeycloakAdminUsername"] = "test-admin";
         appHost.Configuration["Parameters:KeycloakAdminPassword"] = "test-admin-password";
         appHost.Configuration["Parameters:ApiClientSecret"] = "test-api-client-secret";
-        appHost.Configuration["Parameters:meilisearch-masterkey"] = "test-meilisearch-master-key";
 
         // Act
         await using var app = await appHost.BuildAsync();
@@ -190,7 +188,6 @@ public class TopologyTests
         appHost.Configuration["Parameters:KeycloakAdminUsername"] = "test-admin";
         appHost.Configuration["Parameters:KeycloakAdminPassword"] = "test-admin-password";
         appHost.Configuration["Parameters:ApiClientSecret"] = "test-api-client-secret";
-        appHost.Configuration["Parameters:meilisearch-masterkey"] = "test-meilisearch-master-key";
 
         await using var app = await appHost.BuildAsync();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -236,7 +233,6 @@ public class TopologyTests
         appHost.Configuration["Parameters:KeycloakAdminUsername"] = "test-admin";
         appHost.Configuration["Parameters:KeycloakAdminPassword"] = "test-admin-password";
         appHost.Configuration["Parameters:ApiClientSecret"] = "test-api-client-secret";
-        appHost.Configuration["Parameters:meilisearch-masterkey"] = "test-meilisearch-master-key";
 
         await using var app = await appHost.BuildAsync();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();

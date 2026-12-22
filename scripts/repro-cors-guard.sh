@@ -28,7 +28,6 @@ run_migrate() {
   (cd src/Api && \
     ConnectionStrings__DefaultConnection="$CS_POSTGRES" \
     ConnectionStrings__Redis="127.0.0.1:6379" \
-    ConnectionStrings__meilisearch="http://127.0.0.1:7700" \
     ASPNETCORE_ENVIRONMENT="${1:-}" \
     Cors__AllowedOrigins__0="${2:-}" \
     timeout 300 dotnet run -c Debug --no-launch-profile -- --migrate-only 2>&1)
