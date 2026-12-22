@@ -86,6 +86,8 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(OrderResponse))]
 [JsonSerializable(typeof(PaginatedResponse<OrderSummaryDto>))]
 [JsonSerializable(typeof(OrderQuoteDto))]
+[JsonSerializable(typeof(ShopResponse))]
+[JsonSerializable(typeof(ShopTurnoverDto))]
 [JsonSerializable(typeof(OrderQuoteRequest))]
 [JsonSerializable(typeof(AdminOrderDetailsDto))]
 [JsonSerializable(typeof(ShipOrderRequest))]

@@ -11,6 +11,7 @@ import type {
   ProductListItem,
 } from '@/lib/catalog/products';
 import { getI18n } from '@/lib/i18n/server';
+import { getShop } from '@/lib/shop/shop.server';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -79,7 +80,7 @@ export default async function CatalogPage({
       <header className="stack" style={{ gap: '0.75rem' }}>
         <h1 className="heading-major">{t.catalog.title}</h1>
         <p className="lede">
-          {t.catalog.lede}
+          {t.catalog.lede} {(await getShop())?.vatRegistered ? t.common.vatIncluded : null}
         </p>
       </header>
 

@@ -84,6 +84,13 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         });
         builder.Navigation(o => o.ShippingCost).IsRequired();
 
+        builder.Property(o => o.ShippingTaxAmount)
+            .HasColumnName("shipping_tax_amount")
+            .HasPrecision(18, 2)
+            .HasDefaultValue(0m)
+            .IsRequired();
+        builder.Ignore(o => o.TaxAmount);
+
         builder.Property(o => o.PaymentMethodToken)
             .HasColumnName("payment_method_token")
             .HasMaxLength(255);

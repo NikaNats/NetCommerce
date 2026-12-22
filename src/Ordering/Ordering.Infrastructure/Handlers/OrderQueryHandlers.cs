@@ -147,7 +147,8 @@ internal static class OrderProjections
         order.Carrier,
         order.TrackingNumber,
         order.RefundedAt,
-        order.PartlyRefundedAmount);
+        order.PartlyRefundedAmount,
+        order.TaxAmount);
 
     /// <summary>One page of <paramref name="orders"/>, newest first.</summary>
     public static async Task<PagedResult<OrderSummaryDto>> ToSummaryPageAsync(

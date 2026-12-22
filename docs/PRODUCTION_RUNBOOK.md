@@ -131,6 +131,11 @@ docker run -d --name netcommerce-prod `
   -e "Auth__AdminElevated__SecurityMode=Strict" `
   -e "Stripe__SecretKey=sk_test_YOUR_KEY" `
   -e "Stripe__WebhookSecret=whsec_YOUR_SECRET" `
+  -e "Couriers__ManualShipping=true" `
+  -e "Ordering__Email__AllowInMemoryInProduction=true" `
+  -e "Shop__LegalName=Test Shop" -e "Shop__IdentificationNumber=000000000" `
+  -e "Shop__Address=1 Test St, Tbilisi" -e "Shop__Email=shop@example.com" `
+  -e "Shop__Phone=+995000000000" -e "Shop__WebsiteUrl=https://localhost:3000" `
   netcommerce-api-aot
 ```
 
@@ -311,7 +316,7 @@ Local `docker run` above proves the artifact; this is how it ships:
    rotate the bootstrap admin. Shoppers register themselves and must confirm
    their email address, so **sign-up and password reset do not work until
    `smtpServer` points to a real mail server**. Give shop staff the `admin`
-   realm role by hand.
+   realm role by hand. See [Administrators sign in with a code](#administrators-sign-in-with-a-code).
 4. **Migrate, then roll.** `kubectl apply -k infra/kubernetes` (namespace,
    config, secrets), run the migrate Job to completion (`--migrate-only`
    fails the JOB on leftover pending migrations — the deploy stops there),
@@ -346,9 +351,52 @@ An account with the `admin` role sees "Manage the shop" on the *My orders* page
 - **Products:** create a draft, set stock, price and images, publish, archive.
 - **Categories:** add one. A product needs a category.
 
-Before launch, fill in the `SHOP_*` settings and have a lawyer read the pages under
-`/legal`. The returns page follows articles 13 to 15 of the
+Before launch, fill in the `Shop__*` settings and have a lawyer read the pages under
+`/legal` and the order email. They follow articles 5, 10 and 12 to 15 of the
 [Georgian consumer law](https://matsne.gov.ge/en/document/view/5420598).
+
+### Administrators sign in with a code
+
+The `admin` role works only when the token says that a one-time code was used (`amr` contains
+`otp`). The production realm asks for the code by itself:
+
+- **First sign-in:** Keycloak shows a QR code. Scan it with an authenticator app.
+- **Lost phone:** in Keycloak open the user, **Credentials**, delete the OTP entry. The next
+  sign-in shows a new QR code. Check who is asking first.
+- **An administrator sees "A one-time code is needed":** they signed in before they had the role.
+  The button on that page asks for the password and the code again.
+
+A realm that was imported earlier needs the `admin second factor` flows and the `amr` and
+`auth_time` mappers from a fresh `netcommerce-realm.prod.json`.
+
+### VAT
+
+Until the shop is registered as a VAT payer, prices, receipts and emails do not mention VAT.
+`/admin/orders` shows what customers paid in the last 12 months and warns from 80,000 GEL. Over
+100,000 GEL in any 12 months in a row, the shop must register within two working days
+(Tax Code of Georgia, article 165). The figure covers this shop only. Income from
+elsewhere counts too, so the accountant has the last word.
+
+On the day of registration, set both and restart the API:
+
+```
+Ordering__Tax__VatRegistered=true
+Ordering__Tax__AcknowledgedInProduction=true   # the accountant has checked the rates
+```
+
+New orders then carry the VAT that is inside the price and the delivery fee. Prices and earlier
+orders do not change.
+
+### Selling to another country
+
+Add `Shipping__Rates__Countries__1` and so on. Before that, check the delivery price
+(`InternationalSurcharge`), the tax rules of that country (`Ordering__Tax__Rates__<country>`) and
+the legal texts.
+
+### Personal data on old orders
+
+Every day the API erases the name, address, phone and email from closed orders older than
+`Ordering__Retention__Years` full calendar years. Amounts and items stay.
 
 ### Personal data erasure (right to erasure requests)
 

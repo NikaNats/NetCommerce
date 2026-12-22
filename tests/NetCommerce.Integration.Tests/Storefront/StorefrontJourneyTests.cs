@@ -94,7 +94,7 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
         // The customer sees the full price first, and is charged exactly that.
         var quote = await bus.InvokeAsync<Result<OrderQuoteDto>>(
             new GetOrderQuoteQuery(customerId, checkout.Items, "GE"));
-        quote.Value.ShouldBe(new OrderQuoteDto(5m, 1.65m, 0m, 25m, "GEL"));
+        quote.Value.ShouldBe(new OrderQuoteDto(5m, 3.81m, 0m, 25m, "GEL"));
 
         var outdatedTotal = await bus.InvokeAsync<Result<Guid>>(
             checkout with { IdempotencyKey = $"{idempotencyKey}-old", ExpectedTotal = 20m });

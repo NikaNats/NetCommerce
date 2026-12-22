@@ -17,6 +17,7 @@ public sealed record CreateOrderContext(
     Error? CouponError = null,
     bool CouponFirstOrderOnly = false,
     ShippingQuote? ShippingQuote = null,
+    decimal ShippingTax = 0m,
     Error? DestinationError = null)
 {
     internal static CreateOrderContext Empty => new([], [], [], null);

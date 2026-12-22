@@ -2,12 +2,13 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { getStockByProductId } from '@/lib/api/catalog.server';
-import { isPublished, primaryImage, type Product } from '@/lib/catalog/products';
+import { isPublished, primaryImage, productHref, type Product } from '@/lib/catalog/products';
 import { canPurchaseStock } from '@/lib/inventory/stock';
 
 import { AddToCartForm } from '@/components/catalog/add-to-cart-form';
 import { StockBadge } from '@/components/catalog/stock-badge';
 import { getI18n } from '@/lib/i18n/server';
+import { getShop } from '@/lib/shop/shop.server';
 
 /**
  * The product page, shared by its two addresses: /products/{slug} and
@@ -30,6 +31,8 @@ export async function productMetadata(load: ProductLoader): Promise<Metadata> {
       // is never published with an empty <title>.
       title: product.seoTitle || product.name,
       description: product.seoDescription || product.description || undefined,
+      // Both addresses of a product name the same one, so search engines count them as one page.
+      alternates: { canonical: productHref(product) },
     };
   } catch {
     // Must match the outage notice in the body, so not "Not found".
@@ -87,6 +90,7 @@ async function ProductDetail({ product }: { product: Product }) {
   const stock = published
     ? await getStockByProductId(product.id).catch(() => null)
     : null;
+  const vatRegistered = (await getShop())?.vatRegistered;
   const purchasable = published && canPurchaseStock(stock);
 
   return (
@@ -127,9 +131,11 @@ async function ProductDetail({ product }: { product: Product }) {
 
           <div>
             <p className="detail__price figure">{money(product.price, product.currency)}</p>
-            <p className="field-label" style={{ margin: 0 }}>
-              {t.common.vatIncluded}
-            </p>
+            {vatRegistered ? (
+              <p className="field-label" style={{ margin: 0 }}>
+                {t.common.vatIncluded}
+              </p>
+            ) : null}
           </div>
 
           {published ? <StockBadge stock={stock} /> : null}

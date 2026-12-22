@@ -60,7 +60,7 @@ export function isValidPkceValue(value: string): boolean {
 }
 
 export function buildAuthorizeUrl(
-  env: PkceEnv & { challenge: string; state: string; locale: string },
+  env: PkceEnv & { challenge: string; state: string; locale: string; signInAgain?: boolean },
 ): string {
   const url = new URL(
     `${env.baseUrl.replace(/\/$/, '')}/realms/${env.realm}/protocol/openid-connect/auth`,
@@ -75,6 +75,9 @@ export function buildAuthorizeUrl(
   url.searchParams.set('state', env.state);
   // The sign-in page opens in the language of the shop.
   url.searchParams.set('ui_locales', env.locale);
+
+  // Without this Keycloak would answer from its own session, and ask for nothing.
+  if (env.signInAgain) url.searchParams.set('prompt', 'login');
 
   return url.toString();
 }

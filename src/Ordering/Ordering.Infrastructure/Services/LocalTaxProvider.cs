@@ -17,14 +17,12 @@ public sealed class LocalTaxProvider : ITaxProvider
 {
     private readonly Dictionary<string, decimal> _categoryAdjustments;
     private readonly Dictionary<string, decimal> _taxRates;
-
-    public LocalTaxProvider()
-        : this(new TaxTableOptions())
-    {
-    }
+    private readonly bool _vatRegistered;
 
     public LocalTaxProvider(TaxTableOptions options)
     {
+        _vatRegistered = options.VatRegistered;
+
         // Rebuild with ordinal-ignore-case lookup: configuration binding replaces
         // the dictionaries and does not preserve the comparer.
         _taxRates = new Dictionary<string, decimal>(options.Rates, StringComparer.OrdinalIgnoreCase);
@@ -39,6 +37,10 @@ public sealed class LocalTaxProvider : ITaxProvider
     {
         if (string.IsNullOrWhiteSpace(countryCode))
             return Task.FromResult(TaxCalculationResult.Unsupported("LocalTaxProvider"));
+
+        // A company that is not a VAT payer must not charge or show VAT anywhere.
+        if (!_vatRegistered)
+            return Task.FromResult(TaxCalculationResult.NoTax("LocalTaxProvider"));
 
         countryCode = NormalizeCountryCode(countryCode);
 

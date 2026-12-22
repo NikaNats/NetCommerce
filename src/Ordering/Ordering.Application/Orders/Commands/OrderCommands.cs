@@ -154,5 +154,8 @@ public record ErasePersonalDataCommand(
     public string Module => "Ordering";
 }
 
+/// <summary>Erases the personal data of closed orders whose retention period is over. Sent daily.</summary>
+public record EraseExpiredPersonalDataCommand : ICommand;
+
 /// <summary>Outcome of <see cref="ErasePersonalDataCommand"/>.</summary>
 public sealed record PersonalDataErasureResult(Guid CustomerId, int OrdersErased);

@@ -63,6 +63,13 @@ describe('buildAuthorizeUrl', () => {
     expect(url.searchParams.get('ui_locales')).toBe('ka');
   });
 
+  it('asks for a fresh sign-in only when told to', () => {
+    const url = (signInAgain?: boolean) =>
+      new URL(buildAuthorizeUrl({ ...ENV, challenge: 'c', state: 's', signInAgain }));
+    expect(url().searchParams.has('prompt')).toBe(false);
+    expect(url(true).searchParams.get('prompt')).toBe('login');
+  });
+
   it('passes the challenge, state, client id and redirect uri', () => {
     const url = new URL(buildAuthorizeUrl({ ...ENV, challenge: 'chal', state: 'st-123' }));
     expect(url.searchParams.get('code_challenge')).toBe('chal');

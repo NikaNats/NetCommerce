@@ -16,7 +16,7 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222194905_AddOrderPartialRefunds";
+    public override string LastMigrationId => "20261222202242_AddShippingTax";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -208,6 +208,13 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("ShippedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("shipped_at");
+
+                b.Property<decimal>("ShippingTaxAmount")
+                    .ValueGeneratedOnAdd()
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasDefaultValue(0m)
+                    .HasColumnName("shipping_tax_amount");
 
                 b.Property<bool>("ShowCancellationReason")
                     .ValueGeneratedOnAdd()

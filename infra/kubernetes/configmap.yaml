@@ -32,9 +32,25 @@ data:
   # Operational knobs (non-secret; tune per environment).
   GracePeriod__GracePeriodMinutes: "5"
   ReservationCleanup__Enabled: "true"
-  # Finance review of the tax table. The API refuses to start in Production until this
-  # is "true" (TaxTableOptionsValidator). Change it only after the review is done.
+  # The seller. The law obliges the shop to show these on the site and in the order email,
+  # so the API refuses to start in Production while one is empty.
+  Shop__LegalName: ""
+  Shop__IdentificationNumber: ""
+  Shop__Address: ""
+  Shop__Email: ""
+  Shop__Phone: ""
+  # Address of the storefront, for the links in emails.
+  Shop__WebsiteUrl: "https://shop.example.com"
+  # "true" from the day the shop is registered as a VAT payer. Until then no VAT appears
+  # anywhere. It changes only new orders. Turning it on also needs the second setting: the
+  # accountant has checked the rates (TaxTableOptions; 18% in Georgia).
+  Ordering__Tax__VatRegistered: "false"
   Ordering__Tax__AcknowledgedInProduction: "false"
+  # Where the shop delivers. Add __1, __2 ... to sell abroad.
+  Shipping__Rates__Countries__0: "GE"
+  # Names, addresses and phone numbers on closed orders are erased after this many whole
+  # calendar years. The tax code asks for at least 3.
+  Ordering__Retention__Years: "3"
   # No coupons exist unless you add them. After finance approves a code, add both lines
   # (0.10 = 10% off); the API refuses to start with coupons that are not acknowledged:
   # Ordering__Promotions__Coupons__SPRING10: "0.10"
@@ -44,11 +60,11 @@ data:
   # T+1 reconciliation of yesterday's Stripe ledger, at this UTC hour.
   Finance__Reconciliation__Enabled: "true"
   Finance__Reconciliation__RunAtUtcHour: "3"
-  # Couriers: real APIs (mock labels are refused in Production). Credentials
-  # are in the Secret; the shipper address is printed on every label.
-  # No courier contract yet? Set ManualShipping to "true": no credentials are needed, and
-  # staff enter the courier and tracking number at /admin/orders.
-  Couriers__ManualShipping: "false"
+  # A local courier: staff hand over the parcel and enter the courier and tracking number at
+  # /admin/orders. No courier credentials are needed.
+  Couriers__ManualShipping: "true"
+  # With ManualShipping "false" labels come from the courier APIs (mock labels are refused in
+  # Production). Credentials are in the Secret; the shipper address is printed on every label.
   Couriers__UseMockMode: "false"
   Couriers__DefaultCourier: "DHL"
   Couriers__TrackingPollMinutes: "30"

@@ -162,9 +162,12 @@ secret store, never from committed files. Key settings:
 | `Stripe__SecretKey`, `Stripe__WebhookSecret` | Stripe integration (webhook secret verified on every call) |
 | `REALTIME_HUB_SIGNING_KEY` (web) | Must match `RealtimeHub__SigningKey` above |
 | `STRIPE_PUBLISHABLE_KEY` (web) | Stripe publishable key (`pk_...`) for the checkout card field; checkout is disabled without it |
-| `SHOP_LEGAL_NAME`, `SHOP_ADDRESS`, `SHOP_EMAIL`, `SHOP_PHONE` (web) | The seller, shown on the terms, returns and privacy pages |
+| `Shop__LegalName`, `Shop__IdentificationNumber`, `Shop__Address`, `Shop__Email`, `Shop__Phone`, `Shop__WebsiteUrl` | The seller, shown on the legal pages and in the order email. Required in Production |
+| `Ordering__Tax__VatRegistered` | `true` once the shop is a registered VAT payer (default `false`: no VAT anywhere) |
+| `Ordering__Retention__Years` | Full calendar years after which personal data on closed orders is erased (default 3) |
+| `Auth__AdminSecondFactor__Required` | Admins need a one-time code. Always on in Production, off in Development |
 | `Couriers__ManualShipping` | `true`: no courier API; staff enter the courier and tracking number at `/admin/orders` |
-| `Shipping__Rates__*` | Shipping quote: `Currency`, `DomesticCountry`, `BaseRate`, `PerKgRate`, `InternationalSurcharge`, `FreeShippingThreshold` (defaults GEL / GE / 5 / 1.5 / 25 / 200) |
+| `Shipping__Rates__*` | Delivery: `Countries__0`, `__1`… (default: `DomesticCountry` only), `Currency`, `DomesticCountry`, `BaseRate`, `PerKgRate`, `InternationalSurcharge`, `FreeShippingThreshold` (defaults GEL / GE / 5 / 1.5 / 25 / 200) |
 
 ## Project structure
 

@@ -99,7 +99,14 @@ public static class ZeroTrustAuthenticationExtensions
         services.AddSingleton<IValidateOptions<ZeroTrustAuthOptions>, ZeroTrustAuthOptionsValidator>();
 
         // 4. Add Claims Transformation (Role Flattening)
-        services.AddTransient<IClaimsTransformation, OidcRoleClaimsTransformation>();
+        // and withhold the admin role until a second factor was used.
+        services.AddOptions<AdminSecondFactorOptions>()
+            .Bind(configuration.GetSection(AdminSecondFactorOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IPostConfigureOptions<AdminSecondFactorOptions>, AdminSecondFactorOptionsSetup>();
+        services.AddSingleton<IValidateOptions<AdminSecondFactorOptions>, AdminSecondFactorOptionsSetup>();
+        services.AddTransient<IClaimsTransformation>(sp =>
+            new OidcRoleClaimsTransformation(sp.GetRequiredService<IOptions<AdminSecondFactorOptions>>()));
 
         // 5. Register HTTP clients for introspection and token exchange
         services.AddHttpClient("KeycloakIntrospection")

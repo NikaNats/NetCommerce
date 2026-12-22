@@ -93,6 +93,7 @@ public static class CreateOrderHandler
         }
 
         ShippingQuote? shippingQuote = null;
+        var shippingTax = 0m;
         if (pricedItems.Count > 0)
         {
             var currency = prices[pricedItems[0].ProductId].Price.Currency;
@@ -101,12 +102,25 @@ public static class CreateOrderHandler
             shippingQuote = await shippingQuotes.QuoteAsync(
                 new ShippingQuoteRequest(country, weightKg, Money.Create(Math.Max(merchandiseTotal, 0m), currency)),
                 cancellationToken);
+
+            if (shippingQuote.CountryNotServed)
+            {
+                return CreateOrderContext.Empty with
+                {
+                    DestinationError = OrderErrors.DestinationUnsupported(country)
+                };
+            }
+
+            // The delivery fee is part of the taxable amount (Tax Code of Georgia, article 164.4).
+            if (shippingQuote.Cost is { Amount: > 0 } fee)
+                shippingTax = (await taxProvider.GetTaxAsync(fee.Amount, country, null, cancellationToken)).Amount;
         }
 
         return new CreateOrderContext(
             prices, promotions, taxes, null,
             CouponFirstOrderOnly: couponFirstOrderOnly,
-            ShippingQuote: shippingQuote);
+            ShippingQuote: shippingQuote,
+            ShippingTax: shippingTax);
     }
 
     public static async Task<Result<Guid>> Handle(
@@ -261,7 +275,7 @@ public static class CreateOrderHandler
                 return Result.Failure<Order>(OrderErrors.ShippingUnavailable(context.ShippingQuote?.UnavailableReason));
             }
 
-            order.SetShippingCost(quote.Cost!);
+            order.SetShippingCost(quote.Cost!, context.ShippingTax);
             order.SetPaymentMethod(command.PaymentMethod);
             order.SetCustomerContact(command.CustomerEmail, command.CustomerName);
             order.SetLanguage(command.Language);

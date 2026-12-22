@@ -72,6 +72,12 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     /// </summary>
     public Money ShippingCost { get; private set; } = default!;
 
+    /// <summary>The VAT inside <see cref="ShippingCost"/>.</summary>
+    public decimal ShippingTaxAmount { get; private set; }
+
+    /// <summary>The VAT inside <see cref="TotalAmount"/>, not on top of it. Zero while the shop is not a VAT payer.</summary>
+    public decimal TaxAmount => _items.Sum(i => i.TaxAmount) + ShippingTaxAmount;
+
     /// <summary>
     ///     PSP payment-method reference (Stripe <c>pm_…</c>) the customer
     ///     authorised at checkout. Not card data: an opaque single-use token
@@ -347,9 +353,11 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     ///     Sets the shipping fee (quoted at checkout) and folds it into the total.
     ///     Must share the items' currency.
     /// </summary>
-    public void SetShippingCost(Money shippingCost)
+    public void SetShippingCost(Money shippingCost, decimal includedTax = 0m)
     {
         ArgumentNullException.ThrowIfNull(shippingCost);
+        if (includedTax < 0 || includedTax > shippingCost.Amount)
+            throw new ArgumentOutOfRangeException(nameof(includedTax), "The tax is part of the shipping cost.");
         if (IsShadowOrder)
             throw new InvalidOperationException("Cannot charge shipping on a reconciliation shadow order.");
         if (Status != OrderStatus.Submitted)
@@ -359,6 +367,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
                 $"Shipping must be charged in the order currency {_items[0].AppliedPrice.Currency}, not {shippingCost.Currency}.");
 
         ShippingCost = shippingCost;
+        ShippingTaxAmount = includedTax;
         RecalculateTotal();
     }
 
@@ -712,7 +721,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     ///     different quantity (template-style callers) fall back to
     ///     unit price × quantity.
     /// </summary>
-    private static Money LineCharge(OrderItem item)
+    public static Money LineCharge(OrderItem item)
     {
         if (item.PriceBreakdown.Quantity == item.Quantity
             && string.Equals(item.PriceBreakdown.Currency, item.AppliedPrice.Currency, StringComparison.OrdinalIgnoreCase)

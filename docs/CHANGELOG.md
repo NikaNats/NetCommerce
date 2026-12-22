@@ -2,6 +2,30 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — Georgian Market
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Set `Shop__LegalName`, `Shop__IdentificationNumber`, `Shop__Address`, `Shop__Email`, `Shop__Phone` and `Shop__WebsiteUrl` on the API.** Without them it does not start in Production. They replace `SHOP_LEGAL_NAME`, `SHOP_ADDRESS`, `SHOP_EMAIL` and `SHOP_PHONE` of the web app.
+- **No VAT until you say so.** A shop that is a registered VAT payer must set `Ordering__Tax__VatRegistered` to `"true"`, or new orders carry no VAT. See `PRODUCTION_RUNBOOK.md` → VAT.
+- **Delivery only in Georgia by default.** For other countries add `Shipping__Rates__Countries__0`, `__1` and so on.
+- **`configmap.yaml` sends parcels by hand.** Set `Couriers__ManualShipping` to `"false"` to keep the courier APIs.
+- **Administrators need a one-time code.** A realm imported earlier needs the new flows and mappers first, or nobody can manage the shop. See `PRODUCTION_RUNBOOK.md` → Administrators sign in with a code.
+- **Personal data on closed orders is erased after 3 full calendar years.** Change `Ordering__Retention__Years` before upgrading if you must keep it longer.
+- **Run `--migrate-only`:** Ordering has a new migration.
+
+### Added
+- What customers paid in the last 12 months, on `/admin/orders`, with a warning before the VAT registration limit.
+- The order email is the full contract: items, delivery, total, seller, right of withdrawal and its form.
+- Legal pages have the identification number, a withdrawal form, how to complain and how long data is kept.
+- `GET /api/v1/shop`: the seller, the delivery countries and whether the shop is a VAT payer.
+
+### Fixed
+- **`AdminElevated` endpoints refused everyone**, because the realm never put `auth_time` in the token.
+- VAT inside the delivery fee was not counted.
+- The menu had no sign-in link. Form errors are now linked to their fields, and each product page names one canonical address.
+
 ## Release Hardening — Payment Module
 
 **Status:** Complete

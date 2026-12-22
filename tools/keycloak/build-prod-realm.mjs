@@ -13,6 +13,8 @@
  *   - the web client redirects only to SHOP_ORIGIN
  *   - shoppers register themselves, but must confirm their email address first
  *     and choose a password of at least 10 characters
+ *   - administrators sign in with a one-time code as well (parts/admin-second-factor.json);
+ *     the token says so in its 'amr' claim, and the API refuses the admin role without it
  *
  * It then FAILS if any known-secret material or seeded credential survives,
  * so a future dev-realm addition cannot silently leak into prod output.
@@ -70,10 +72,14 @@ realm.smtpServer = {
   password: 'MUST_BE_REPLACED-via-secret-store',
 };
 
+// 6. Administrators need a second factor. The file holds Keycloak's own flows plus a copy of the
+//    browser flow with the extra step: an import that brings flows must bring all of them.
+Object.assign(realm, JSON.parse(readFileSync(join(here, 'parts/admin-second-factor.json'), 'utf8')));
+
 const out = JSON.stringify(realm, null, 2) + '\n';
 writeFileSync(outPath, out);
 
-// 6. Verification gate: known-secret material must be gone from the OUTPUT.
+// 7. Verification gate: known-secret material must be gone from the OUTPUT.
 const violations = [];
 for (const pattern of [
   'Admin123!',
@@ -92,6 +98,9 @@ if (/"directAccessGrantsEnabled"\s*:\s*true/.test(out)) {
 }
 if (!realm.defaultGroups?.includes('/Customers')) {
   violations.push('new accounts would not get the customer role (defaultGroups lacks /Customers)');
+}
+if (!out.includes('"default.reference.value": "otp"') || !out.includes('"oidc-amr-mapper"')) {
+  violations.push('administrators could sign in without a second factor, or the token would not show it');
 }
 
 if (violations.length > 0) {

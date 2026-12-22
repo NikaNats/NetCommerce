@@ -291,7 +291,8 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 services.AddScoped<IPaymentGateways, PaymentGateways>();
 
                 services.AddScoped<NetCommerce.Ordering.Application.Orders.Services.IPromotionEngine, NetCommerce.Ordering.Infrastructure.Services.SimplePromotionEngine>();
-                services.AddScoped<ITaxProvider, NetCommerce.Ordering.Infrastructure.Services.LocalTaxProvider>();
+                services.AddScoped<ITaxProvider>(_ => new NetCommerce.Ordering.Infrastructure.Services.LocalTaxProvider(
+                    new NetCommerce.Ordering.Infrastructure.Services.TaxTableOptions { VatRegistered = true }));
                 // Real tariff (default ShippingRateOptions: 5.00 GEL base + 1.50/kg) for GEL orders; free for other currencies.
                 services.AddOptions<NetCommerce.Shipping.Infrastructure.Services.ShippingRateOptions>();
                 services.AddScoped<NetCommerce.Domain.Shared.IShippingQuoteService, TestShippingQuoteService>();

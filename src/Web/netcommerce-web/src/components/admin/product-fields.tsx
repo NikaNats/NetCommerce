@@ -1,6 +1,7 @@
 import { Field } from '@/components/admin/field';
 import type { Product } from '@/lib/catalog/products';
 import { getI18n } from '@/lib/i18n/server';
+import { getShop } from '@/lib/shop/shop.server';
 
 /** Fields shared by "add" and "edit". */
 export async function ProductFields({ product }: { product?: Product }) {
@@ -45,7 +46,7 @@ export async function PriceFields({ product }: { product?: Product }) {
   return (
     <>
       <Field
-        label={t.admin.priceWithVat}
+        label={(await getShop())?.vatRegistered ? t.admin.priceWithVat : t.admin.price}
         name="price"
         type="number"
         min="0.01"

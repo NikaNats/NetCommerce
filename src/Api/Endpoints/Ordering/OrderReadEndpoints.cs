@@ -156,7 +156,8 @@ public static class OrderReadEndpoints
             order.Carrier,
             order.TrackingNumber,
             order.RefundedAt,
-            order.PartlyRefundedAmount));
+            order.PartlyRefundedAmount,
+            order.TaxAmount));
     }
 }
 
@@ -182,6 +183,7 @@ public static class OrderReadEndpoints
 /// <param name="TrackingNumber">The courier's tracking number, or null before it ships.</param>
 /// <param name="RefundedAt">When a shipped order was refunded in full, or null.</param>
 /// <param name="PartlyRefundedAmount">Money already returned for some items or the delivery.</param>
+/// <param name="TaxAmount">The VAT inside TotalAmount; zero while the shop was not a VAT payer.</param>
 /// <remarks>
 /// <para>
 ///     Deliberately minimal: no addresses and no payment identifiers. Every extra
@@ -213,6 +215,7 @@ public record OrderResponse(
     string? Carrier = null,
     string? TrackingNumber = null,
     DateTime? RefundedAt = null,
-    decimal PartlyRefundedAmount = 0m);
+    decimal PartlyRefundedAmount = 0m,
+    decimal TaxAmount = 0m);
 
 public sealed record OrderQuoteRequest(List<OrderItemRequest> Items, string Country, string? CouponCode = null);

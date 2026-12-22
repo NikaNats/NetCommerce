@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { SearchForm } from '@/components/admin/search-form';
+import { VatTurnover } from '@/components/admin/vat-turnover';
 import { OrderTable } from '@/components/orders/order-table';
 import { Pager } from '@/components/pager';
 import { listOrders } from '@/lib/admin/shop.server';
@@ -32,6 +33,7 @@ export default async function AdminOrdersPage({
   return (
     <main id="main" className="stack rail">
       <h1 className="heading-major">{t.admin.orders}</h1>
+      <VatTurnover />
 
       <SearchForm action="/admin/orders" search={search} placeholder={t.admin.orderSearch}>
         <label className="field-label" htmlFor="order-status-filter">

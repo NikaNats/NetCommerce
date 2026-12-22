@@ -192,7 +192,9 @@ public class CreateOrderHandlerAuditTests : IDisposable
     private async Task<(NetCommerce.Kernel.Core.Results.Result<Guid> Result, CreateOrderContext Context)> PlaceAsync(
         CreateOrderCommand command,
         IPromotionEngine? coupons = null,
-        ITaxProvider? taxes = null)
+        ITaxProvider? taxes = null,
+        decimal shippingFee = 0m,
+        IShippingQuoteService? shippingQuotes = null)
     {
         var prices = Substitute.For<IPriceLookupService>();
         prices.GetPricesAsync(Arg.Any<IEnumerable<Guid>>(), Arg.Any<CancellationToken>())
@@ -207,10 +209,10 @@ public class CreateOrderHandlerAuditTests : IDisposable
         var engine = coupons ?? SampleCoupons.Engine();
         var shipping = Substitute.For<IShippingQuoteService>();
         shipping.QuoteAsync(Arg.Any<ShippingQuoteRequest>(), Arg.Any<CancellationToken>())
-            .Returns(call => ShippingQuote.Of(Money.Zero(call.Arg<ShippingQuoteRequest>().MerchandiseTotal.Currency)));
+            .Returns(call => ShippingQuote.Of(Money.Create(shippingFee, call.Arg<ShippingQuoteRequest>().MerchandiseTotal.Currency)));
 
         var context = await CreateOrderHandler.LoadAsync(
-            command, _db, prices, engine, tax, shipping, _logger, CancellationToken.None);
+            command, _db, prices, engine, tax, shippingQuotes ?? shipping, _logger, CancellationToken.None);
         var result = await CreateOrderHandler.Handle(
             command, context, _db, _bus, _logger, CancellationToken.None);
         return (result, context);
@@ -352,7 +354,7 @@ public class CreateOrderHandlerAuditTests : IDisposable
     {
         // A 100 GEL product used to cost 118 GEL at checkout.
         var (result, _) = await PlaceAsync(
-            CommandWithItems([new OrderItemRequest(_productId, 1)]), taxes: new LocalTaxProvider());
+            CommandWithItems([new OrderItemRequest(_productId, 1)]), taxes: new LocalTaxProvider(new TaxTableOptions { VatRegistered = true }));
 
         result.IsSuccess.ShouldBeTrue(result.Error?.Description);
         var order = await _db.Orders.AsNoTracking().Include(o => o.Items).SingleAsync();
@@ -360,6 +362,38 @@ public class CreateOrderHandlerAuditTests : IDisposable
         order.Items[0].AppliedPrice.Amount.ShouldBe(100m);
         order.Items[0].TaxAmount.ShouldBe(15.25m);
         order.Items[0].PriceBreakdown.TaxIncluded.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(false, "0")]
+    [InlineData(true, "18.05")] // 15.25 inside the 100 of goods, 2.80 inside the 18.35 of delivery
+    public async Task Checkout_ShouldCountVat_OnlyWhileTheShopIsAVatPayer(bool vatRegistered, string expectedTax)
+    {
+        var (result, _) = await PlaceAsync(
+            CommandWithItems([new OrderItemRequest(_productId, 1)]),
+            taxes: new LocalTaxProvider(new TaxTableOptions { VatRegistered = vatRegistered }),
+            shippingFee: 18.35m);
+
+        result.IsSuccess.ShouldBeTrue(result.Error?.Description);
+        var order = await _db.Orders.AsNoTracking().Include(o => o.Items).SingleAsync();
+        order.TotalAmount.Amount.ShouldBe(118.35m);
+        order.TaxAmount.ShouldBe(decimal.Parse(expectedTax, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task Checkout_ToACountryTheShopDoesNotServe_ShouldBeRefused()
+    {
+        var command = CommandWithItems([new OrderItemRequest(_productId, 1)]);
+
+        var (result, _) = await PlaceAsync(
+            command with { ShippingAddress = Address() with { Country = "DE" } },
+            taxes: new LocalTaxProvider(new TaxTableOptions()),
+            shippingQuotes: new NetCommerce.Shipping.Infrastructure.Services.ShippingQuoteService(
+                Microsoft.Extensions.Options.Options.Create(
+                    new NetCommerce.Shipping.Infrastructure.Services.ShippingRateOptions())));
+
+        result.Error!.Code.ShouldBe("Order.DestinationUnsupported");
+        (await _db.Orders.AsNoTracking().CountAsync()).ShouldBe(0);
     }
 
     [Theory]

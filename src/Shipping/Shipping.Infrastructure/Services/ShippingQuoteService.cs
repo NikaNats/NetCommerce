@@ -16,7 +16,12 @@ public sealed class ShippingQuoteService : IShippingQuoteService
     public ShippingQuoteService(IOptions<ShippingRateOptions> options)
     {
         _options = options.Value;
+        DeliveryCountries = _options.Countries is { Count: > 0 } countries
+            ? [.. countries.Select(Normalize).Distinct()]
+            : [Normalize(_options.DomesticCountry)];
     }
+
+    public IReadOnlyList<string> DeliveryCountries { get; }
 
     public Task<ShippingQuote> QuoteAsync(ShippingQuoteRequest request, CancellationToken cancellationToken = default)
     {
@@ -32,15 +37,22 @@ public sealed class ShippingQuoteService : IShippingQuoteService
         if (request.TotalWeightKg < 0)
             return Task.FromResult(ShippingQuote.Unavailable("Order weight cannot be negative."));
 
+        var domestic = IsDomestic(request.Country);
+        var country = domestic ? _options.DomesticCountry : request.Country;
+        if (string.IsNullOrWhiteSpace(country) || !DeliveryCountries.Contains(Normalize(country)))
+            return Task.FromResult(ShippingQuote.NotServed(country ?? string.Empty));
+
         if (_options.FreeShippingThreshold is { } threshold && request.MerchandiseTotal.Amount >= threshold)
             return Task.FromResult(ShippingQuote.Of(Money.Zero(currency)));
 
         var fee = _options.BaseRate + (_options.PerKgRate * request.TotalWeightKg);
-        if (!IsDomestic(request.Country))
+        if (!domestic)
             fee += _options.InternationalSurcharge;
 
         return Task.FromResult(ShippingQuote.Of(Money.Create(fee, currency)));
     }
+
+    private static string Normalize(string country) => country.Trim().ToUpperInvariant();
 
     private bool IsDomestic(string? country)
     {

@@ -455,6 +455,26 @@ The `IdempotencyFilter` validates the header is present and is a valid GUID. The
 
 ---
 
+#### GET /api/v1/shop
+
+Who sells, where the shop delivers, and whether it is a VAT payer. The storefront builds its legal pages from this.
+
+**Auth:** None
+
+**Response:** `200 OK` — `vatRegistered`, `deliveryCountries` (ISO codes), `retentionYears`, `seller`
+
+---
+
+#### GET /api/admin/shop/turnover
+
+What customers paid in the last 12 months, less refunds, next to the VAT registration limit.
+
+**Auth:** AdminOnly
+
+**Response:** `200 OK` — `amount`, `warningAmount`, `registrationAmount`, `currency`
+
+---
+
 #### GET /api/v1/orders/manual-intervention
 
 List orders requiring manual intervention (saga state = `ManualInterventionRequired`).

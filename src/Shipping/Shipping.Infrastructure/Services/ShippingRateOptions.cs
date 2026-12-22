@@ -19,6 +19,12 @@ public sealed class ShippingRateOptions
     /// <summary>ISO country code treated as domestic (no international surcharge).</summary>
     public string DomesticCountry { get; set; } = "GE";
 
+    /// <summary>
+    ///     ISO codes of the countries the shop delivers to, the domestic one included
+    ///     (<c>Shipping__Rates__Countries__0=GE</c>). Empty means only <see cref="DomesticCountry"/>.
+    /// </summary>
+    public List<string> Countries { get; set; } = [];
+
     public decimal BaseRate { get; set; } = 5.00m;
 
     public decimal PerKgRate { get; set; } = 1.50m;
@@ -39,6 +45,10 @@ public sealed class ShippingRateOptionsValidator : IValidateOptions<ShippingRate
 
         if (string.IsNullOrWhiteSpace(options.DomesticCountry))
             return ValidateOptionsResult.Fail("Shipping:Rates:DomesticCountry is required.");
+
+        if (options.Countries.Find(c => c?.Trim() is not { Length: 2 } code || !code.All(char.IsAsciiLetter)) is { } invalid)
+            return ValidateOptionsResult.Fail(
+                $"Shipping:Rates:Countries contains '{invalid}', which is not a 2-letter ISO country code.");
 
         if (options.BaseRate < 0 || options.PerKgRate < 0 || options.InternationalSurcharge < 0)
             return ValidateOptionsResult.Fail("Shipping:Rates values cannot be negative.");

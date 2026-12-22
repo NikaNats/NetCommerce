@@ -50,7 +50,8 @@ public sealed class TaxTableOptionsValidator : IValidateOptions<TaxTableOptions>
                     $"Ordering:Tax:CategoryAdjustments:{category} must be a multiplier in [0, 1].");
         }
 
-        if (!_environment.IsProduction() && !_environment.IsStaging())
+        // The rates are not used until the company is a VAT payer.
+        if (!options.VatRegistered || (!_environment.IsProduction() && !_environment.IsStaging()))
             return ValidateOptionsResult.Success;
 
         if (!options.AcknowledgedInProduction)
