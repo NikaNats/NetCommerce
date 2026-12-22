@@ -13,7 +13,7 @@
  *   - the web client redirects only to SHOP_ORIGIN
  *   - shoppers register themselves, but must confirm their email address first
  *     and choose a password of at least 10 characters
- *   - administrators sign in with a one-time code as well (admin-second-factor.json);
+ *   - administrators sign in with a one-time code as well (parts/admin-second-factor.json);
  *     the token says so in its 'amr' claim, and the API refuses the admin role without it
  *
  * It then FAILS if any known-secret material or seeded credential survives,
@@ -74,7 +74,7 @@ realm.smtpServer = {
 
 // 6. Administrators need a second factor. The file holds Keycloak's own flows plus a copy of the
 //    browser flow with the extra step: an import that brings flows must bring all of them.
-Object.assign(realm, JSON.parse(readFileSync(join(here, 'admin-second-factor.json'), 'utf8')));
+Object.assign(realm, JSON.parse(readFileSync(join(here, 'parts/admin-second-factor.json'), 'utf8')));
 
 const out = JSON.stringify(realm, null, 2) + '\n';
 writeFileSync(outPath, out);

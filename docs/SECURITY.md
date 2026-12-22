@@ -101,7 +101,7 @@ Five authorization policies are configured:
 A password is not enough for the `admin` role. `OidcRoleClaimsTransformation` grants it only when the
 token's `amr` claim contains `otp`; otherwise the role is left out and `/auth/session` reports
 `second_factor_missing`, so the storefront can send the person to sign in again. The Keycloak flow that asks for
-the code is in `tools/keycloak/admin-second-factor.json`. `Auth__AdminSecondFactor__Required` is on in
+the code is in `tools/keycloak/parts/admin-second-factor.json`. `Auth__AdminSecondFactor__Required` is on in
 every environment except Development and Testing, and cannot be turned off in Production or Staging.
 
 ### Admin Elevated Authorization
