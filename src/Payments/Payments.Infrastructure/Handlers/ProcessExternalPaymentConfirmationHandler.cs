@@ -51,7 +51,8 @@ public static class ProcessExternalPaymentConfirmationHandler
 
         // Find payment by ExternalTransactionId
         PaymentTransaction? payment =
-            await repository.GetByExternalIdAsync(command.ExternalTransactionId, cancellationToken);
+            await repository.GetByExternalIdAsync(command.ExternalTransactionId, cancellationToken)
+            ?? await FindByOrderAsync(command, repository, cancellationToken);
 
         if (payment == null)
         {
@@ -80,6 +81,23 @@ public static class ProcessExternalPaymentConfirmationHandler
                 payment.Id,
                 payment.OrderId,
                 command.WebhookEventId);
+            return;
+        }
+
+        // We gave up on the payment without ever learning its id, and now the provider says that
+        // it took the money. The order is cancelled by then, so recording the money makes
+        // Ordering refund it.
+        if (command.Status == "Succeeded"
+            && payment is { Status: PaymentStatus.Failed, ExternalTransactionId: null })
+        {
+            logger.LogCritical(
+                "Payment {PaymentId} for Order {OrderId} was captured after it had been given up. " +
+                "Recording it so that it is refunded. WebhookEventId: {WebhookEventId}",
+                payment.Id, payment.OrderId, command.WebhookEventId);
+
+            payment.RecordLateCapture(command.ExternalTransactionId);
+            repository.Update(payment);
+            await PublishDomainEventsAsync(payment, bus);
             return;
         }
 
@@ -171,16 +189,37 @@ public static class ProcessExternalPaymentConfirmationHandler
         // is published atomically with the state change. Without this, the
         // events raised by MarkAsCompleted/MarkAsFailed are silently lost
         // because DomainEventDispatchInterceptor is not registered.
-        var domainEvents = ((IHasDomainEvents)payment).DomainEvents.ToList();
-        ((IHasDomainEvents)payment).ClearDomainEvents();
-        foreach (var domainEvent in domainEvents)
-        {
-            await bus.PublishAsync(domainEvent);
-        }
+        var published = await PublishDomainEventsAsync(payment, bus);
 
         logger.LogInformation(
             "Payment {PaymentId} status updated. Published {Count} domain event(s) to trigger saga continuation.",
             payment.Id,
-            domainEvents.Count);
+            published);
+    }
+
+    /// <summary>
+    ///     The answer that carried the external id may have been lost, but the notification names the
+    ///     order. A payment that already has another external id is a different charge.
+    /// </summary>
+    private static async Task<PaymentTransaction?> FindByOrderAsync(
+        ProcessExternalPaymentConfirmation command,
+        IPaymentTransactionRepository repository,
+        CancellationToken cancellationToken)
+    {
+        if (command.OrderId is not { } orderId)
+            return null;
+
+        var payment = await repository.GetByOrderIdAsync(orderId, cancellationToken);
+        return payment is { ExternalTransactionId: null } ? payment : null;
+    }
+
+    private static async Task<int> PublishDomainEventsAsync(PaymentTransaction payment, IMessageBus bus)
+    {
+        var domainEvents = ((IHasDomainEvents)payment).DomainEvents.ToList();
+        ((IHasDomainEvents)payment).ClearDomainEvents();
+        foreach (var domainEvent in domainEvents)
+            await bus.PublishAsync(domainEvent);
+
+        return domainEvents.Count;
     }
 }

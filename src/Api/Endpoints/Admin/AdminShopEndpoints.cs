@@ -63,6 +63,13 @@ public class AdminShopEndpoints : IEndpointGroup
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
 
+        group.MapPost("/orders/{orderId:guid}/partial-refund", RefundOrderItems)
+            .WithName("AdminRefundOrderItems")
+            .WithSummary("Refund some items of a paid order, its delivery fee, or both")
+            .WithDescription("The refund is started here; the order shows its result once the payment provider confirms it.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
+
         group.MapGet("/products", ListProducts)
             .WithName("AdminListProducts")
             .WithSummary("List products in every status")
@@ -127,6 +134,21 @@ public class AdminShopEndpoints : IEndpointGroup
         return result.ToApiResult();
     }
 
+    private static async Task<IResult> RefundOrderItems(
+        Guid orderId, RefundOrderItemsRequest request, IMessageBus bus, CancellationToken cancellationToken)
+    {
+        var result = await bus.InvokeAsync<Result>(
+            new RefundOrderItemsCommand(
+                orderId,
+                request.RefundId,
+                request.Items ?? [],
+                request.IncludeShipping,
+                request.Reason,
+                request.Restock),
+            cancellationToken);
+        return result.ToApiResult();
+    }
+
     private static async Task<IResult> ListProducts(
         IMessageBus bus,
         [FromQuery] string? search = null,
@@ -157,3 +179,15 @@ public sealed record ShipOrderRequest(string Carrier, string TrackingNumber);
 public sealed record CancelOrderRequest(string Reason);
 
 public sealed record RefundOrderRequest(string Reason, bool Restock = false);
+
+/// <param name="RefundId">A new GUID per refund, so that a form sent twice refunds once.</param>
+/// <param name="Reason">Why, for the shop's records.</param>
+/// <param name="Items">Units to refund by product.</param>
+/// <param name="IncludeShipping">Return the delivery fee as well.</param>
+/// <param name="Restock">The items came back and can be sold again.</param>
+public sealed record RefundOrderItemsRequest(
+    Guid RefundId,
+    string Reason,
+    IReadOnlyList<RefundItemRequest>? Items = null,
+    bool IncludeShipping = false,
+    bool Restock = false);

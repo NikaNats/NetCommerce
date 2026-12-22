@@ -13,7 +13,7 @@ using Wolverine.Attributes;
 namespace NetCommerce.Api.Handlers;
 
 /// <summary>
-///     Refunds a shipped or delivered order in full. Safe to repeat: the payment side treats
+///     Refunds a shipped or delivered order in full, or what earlier partial refunds left of it. Safe to repeat: the payment side treats
 ///     an already refunded payment as success, so a retry only finishes the order.
 /// </summary>
 [WolverineHandler]
@@ -30,7 +30,10 @@ public static class RefundReturnedOrderHandler
         if (string.IsNullOrWhiteSpace(command.Reason))
             return Result.Failure(Error.Validation("A refund reason is required."));
 
-        var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == command.OrderId, cancellationToken);
+        var order = await db.Orders
+            .Include(o => o.Items)
+            .Include(o => o.Refunds)
+            .FirstOrDefaultAsync(o => o.Id == command.OrderId, cancellationToken);
         if (order is null)
             return Result.Failure(Error.NotFound("Order", command.OrderId));
 
@@ -44,6 +47,11 @@ public static class RefundReturnedOrderHandler
         if (string.IsNullOrWhiteSpace(order.PaymentTransactionId))
             return Result.Failure(Error.Conflict("Order has no payment to refund."));
 
+        // Its result decides how much is left to return.
+        if (order.Refunds.Any(r => r.Status == OrderRefundStatus.Requested))
+            return Result.Failure(Error.Conflict(
+                "A partial refund of this order is still being processed. Try again when it is done."));
+
         var refund = await bus.InvokeAsync<Result>(
             new RefundPaymentTransactionCommand(order.PaymentTransactionId, order.TotalAmount, command.Reason),
             cancellationToken);
@@ -53,7 +61,10 @@ public static class RefundReturnedOrderHandler
         order.MarkAsRefunded();
 
         if (command.Restock)
-            await bus.PublishAsync(new RestockOrderInventoryCommand(order.Id, $"Returned: {command.Reason}"));
+            await bus.PublishAsync(new RestockRefundedItemsCommand(
+                order.Id,
+                order.Id,
+                order.UnitsBackOnSale(withTheRest: true).Select(u => new RefundedItem(u.Key, u.Value)).ToList()));
 
         await bus.PublishAsync(new OrderEmailRequested(order.Id, OrderEmailKind.Refunded));
 

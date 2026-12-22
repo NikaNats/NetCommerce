@@ -21,6 +21,8 @@ export interface OrderLine {
   title: string;
   quantity: number;
   unitPrice: number;
+  /** Units refunded or on their way to be. */
+  refundedQuantity?: number;
 }
 
 /** GET /api/v1/orders/{id}. `status` is the persisted enum: read it with mapOrderStatus. */
@@ -41,6 +43,8 @@ export interface OrderDetails {
   items?: OrderLine[] | null;
   carrier?: string | null;
   trackingNumber?: string | null;
+  /** Money already returned for some items or the delivery. */
+  partlyRefundedAmount?: number;
 }
 
 /** One row of an order list, for the customer and for shop staff. */

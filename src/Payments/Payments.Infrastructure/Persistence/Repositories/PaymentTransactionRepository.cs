@@ -15,6 +15,7 @@ public class PaymentTransactionRepository : BaseRepository<PaymentTransaction, G
         CancellationToken cancellationToken = default)
     {
         return await DbSet
+            .Include(pt => pt.Refunds)
             .Where(pt => pt.OrderId == orderId)
             .OrderByDescending(pt => pt.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
@@ -33,6 +34,7 @@ public class PaymentTransactionRepository : BaseRepository<PaymentTransaction, G
         CancellationToken cancellationToken = default)
     {
         return await DbSet
+            .Include(pt => pt.Refunds)
             .FirstOrDefaultAsync(pt => pt.ExternalTransactionId == externalId, cancellationToken);
     }
 
@@ -43,7 +45,7 @@ public class PaymentTransactionRepository : BaseRepository<PaymentTransaction, G
         CancellationToken cancellationToken = default)
     {
         return await DbSet
-            .Where(pt => pt.Status == PaymentStatus.Pending
+            .Where(pt => (pt.Status == PaymentStatus.Pending || pt.Status == PaymentStatus.OutcomeUnknown)
                          && pt.CreatedAt < olderThan
                          && pt.CreatedAt >= notOlderThan)
             .OrderByDescending(pt => pt.CreatedAt)
@@ -56,7 +58,24 @@ public class PaymentTransactionRepository : BaseRepository<PaymentTransaction, G
         CancellationToken cancellationToken = default)
     {
         return await DbSet
-            .CountAsync(pt => pt.Status == PaymentStatus.Pending && pt.CreatedAt < createdBefore, cancellationToken);
+            .CountAsync(
+                pt => (pt.Status == PaymentStatus.Pending || pt.Status == PaymentStatus.OutcomeUnknown)
+                      && pt.CreatedAt < createdBefore,
+                cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetOpenRefundIdsAsync(
+        DateTime createdBefore,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        return await DbSet
+            .SelectMany(pt => pt.Refunds)
+            .Where(r => r.Status == PaymentRefundStatus.Requested && r.CreatedAt < createdBefore)
+            .OrderBy(r => r.CreatedAt)
+            .Select(r => r.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<PaymentTransaction>> GetFailedPaymentsAsync(

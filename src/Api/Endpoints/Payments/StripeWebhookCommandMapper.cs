@@ -19,7 +19,7 @@ internal static class StripeWebhookCommandMapper
 
         "charge.refunded" => CreateRefundCommand(stripeEvent, rawJson, logger),
         "charge.refund.updated" or "refund.updated" or "refund.failed" =>
-            CreateRefundFailedCommand(stripeEvent, logger),
+            CreateRefundSettledCommand(stripeEvent, logger),
 
         "charge.dispute.created" => CreateDisputeCreatedCommand(stripeEvent, logger),
         "charge.dispute.updated" or "charge.dispute.closed" => CreateDisputeUpdatedCommand(stripeEvent, logger),
@@ -41,6 +41,7 @@ internal static class StripeWebhookCommandMapper
             intent.Id,
             "Succeeded",
             stripeEvent.Id,
+            OrderId: OrderIdOf(intent),
             // Amount actually received (falls back to the authorized amount):
             // the handler refuses to complete the ledger payment when the
             // captured amount/currency disagrees with what we charged for.
@@ -62,7 +63,8 @@ internal static class StripeWebhookCommandMapper
         return new ProcessExternalPaymentConfirmation(
             intent.Id,
             "Failed",
-            stripeEvent.Id
+            stripeEvent.Id,
+            OrderId: OrderIdOf(intent)
         );
     }
 
@@ -77,9 +79,18 @@ internal static class StripeWebhookCommandMapper
         return new ProcessExternalPaymentConfirmation(
             intent.Id,
             "Canceled",
-            stripeEvent.Id
+            stripeEvent.Id,
+            OrderId: OrderIdOf(intent)
         );
     }
+
+    /// <summary>The order our gateway wrote on the payment; null for payments made elsewhere.</summary>
+    private static Guid? OrderIdOf(PaymentIntent intent) =>
+        intent.Metadata is { } metadata
+        && metadata.TryGetValue("order_id", out var value)
+        && Guid.TryParse(value, out var orderId)
+            ? orderId
+            : null;
 
     private static object? LogUnhandledEvent(string eventType, ILogger logger)
     {
@@ -126,12 +137,17 @@ internal static class StripeWebhookCommandMapper
 
     /// <summary>
     ///     A refund that Stripe accepted (often as "pending") can still fail
-    ///     at the card network. Only the failed transition needs action.
+    ///     at the card network. Only the two final results need action.
     /// </summary>
-    private static ProcessStripeRefundFailed? CreateRefundFailedCommand(Event stripeEvent, ILogger logger)
+    private static object? CreateRefundSettledCommand(Event stripeEvent, ILogger logger)
     {
-        if (stripeEvent.Data.Object is not Refund refund
-            || !string.Equals(refund.Status, "failed", StringComparison.OrdinalIgnoreCase))
+        if (stripeEvent.Data.Object is not Refund refund)
+            return null;
+
+        if (string.Equals(refund.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            return new ExternalRefundSettled(refund.Id, Succeeded: true, FailureReason: null);
+
+        if (!string.Equals(refund.Status, "failed", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

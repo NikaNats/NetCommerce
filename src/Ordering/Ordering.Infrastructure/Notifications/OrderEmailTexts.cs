@@ -26,7 +26,7 @@ internal abstract record OrderEmailTexts(
     public abstract string Greeting(string name);
     public abstract string Subject(OrderEmailKind kind, string number);
     public abstract string Headline(OrderEmailKind kind);
-    public abstract string Message(OrderEmailKind kind, string number, string amount, string trackingNumber);
+    public abstract string Message(OrderEmailKind kind, string number, string amount, string detail);
 
     // "Received", not "confirmed": the card is not charged yet, and the customer can still
     // cancel for a few minutes.
@@ -56,6 +56,7 @@ internal abstract record OrderEmailTexts(
             OrderEmailKind.Delivered => $"Your order {number} was delivered",
             OrderEmailKind.Cancelled => $"Order {number} cancelled",
             OrderEmailKind.Refunded => $"Order {number} refunded",
+            OrderEmailKind.PartiallyRefunded => $"Partial refund - order {number}",
             _ => $"Update on order {number}"
         };
 
@@ -66,22 +67,25 @@ internal abstract record OrderEmailTexts(
             OrderEmailKind.Delivered => "Your order was delivered",
             OrderEmailKind.Cancelled => "Your order was cancelled",
             OrderEmailKind.Refunded => "Your order was refunded",
+            OrderEmailKind.PartiallyRefunded => "Part of your money was refunded",
             _ => "Order update"
         };
 
-        public override string Message(OrderEmailKind kind, string number, string amount, string trackingNumber) => kind switch
+        public override string Message(OrderEmailKind kind, string number, string amount, string detail) => kind switch
         {
             OrderEmailKind.PaymentConfirmed =>
                 $"We have charged <strong>{amount}</strong> for order <strong>{number}</strong>. We are preparing it for shipping now.",
             OrderEmailKind.Shipped =>
                 $"Order <strong>{number}</strong> has been handed to the courier."
-                + (trackingNumber.Length > 0 ? $" Tracking number: <strong>{trackingNumber}</strong>." : string.Empty),
+                + (detail.Length > 0 ? $" Tracking number: <strong>{detail}</strong>." : string.Empty),
             OrderEmailKind.Delivered =>
                 $"The courier reports that order <strong>{number}</strong> has been delivered.",
             OrderEmailKind.Cancelled =>
                 $"Order <strong>{number}</strong> was cancelled. If you were charged, the money is returned to your card; banks usually show it within 5-10 business days.",
             OrderEmailKind.Refunded =>
                 $"We have refunded order <strong>{number}</strong>. Banks usually show the refund within 5-10 business days.",
+            OrderEmailKind.PartiallyRefunded =>
+                $"We have refunded <strong>{detail}</strong> of order <strong>{number}</strong>. Banks usually show the refund within 5-10 business days.",
             _ => $"There is an update on order <strong>{number}</strong>."
         };
     }
@@ -112,6 +116,7 @@ internal abstract record OrderEmailTexts(
             OrderEmailKind.Delivered => $"შეკვეთა {number} ჩაბარებულია",
             OrderEmailKind.Cancelled => $"შეკვეთა {number} გაუქმებულია",
             OrderEmailKind.Refunded => $"თანხა დაბრუნებულია: შეკვეთა {number}",
+            OrderEmailKind.PartiallyRefunded => $"თანხის ნაწილი დაბრუნებულია: შეკვეთა {number}",
             _ => $"სიახლე შეკვეთაზე {number}"
         };
 
@@ -122,22 +127,25 @@ internal abstract record OrderEmailTexts(
             OrderEmailKind.Delivered => "თქვენი შეკვეთა ჩაბარებულია",
             OrderEmailKind.Cancelled => "თქვენი შეკვეთა გაუქმებულია",
             OrderEmailKind.Refunded => "შეკვეთის თანხა დაბრუნებულია",
+            OrderEmailKind.PartiallyRefunded => "თანხის ნაწილი დაბრუნებულია",
             _ => "სიახლე შეკვეთაზე"
         };
 
-        public override string Message(OrderEmailKind kind, string number, string amount, string trackingNumber) => kind switch
+        public override string Message(OrderEmailKind kind, string number, string amount, string detail) => kind switch
         {
             OrderEmailKind.PaymentConfirmed =>
                 $"შეკვეთისთვის <strong>{number}</strong> ბარათიდან ჩამოგეჭრათ <strong>{amount}</strong>. შეკვეთას უკვე ვამზადებთ გასაგზავნად.",
             OrderEmailKind.Shipped =>
                 $"შეკვეთა <strong>{number}</strong> კურიერს გადავეცით."
-                + (trackingNumber.Length > 0 ? $" გზავნილის ნომერი: <strong>{trackingNumber}</strong>." : string.Empty),
+                + (detail.Length > 0 ? $" გზავნილის ნომერი: <strong>{detail}</strong>." : string.Empty),
             OrderEmailKind.Delivered =>
                 $"კურიერის ინფორმაციით, შეკვეთა <strong>{number}</strong> ჩაბარებულია.",
             OrderEmailKind.Cancelled =>
                 $"შეკვეთა <strong>{number}</strong> გაუქმდა. თუ თანხა უკვე ჩამოგეჭრათ, ის ბარათზე დაგიბრუნდებათ. ბანკში ამას ჩვეულებრივ 5-10 სამუშაო დღე სჭირდება.",
             OrderEmailKind.Refunded =>
                 $"შეკვეთის <strong>{number}</strong> თანხა დაგიბრუნეთ. ბანკში ამას ჩვეულებრივ 5-10 სამუშაო დღე სჭირდება.",
+            OrderEmailKind.PartiallyRefunded =>
+                $"შეკვეთიდან <strong>{number}</strong> დაგიბრუნეთ <strong>{detail}</strong>. ბანკში ამას ჩვეულებრივ 5-10 სამუშაო დღე სჭირდება.",
             _ => $"შეკვეთაზე <strong>{number}</strong> სიახლეა."
         };
     }

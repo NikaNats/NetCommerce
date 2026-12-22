@@ -19,6 +19,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     private const int MaxCancellationReasonLength = 500;
 
     private readonly List<OrderItem> _items = [];
+    private readonly List<OrderRefund> _refunds = [];
 
     private Order()
     {
@@ -107,6 +108,13 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     public string? SourceDiscrepancyTxnId { get; private set; }
 
     public IReadOnlyList<OrderItem> Items => _items.AsReadOnly();
+
+    /// <summary>Partial refunds, the failed ones included.</summary>
+    public IReadOnlyList<OrderRefund> Refunds => _refunds.AsReadOnly();
+
+    /// <summary>Money already returned through partial refunds.</summary>
+    public decimal PartlyRefundedAmount =>
+        _refunds.Where(r => r.Status == OrderRefundStatus.Completed).Sum(r => r.Amount);
 
     /// <summary>
     ///     Checks if the order is still within the grace period.
@@ -452,6 +460,144 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
             throw new InvalidOperationException($"Only shipped or delivered orders can be refunded. Current status: {Status}");
 
         RefundedAt ??= DateTime.UtcNow;
+    }
+
+    /// <summary>
+    ///     Starts returning the money for some of the items, the delivery fee, or both. The refund
+    ///     holds its items from now on, so they cannot be refunded twice while the payment provider
+    ///     is still working on it.
+    /// </summary>
+    /// <param name="refundId">Identifies the refund. Asking again with the same id changes nothing.</param>
+    /// <param name="quantities">Units to refund by product.</param>
+    /// <param name="includeShipping">Return the delivery fee too.</param>
+    /// <param name="reason">Why, for the shop's records.</param>
+    /// <param name="restock">The items came back and can be sold again.</param>
+    /// <exception cref="InvalidOperationException">The order does not allow this refund.</exception>
+    public OrderRefund RequestPartialRefund(
+        Guid refundId,
+        IReadOnlyDictionary<Guid, int> quantities,
+        bool includeShipping,
+        string reason,
+        bool restock)
+    {
+        ArgumentNullException.ThrowIfNull(quantities);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        // The same form sent twice is one refund.
+        if (_refunds.Find(r => r.Id == refundId) is { } existing)
+            return existing;
+
+        if (Status is not (OrderStatus.Paid or OrderStatus.Shipped or OrderStatus.Delivered))
+            throw new InvalidOperationException($"An order that is {Status} cannot be refunded.");
+        if (RefundedAt is not null)
+            throw new InvalidOperationException("The order was already refunded in full.");
+        if (string.IsNullOrWhiteSpace(PaymentTransactionId))
+            throw new InvalidOperationException("The order has no payment to refund.");
+
+        var lines = quantities.Select(q => CreateRefundLine(q.Key, q.Value)).ToList();
+        var shipping = includeShipping ? RefundableShipping : 0m;
+        if (includeShipping && shipping == 0)
+            throw new InvalidOperationException("There is no delivery fee left to refund.");
+        if (lines.Count == 0 && shipping == 0)
+            throw new InvalidOperationException("Choose what to refund.");
+
+        var refund = new OrderRefund(refundId, lines, shipping, Truncate(reason.Trim(), OrderRefund.MaxReasonLength), restock);
+        if (refund.Amount <= 0)
+            throw new InvalidOperationException("These items were free; there is no money to return.");
+
+        // Nothing would be left to send. Cancelling also stops the parcel and tells the customer.
+        if (Status == OrderStatus.Paid && ActiveRefunds.Sum(r => r.Amount) + refund.Amount >= TotalAmount.Amount)
+            throw new InvalidOperationException("This refunds the whole order before it was sent. Cancel the order instead.");
+
+        _refunds.Add(refund);
+        return refund;
+    }
+
+    /// <summary>The payment provider confirmed the refund. Returns false when that is already recorded.</summary>
+    public bool CompletePartialRefund(Guid refundId)
+    {
+        var refund = _refunds.Find(r => r.Id == refundId);
+        if (refund is null || refund.Status != OrderRefundStatus.Requested)
+            return false;
+
+        refund.Complete();
+
+        if (PartlyRefundedAmount >= TotalAmount.Amount && Status is OrderStatus.Shipped or OrderStatus.Delivered)
+            RefundedAt ??= DateTime.UtcNow;
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The money did not reach the customer, possibly after the provider had first confirmed it.
+    ///     The items can then be refunded again.
+    /// </summary>
+    public bool FailPartialRefund(Guid refundId, string reason)
+    {
+        var refund = _refunds.Find(r => r.Id == refundId);
+        if (refund is null || refund.Status == OrderRefundStatus.Failed)
+            return false;
+
+        if (PartlyRefundedAmount >= TotalAmount.Amount)
+            RefundedAt = null;
+
+        refund.Fail(reason);
+        return true;
+    }
+
+    /// <summary>Units of a product that are refunded or on their way to be.</summary>
+    public int RefundedQuantity(Guid productId) =>
+        ActiveRefunds.SelectMany(r => r.Lines).Where(l => l.ProductId == productId).Sum(l => l.Quantity);
+
+    /// <summary>
+    ///     Units that partial refunds put back on sale, in total. Totals can be applied twice
+    ///     without counting units twice.
+    /// </summary>
+    /// <param name="withTheRest">Add the units that were not refunded: everything else came back too.</param>
+    public IReadOnlyDictionary<Guid, int> UnitsBackOnSale(bool withTheRest = false)
+    {
+        var units = _refunds
+            .Where(r => r is { Status: OrderRefundStatus.Completed, Restock: true })
+            .SelectMany(r => r.Lines)
+            .GroupBy(l => l.ProductId)
+            .ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
+
+        if (withTheRest)
+        {
+            foreach (var item in _items)
+                units[item.ProductId] =
+                    units.GetValueOrDefault(item.ProductId) + item.Quantity - RefundedQuantity(item.ProductId);
+        }
+
+        return units;
+    }
+
+    /// <summary>The delivery fee, unless it was already refunded.</summary>
+    public decimal RefundableShipping =>
+        ActiveRefunds.Any(r => r.ShippingAmount > 0) ? 0m : ShippingCost.Amount;
+
+    private IEnumerable<OrderRefund> ActiveRefunds => _refunds.Where(r => r.Status != OrderRefundStatus.Failed);
+
+    /// <summary>
+    ///     Up to the share of all units refunded so far, so refunding them one at a time returns
+    ///     exactly what refunding them together does, to the last cent.
+    /// </summary>
+    private OrderRefundLine CreateRefundLine(Guid productId, int quantity)
+    {
+        var item = _items.Find(i => i.ProductId == productId)
+                   ?? throw new InvalidOperationException($"Product {productId} is not in this order.");
+        if (quantity <= 0)
+            throw new InvalidOperationException("The quantity to refund must be positive.");
+
+        var before = RefundedQuantity(productId);
+        if (before + quantity > item.Quantity)
+            throw new InvalidOperationException(
+                $"Only {item.Quantity - before} of {item.AppliedTitle} can still be refunded.");
+
+        var share = Math.Round(
+            LineCharge(item).Amount * (before + quantity) / item.Quantity, 2, MidpointRounding.AwayFromZero);
+        var refunded = ActiveRefunds.SelectMany(r => r.Lines).Where(l => l.ProductId == productId).Sum(l => l.Amount);
+        return new OrderRefundLine(productId, quantity, share - refunded);
     }
 
     /// <summary>

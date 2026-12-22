@@ -47,6 +47,10 @@ export async function OrderReceipt({ order }: { order: OrderDetails }) {
         <p className="notice" role="status">
           {t.order.refundedNote}
         </p>
+      ) : order.partlyRefundedAmount ? (
+        <p className="notice" role="status">
+          {t.order.partlyRefundedNote(money(order.partlyRefundedAmount))}
+        </p>
       ) : null}
     </section>
   );

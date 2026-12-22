@@ -49,6 +49,9 @@ async function run(
   return { ok: true, message: t.admin.done[done] };
 }
 
+/** The rest of the field name is the product id. */
+const UNITS_FIELD = 'units:';
+
 type Action = (previous: AdminActionState, form: FormData) => Promise<AdminActionState>;
 
 export const shipOrderAction: Action = async (_previous, form) =>
@@ -65,6 +68,30 @@ export const cancelOrderAction: Action = async (_previous, form) =>
 export const refundOrderAction: Action = async (_previous, form) =>
   run('refunded', (t) =>
     shop.refundOrder(id(form, t), text(form, 'reason'), form.get('restock') === 'on'));
+
+export const refundOrderItemsAction: Action = async (_previous, form) =>
+  run('partRefundStarted', (t) => {
+    const items = [...form.keys()]
+      .filter((name) => name.startsWith(UNITS_FIELD))
+      .map((name) => {
+        const productId = name.slice(UNITS_FIELD.length);
+        const quantity = Number(text(form, name));
+        if (!isGuid(productId)) throw new UserError(t.errors.outdatedForm);
+        if (!Number.isInteger(quantity) || quantity < 0) throw new UserError(t.admin.enterNumber.quantity);
+        return { productId, quantity };
+      })
+      .filter((item) => item.quantity > 0);
+    const includeShipping = form.get('includeShipping') === 'on';
+    if (items.length === 0 && !includeShipping) throw new UserError(t.admin.chooseRefund);
+
+    return shop.refundOrderItems(id(form, t), {
+      refundId: id(form, t, 'refundId'),
+      items,
+      includeShipping,
+      reason: text(form, 'reason'),
+      restock: form.get('restock') === 'on',
+    });
+  });
 
 export const createProductAction: Action = async (_previous, form) => {
   let created = '';

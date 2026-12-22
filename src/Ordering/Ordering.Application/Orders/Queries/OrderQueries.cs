@@ -42,7 +42,9 @@ public sealed record OrderDetailsDto(
     IReadOnlyList<OrderLineDto>? Items = null,
     string? Carrier = null,
     string? TrackingNumber = null,
-    DateTime? RefundedAt = null);
+    DateTime? RefundedAt = null,
+    // Money already returned for some of the items or the delivery.
+    decimal PartlyRefundedAmount = 0m);
 
 /// <summary>What the shop needs to pack and support an order. Admin only.</summary>
 public sealed record AdminOrderDetailsDto(
@@ -51,14 +53,28 @@ public sealed record AdminOrderDetailsDto(
     string? CustomerEmail,
     AddressDto ShippingAddress,
     string? Notes,
-    string? PaymentTransactionId);
+    string? PaymentTransactionId,
+    IReadOnlyList<OrderRefundDto> Refunds,
+    // Zero once the delivery fee was refunded.
+    decimal RefundableShipping);
+
+/// <summary>One partial refund, as the shop's staff sees it.</summary>
+public sealed record OrderRefundDto(
+    Guid Id,
+    decimal Amount,
+    OrderRefundStatus Status,
+    string Reason,
+    string? FailureReason,
+    DateTime CreatedAt);
 
 /// <summary>One ordered product, with the title and unit price captured at checkout.</summary>
 public sealed record OrderLineDto(
     Guid ProductId,
     string Title,
     int Quantity,
-    decimal UnitPrice);
+    decimal UnitPrice,
+    // Units refunded or on their way to be.
+    int RefundedQuantity = 0);
 
 /// <summary>One row of an order list.</summary>
 public sealed record OrderSummaryDto(

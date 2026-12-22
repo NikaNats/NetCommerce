@@ -209,25 +209,32 @@ public sealed class Stock : AggregateRoot<Guid>
 
     /// <summary>
     ///     Returns the units of a CONFIRMED reservation to stock: the order was
-    ///     paid (stock deducted) and then cancelled before it shipped. Only a
-    ///     Confirmed reservation is restocked, once; any other status is a
-    ///     no-op, so compensation retries cannot inflate stock.
+    ///     paid (stock deducted) and then cancelled or returned. Only a
+    ///     Confirmed reservation is restocked, and never more than its units; any
+    ///     other status is a no-op, so compensation retries cannot inflate stock.
     /// </summary>
-    /// <returns>True when units were returned.</returns>
-    public bool RestockConfirmedReservation(Guid reservationId, string reason, TimeProvider? timeProvider = null)
+    /// <param name="reservationId">The reservation whose units came back.</param>
+    /// <param name="reason">Why, for the stock history.</param>
+    /// <param name="units">How many came back; all that are left when null.</param>
+    /// <param name="timeProvider">Clock, for tests.</param>
+    /// <returns>How many units were returned.</returns>
+    public int RestockConfirmedReservation(
+        Guid reservationId, string reason, int? units = null, TimeProvider? timeProvider = null)
     {
         var tp = timeProvider ?? TimeProvider.System;
         var reservation = _reservations.FirstOrDefault(r => r.Id == reservationId);
 
-        if (reservation is null || reservation.Status != ReservationStatus.Confirmed)
-            return false;
+        var left = reservation?.RestockableQuantity ?? 0;
+        var returned = Math.Min(units ?? left, left);
+        if (reservation is null || returned <= 0)
+            return 0;
 
-        reservation.MarkRestocked(tp);
-        Quantity = checked(Quantity + reservation.Quantity);
+        reservation.Restock(returned, tp);
+        Quantity = checked(Quantity + returned);
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
 
-        RaiseDomainEvent(new StockAddedDomainEvent(Id, ProductId, reservation.Quantity, Quantity, reason));
-        return true;
+        RaiseDomainEvent(new StockAddedDomainEvent(Id, ProductId, returned, Quantity, reason));
+        return returned;
     }
 
     /// <summary>

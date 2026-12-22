@@ -31,7 +31,7 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var paymentTransactionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Payments.Domain.Transactions.IPaymentTransactionRepository>(serviceScope.ServiceProvider);
-            var paymentGateway = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Payments.Application.Gateways.IPaymentGateway>(serviceScope.ServiceProvider);
+            var paymentGateways = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Payments.Application.Gateways.IPaymentGateways>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: Microsoft.EntityFrameworkCore.DbContextOptions"1[NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext] Lifetime: Scoped ImplementationFactory: ?.?
@@ -50,7 +50,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
             
             // The actual message execution
-            var outgoing1 = await NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers.Handle(refundPaymentCommand, paymentGateway, paymentTransactionRepository, _loggerForMessage).ConfigureAwait(false);
+            var outgoing1 = await NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers.Handle(refundPaymentCommand, paymentGateways, paymentTransactionRepository, _loggerForMessage).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

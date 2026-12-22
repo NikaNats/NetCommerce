@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Kernel.Core.Results;
 using NetCommerce.Kernel.Stripe;
@@ -28,17 +27,11 @@ namespace NetCommerce.Domain.Tests.Payments;
 public class StripePaymentGatewayResilienceTests
 {
     private readonly ILogger<StripePaymentGateway> _logger;
-    private readonly IOptions<StripeOptions> _options;
+    private readonly IStripeClient _client = new StripeClient("sk_test_placeholder");
 
     public StripePaymentGatewayResilienceTests()
     {
         _logger = Substitute.For<ILogger<StripePaymentGateway>>();
-        _options = Options.Create(new StripeOptions
-        {
-            SecretKey = "sk_test_placeholder",
-            PublishableKey = "pk_test_placeholder",
-            WebhookSecret = "whsec_placeholder"
-        });
     }
 
     // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -75,7 +68,7 @@ public class StripePaymentGatewayResilienceTests
         var (pipeline, manualControl) = BuildControllablePipeline();
         await manualControl.IsolateAsync(); // Force the circuit into open state
 
-        var gateway = new StripePaymentGateway(_options, _logger, pipeline);
+        var gateway = new StripePaymentGateway(_client, _logger, pipeline);
 
         var request = new PaymentRequest(
             OrderId: Guid.NewGuid(),
@@ -94,10 +87,9 @@ public class StripePaymentGatewayResilienceTests
     [Fact]
     public async Task ProcessPaymentAsync_WithPassthroughPipeline_ShouldAttemptStripeCall()
     {
-        // Arrange — ResiliencePipeline.Empty passes all calls through without any strategy
-        // The call will fail because SecretKey is a placeholder, but the pipeline wrapping code
-        // is proven to work (it doesn't short-circuit before reaching Stripe SDK).
-        var gateway = new StripePaymentGateway(_options, _logger, ResiliencePipeline.Empty);
+        // Arrange: Stripe refuses the key. The empty pipeline passes the call through.
+        var stripe = new FakeStripe { RefusesTheKey = true };
+        var gateway = new StripePaymentGateway(stripe.CreateClient(), _logger, ResiliencePipeline.Empty);
 
         var request = new PaymentRequest(
             OrderId: Guid.NewGuid(),
@@ -105,11 +97,11 @@ public class StripePaymentGatewayResilienceTests
             PaymentMethodToken: "pm_invalid",
             IdempotencyKey: Guid.NewGuid().ToString());
 
-        // Act — StripeException expected (invalid key), caught by gateway and wrapped as Success(Failed)
+        // Act
         var result = await gateway.ProcessPaymentAsync(request, CancellationToken.None);
 
-        // Assert — Result.Success (domain failure), NOT Result.Failure (infrastructure error)
-        // Stripe returns an authentication_error for a fake key, which maps to a StripeException
+        // Assert: Stripe answered, so this is a refusal and not a missing answer
+        stripe.Requests.ShouldBeGreaterThan(0);
         result.IsSuccess.ShouldBeTrue();
         result.Value.Status.ShouldBe(PaymentResultStatus.Failed);
     }
@@ -123,7 +115,7 @@ public class StripePaymentGatewayResilienceTests
         var (pipeline, manualControl) = BuildControllablePipeline();
         await manualControl.IsolateAsync();
 
-        var gateway = new StripePaymentGateway(_options, _logger, pipeline);
+        var gateway = new StripePaymentGateway(_client, _logger, pipeline);
 
         // Act
         var result = await gateway.GetPaymentStatusAsync("pi_fake_txn_id", CancellationToken.None);
@@ -142,7 +134,7 @@ public class StripePaymentGatewayResilienceTests
         var (pipeline, manualControl) = BuildControllablePipeline();
         await manualControl.IsolateAsync();
 
-        var gateway = new StripePaymentGateway(_options, _logger, pipeline);
+        var gateway = new StripePaymentGateway(_client, _logger, pipeline);
 
         var request = new RefundRequest(
             OriginalTransactionId: "pi_fake_txn_id",

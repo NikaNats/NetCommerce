@@ -195,5 +195,11 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .WithOne()
             .HasForeignKey("order_id")
             .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasMany(o => o.Refunds)
+            .WithOne()
+            .HasForeignKey("order_id")
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

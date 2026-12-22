@@ -51,6 +51,7 @@ public class OrderRepository : BaseRepository<Order, Guid>, IOrderRepository
     {
         return await DbSet
             .Include(o => o.Items)
+            .Include(o => o.Refunds)
             .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
     }
 

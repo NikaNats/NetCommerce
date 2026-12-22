@@ -223,7 +223,7 @@ See [INVENTORY_PATTERNS.md](INVENTORY_PATTERNS.md) for the detailed reservation 
 
 ### PaymentTransaction (Aggregate Root)
 
-Tracks payment lifecycle with Stripe integration.
+Tracks the lifecycle of one payment at its provider.
 
 | Property | Type | Description |
 |---|---|---|
@@ -231,8 +231,10 @@ Tracks payment lifecycle with Stripe integration.
 | `OrderId` | `Guid` | Associated order |
 | `ExternalTransactionId` | `string?` | Stripe PaymentIntent ID |
 | `Amount` | `Money` | Payment amount |
-| `Status` | `PaymentStatus` | `Pending`, `Succeeded`, `Failed`, `Refunded`, `Disputed` |
-| `StripeChargeId` | `string?` | Stripe Charge ID (for refunds) |
+| `Status` | `PaymentStatus` | `Pending`, `Processing`, `Completed`, `Failed`, `Refunded`, `OutcomeUnknown` (the provider's answer was lost) |
+| `RefundedAmount` | `decimal` | Money already returned |
+| `Refunds` | `PaymentRefund[]` | Partial refunds: `Requested`, `Succeeded` or `Failed` |
+| `RedirectUrl` | `string?` | The provider's own payment page, when it has one |
 | `CreatedAt` | `DateTime` | Transaction creation time |
 | `CompletedAt` | `DateTime?` | Settlement time |
 | `FailureReason` | `string?` | Error details if failed |

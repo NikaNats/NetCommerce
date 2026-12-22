@@ -436,7 +436,7 @@ public class OrderFulfillmentSagaTests
     }
 
     [Fact]
-    public void Handle_PaymentTimeout_WhenProcessingPayment_ShouldReleaseAndFail()
+    public void Handle_PaymentTimeout_WhenProcessingPayment_ShouldAskTheProviderBeforeGivingUp()
     {
         // Arrange
         var saga = CreateSagaInState(OrderFulfillmentState.ProcessingPayment);
@@ -446,20 +446,16 @@ public class OrderFulfillmentSagaTests
         // Act
         var result = saga.Handle(timeout, _logger);
 
-        // Assert
+        // Assert: a missing answer is not a decline, so the order is not cancelled here.
         result.ShouldNotBeNull();
-        saga.State.ShouldBe(OrderFulfillmentState.Failed);
-        saga.CompletedAt.ShouldNotBeNull();
+        saga.State.ShouldBe(OrderFulfillmentState.ProcessingPayment);
+        saga.CompletedAt.ShouldBeNull();
 
-        var (releaseCommand, failCommand, notification) = result.Value;
-        releaseCommand.ShouldNotBeNull();
-        failCommand.ShouldNotBeNull();
-        failCommand.FailureReason.ShouldContain("timed out");
-
-        // Verify SignalR notification is returned
-        notification.ShouldNotBeNull();
-        notification.OrderId.ShouldBe(saga.Id);
-        notification.Status.ShouldBe("Error");
+        var (resolve, nextTimeout) = result.Value;
+        resolve.OrderId.ShouldBe(saga.Id);
+        resolve.Amount.ShouldBe(saga.TotalAmount);
+        resolve.GiveUp.ShouldBeTrue();
+        nextTimeout.Id.ShouldBe(saga.Id);
     }
 
     [Fact]

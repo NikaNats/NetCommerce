@@ -95,6 +95,26 @@ public record RefundReturnedOrderCommand(
     bool Restock) : ICommand;
 
 /// <summary>
+///     Return the money for some items of a paid order, for its delivery, or both. The result
+///     arrives later: the payment provider may take time to confirm a refund.
+/// </summary>
+/// <param name="OrderId">The order.</param>
+/// <param name="RefundId">Chosen by the caller, so that a request sent twice is one refund.</param>
+/// <param name="Items">Units to refund; empty when only the delivery fee is returned.</param>
+/// <param name="IncludeShipping">Return the delivery fee as well.</param>
+/// <param name="Reason">Why, for the shop's records.</param>
+/// <param name="Restock">The items came back and can be sold again.</param>
+public record RefundOrderItemsCommand(
+    Guid OrderId,
+    Guid RefundId,
+    IReadOnlyList<RefundItemRequest> Items,
+    bool IncludeShipping,
+    string Reason,
+    bool Restock) : ICommand;
+
+public sealed record RefundItemRequest(Guid ProductId, int Quantity);
+
+/// <summary>
 ///     Command to mark order as delivered.
 /// </summary>
 public record DeliverOrderCommand(Guid OrderId) : ICommand;

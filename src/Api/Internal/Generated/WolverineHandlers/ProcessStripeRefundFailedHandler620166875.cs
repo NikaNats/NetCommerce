@@ -64,11 +64,15 @@ namespace Internal.Generated.WolverineHandlers
                 Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Finance.Infrastructure.Handlers.StripeRefundFailedWebhookHandler");
                 
                 // The actual message execution
-                var outgoing1 = await NetCommerce.Finance.Infrastructure.Handlers.StripeRefundFailedWebhookHandler.Handle(processStripeRefundFailed, paymentTransactionReadService, financialAuditRepository, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
+                (var outgoing1, var outgoing2) = await NetCommerce.Finance.Infrastructure.Handlers.StripeRefundFailedWebhookHandler.Handle(processStripeRefundFailed, paymentTransactionReadService, financialAuditRepository, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message
                 await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+
+                
+                // Outgoing, cascaded message
+                await context.EnqueueCascadingAsync(outgoing2).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

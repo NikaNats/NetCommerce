@@ -16,7 +16,7 @@ partial class InventoryDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222100853_UseSharedEnvelopeTables";
+    public override string LastMigrationId => "20261222194357_TrackRestockedUnits";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -111,6 +111,12 @@ partial class InventoryDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("ReleasedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("released_at");
+
+                b.Property<int>("RestockedQuantity")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0)
+                    .HasColumnName("restocked_quantity");
 
                 b.Property<string>("Status")
                     .IsRequired()
