@@ -16,9 +16,9 @@
       },
       "JasperFx": {
         "type": "Direct",
-        "requested": "[3.32.1, )",
-        "resolved": "3.32.1",
-        "contentHash": "nRZVx6HjkC1Ja9e6vqx35DtB2wkxTGREx3iTTrNCBqvIcI4ZPw8DvZ7GJ3arubTE847fG6328o+4ajrEB2hjyA==",
+        "requested": "[3.36.1, )",
+        "resolved": "3.36.1",
+        "contentHash": "pPlM5UIv5yfSuNUUFcbxCItK8HSlQIwqR4SkT21hSPc+kvsLL+tsof78IOtd7D9Vesy7yRto6pL8IA9h8oNmwQ==",
         "dependencies": {
           "FastExpressionCompiler": "6.0.0",
           "ImTools": "4.0.0",
@@ -45,25 +45,25 @@
       },
       "Microsoft.CodeAnalysis.VisualBasic": {
         "type": "Direct",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "iwd4NiGd/Sb4rEKdjR+Sub+aZmtw/MbrT53rhygYpH5co5AXMQ39qlIfhz93dPFBt/EqyWhYbfCOKRWVEsFekQ==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "LQBcaC7WtGY9o7Ck+gQLiey7kFJYYl1K5KrH/LqFScl0CPAjm+RiiEdIdH1V0ErvjopnEAFIHPHypDJo74Tu+g==",
         "dependencies": {
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
-          "Microsoft.CodeAnalysis.Common": "[5.12.0]"
+          "Microsoft.CodeAnalysis.Common": "[5.13.0]"
         }
       },
       "Microsoft.CodeAnalysis.VisualBasic.Workspaces": {
         "type": "Direct",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "bPml3rdalSA+OrrP66w4GfNCcw9faJ2cYa9ErHuj8+F9yYu4vDjt305SpwYB9XB59NuhxS9LQSEeHSolmUNayg==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "NBTTYdy0kqBLwI2879dzeuJbf4Ejo0VO3tKOsgHOInT/Hma9X8nMz3jPoNZWqB5teBdPWDEr9T6Q8Rr9Zn4VzA==",
         "dependencies": {
           "Humanizer.Core": "2.14.1",
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
-          "Microsoft.CodeAnalysis.Common": "[5.12.0]",
-          "Microsoft.CodeAnalysis.VisualBasic": "[5.12.0]",
-          "Microsoft.CodeAnalysis.Workspaces.Common": "[5.12.0]",
+          "Microsoft.CodeAnalysis.Common": "[5.13.0]",
+          "Microsoft.CodeAnalysis.VisualBasic": "[5.13.0]",
+          "Microsoft.CodeAnalysis.Workspaces.Common": "[5.13.0]",
           "System.Composition": "10.0.10"
         }
       },
@@ -1236,7 +1236,7 @@
           "Catalog.Application": "[1.0.0, )",
           "Catalog.Domain": "[1.0.0, )",
           "FluentValidation.DependencyInjectionExtensions": "[12.2.0, )",
-          "MeiliSearch": "[0.20.0, )",
+          "MeiliSearch": "[0.21.0, )",
           "Microsoft.EntityFrameworkCore": "[11.0.1, )",
           "Microsoft.Extensions.Caching.Hybrid": "[11.1.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
@@ -1677,9 +1677,9 @@
       },
       "MeiliSearch": {
         "type": "CentralTransitive",
-        "requested": "[0.20.0, )",
-        "resolved": "0.20.0",
-        "contentHash": "vXE3+hRop/DF8a00BFQ4f/y2xdQ/14jGwQmxLjHh+tuqVl9qN+uMu5DrIAKL1qBSLFsDoYcmopf4M+nunPhMRA==",
+        "requested": "[0.21.0, )",
+        "resolved": "0.21.0",
+        "contentHash": "qQBqs8wxUltz+HWFBO1zlww2n+qq6Hb9NG9MQg9teZT2cqeSYK9OJ6wvIStrojH1lO+PZxS+co32Iv904zEW7g==",
         "dependencies": {
           "System.IdentityModel.Tokens.Jwt": "8.16.0"
         }
@@ -1744,91 +1744,91 @@
       },
       "Microsoft.CodeAnalysis.Common": {
         "type": "CentralTransitive",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "0C7o9ys497xp0kZ64sL7C6nY/5WPQlxia28VlezdonBmjxbC6mIovAYs8mBoh/QooxBBZQCo/wMuZnV1kNk9GA==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "3Yh1eSLhMvki0prAEsJPJpp4dl+k3XrGpWwF9mc5aZXJmoHgnM72WoW8rRr+GpYe+L7+tw6mnI36PCR8Q8Fj+w==",
         "dependencies": {
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0"
         }
       },
       "Microsoft.CodeAnalysis.CSharp": {
         "type": "CentralTransitive",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "6W6vBcpQFjlxog+KUGNM2fFy+XA2StC1PtnkEkechk68vFy3a28tGjEdnoA7NrxhMdr8a+zh/AmiUtBAmdkQPg==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "vMvpCybWy/IpjAwV9ADLBalQ/QWxwNlqCodFgqAqChdIqj/J17Nfr4upaQgmWrKZf5MsBc+RwWw7WPG9/T3EyQ==",
         "dependencies": {
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
-          "Microsoft.CodeAnalysis.Common": "[5.12.0]"
+          "Microsoft.CodeAnalysis.Common": "[5.13.0]"
         }
       },
       "Microsoft.CodeAnalysis.CSharp.Scripting": {
         "type": "CentralTransitive",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "OuIiuBReOEp9pt6xWItM0tM6RDWigemmDkcV2yEzx6YMoWxfaogSpZUZQRciGAYA6H+KR4ZnTEZPc0YiyGVCSA==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "0VRTVVZ7MFsyQq3XoKrKyjSuISapf08m05W9H/701VSVuUiqWLDU2V2Q1aK4VUBRkdkURVd8SMJjr/8+po+dfA==",
         "dependencies": {
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
-          "Microsoft.CodeAnalysis.CSharp": "[5.12.0]",
-          "Microsoft.CodeAnalysis.Common": "[5.12.0]",
-          "Microsoft.CodeAnalysis.Scripting.Common": "[5.12.0]"
+          "Microsoft.CodeAnalysis.CSharp": "[5.13.0]",
+          "Microsoft.CodeAnalysis.Common": "[5.13.0]",
+          "Microsoft.CodeAnalysis.Scripting.Common": "[5.13.0]"
         }
       },
       "Microsoft.CodeAnalysis.CSharp.Workspaces": {
         "type": "CentralTransitive",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "pYIu3+fWc+pqqAryYeiKZV4AqwG/yM/3UPwV9gtpsyBI+Jo1cL/3lNiWCA6tmtFAZXmwjKZuofSU3uu1TPhcbQ==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "zih6Tc0puUn2+glrogyOXTYTNeK4CxVpzHRgRs22xwuCeCZbsVmtZdU7rSwk4PbvnMr5lqFmXOciQUFu/7r+cw==",
         "dependencies": {
           "Humanizer.Core": "2.14.1",
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
-          "Microsoft.CodeAnalysis.CSharp": "[5.12.0]",
-          "Microsoft.CodeAnalysis.Common": "[5.12.0]",
-          "Microsoft.CodeAnalysis.Workspaces.Common": "[5.12.0]",
+          "Microsoft.CodeAnalysis.CSharp": "[5.13.0]",
+          "Microsoft.CodeAnalysis.Common": "[5.13.0]",
+          "Microsoft.CodeAnalysis.Workspaces.Common": "[5.13.0]",
           "System.Composition": "10.0.10"
         }
       },
       "Microsoft.CodeAnalysis.Scripting": {
         "type": "CentralTransitive",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "qWUgsFka27yN1KRuyiW39w54YoMPh76bBmaMRIOdwKoq+jlmvyAVGE2AmppPqkSf8cCyrpKydAUp0SVzEJf12w==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "0TvKz31ihYYGwAT+e+WDF6vGipHJcbUyAi9ysJJ+4WHT9bHnAI09RruV+icgeI0TsDXIVhjPMEO5MBu+FQVRXg==",
         "dependencies": {
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
-          "Microsoft.CodeAnalysis.CSharp.Scripting": "[5.12.0]"
+          "Microsoft.CodeAnalysis.CSharp.Scripting": "[5.13.0]"
         }
       },
       "Microsoft.CodeAnalysis.Scripting.Common": {
         "type": "CentralTransitive",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "fqAvERISYmZP7gxaFsCI8PpeGVI8LnodlsGLtrcuKtk0ldVvTeSkbryM10VfI3S6f5DbUCpC40oSMsvyZkA1Kg==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "GXVsgf2h6MKU4oskAycNsBKGOYX+yNG6cPeyVLw763ni6/QBMg/Fzb9zFQIaM24mtchmeMWpjw2xDsE1SHM5og==",
         "dependencies": {
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
-          "Microsoft.CodeAnalysis.Common": "[5.12.0]"
+          "Microsoft.CodeAnalysis.Common": "[5.13.0]"
         }
       },
       "Microsoft.CodeAnalysis.Workspaces.Common": {
         "type": "CentralTransitive",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "s2kdxHJMthfIvYqn1yHxzS2IfH/541/b4jpwRD1JhZtldYgily5K8oGfKJEvpnCscItwuQLgLsq2OvWyvA0ugw==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "hq7fHJ+Pag3g4Z+LaGiqHt8IofCVGRJSuGquWgUM+WYTOftF/p7i9MXvlYSc9PAQkS2PswdadvqRDxyO/qaYsg==",
         "dependencies": {
           "Humanizer.Core": "2.14.1",
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
-          "Microsoft.CodeAnalysis.Common": "[5.12.0]",
+          "Microsoft.CodeAnalysis.Common": "[5.13.0]",
           "System.Composition": "10.0.10"
         }
       },
       "Microsoft.CodeAnalysis.Workspaces.MSBuild": {
         "type": "CentralTransitive",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "wDeCVWmNtyS9aZoReduw2frWXB8RHPt342nMFgEQmk++Gn4t+enWk4/mg4u5y94/d0tBurJX0RFD2LARd/NtRA==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "UoC/xHjk4iEZ1X2FxJKRiDEQbNpyGek5a/7217w6CP9/r26A5/5izUwy7T0/vJp5OT3kB9moS6WGcPyYsNJUYw==",
         "dependencies": {
           "Humanizer.Core": "2.14.1",
           "Microsoft.Build.Framework": "18.7.1",
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
-          "Microsoft.CodeAnalysis.Workspaces.Common": "[5.12.0]",
+          "Microsoft.CodeAnalysis.Workspaces.Common": "[5.13.0]",
           "Microsoft.VisualStudio.SolutionPersistence": "1.0.52",
           "System.Composition": "10.0.10"
         }
