@@ -22,7 +22,6 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: Microsoft.EntityFrameworkCore.DbContextOptions"1[NetCommerce.Catalog.Infrastructure.Persistence.CatalogDbContext] Lifetime: Scoped ImplementationFactory: ?.?
@@ -32,11 +31,6 @@ namespace Internal.Generated.WolverineHandlers
             // The actual message body
             var getCategoryBySlugQuery = (NetCommerce.Catalog.Application.Categories.Queries.GetCategoryBySlugQuery)context.Envelope.Message;
 
-            
-            // GH-3291: enroll the DbContext & IMessagingContext in the outbox so cascaded messages buffer
-            // and flush AFTER SaveChangesAsync commits. No explicit transaction is started (Lightweight mode).
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(catalogDbContext, context);
-            await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Catalog.Infrastructure.Handlers.GetCategoryBySlugHandler");
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Catalog.Infrastructure.Handlers.GetCategoryBySlugHandler");
             
@@ -46,22 +40,6 @@ namespace Internal.Generated.WolverineHandlers
             
             // Outgoing, cascaded message
             await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
-
-            // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
-            foreach (var scraper in domainEventScraperIEnumerable)
-            {
-                await scraper.ScrapeEvents(catalogDbContext, context).ConfigureAwait(false);
-            }
-
-            
-            // Added by EF Core Transaction Middleware
-            var result_of_SaveChangesAsync = await catalogDbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
-
-            // An unmapped DbContext writes envelopes with raw ADO inside a transaction it opens itself
-            if (catalogDbContext.Database.CurrentTransaction != null)
-            {
-                await catalogDbContext.Database.CommitTransactionAsync(cancellation).ConfigureAwait(false);
-            }
         }
     }
 

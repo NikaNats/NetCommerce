@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Shipping.Application.Services;
+using Wolverine.Attributes;
+using Wolverine.Persistence;
 
 namespace NetCommerce.Shipping.Application.Handlers;
 
@@ -20,6 +22,8 @@ public sealed class CancelShipmentHandler
         _logger = logger;
     }
 
+    // Lightweight: do not hold a database transaction open during the courier call.
+    [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]
     public async Task Handle(CancelShipmentCommand command, CancellationToken cancellationToken)
     {
         var result = await _shippingService.CancelShipmentAsync(command.OrderId, command.Reason, cancellationToken);

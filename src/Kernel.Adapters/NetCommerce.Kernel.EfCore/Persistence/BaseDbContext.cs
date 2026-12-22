@@ -79,10 +79,9 @@ public abstract class BaseDbContext : DbContext, IUnitOfWork
         // Apply Soft Delete & Multi-Tenancy Filters
         modelBuilder.ApplyKernelGlobalFilters(this);
 
-        // CRITICAL: Map Wolverine's transactional outbox/inbox envelope storage
-        // This creates wolverine_incoming_envelopes and wolverine_outgoing_envelopes tables
-        // Enables reliable at-least-once delivery for cross-module integration events
-        modelBuilder.MapWolverineEnvelopeStorage();
+        // Envelopes go to Wolverine's own schema, never to the module's default schema:
+        // recovery after a crash only looks there. Wolverine creates and upgrades the tables.
+        modelBuilder.MapWolverineEnvelopeStorage(NetCommerceDatabase.MessagingSchema);
 
         // Configure rowversion for all aggregate roots (optimistic concurrency).
         // NOTE: this loop was previously dead code - `IsAssignableTo(typeof(AggregateRoot<>))`

@@ -25,8 +25,7 @@ public static class PaymentsModule
 {
     public static IServiceCollection AddPaymentsModule(this IServiceCollection services, IConfiguration configuration)
     {
-        // Database - pooled strict limits (Payments: 20)
-        services.AddPooledKernelDbContext<PaymentsDbContext>(configuration, "PaymentsDb", maxPoolSize: 20);
+        services.AddPooledKernelDbContext<PaymentsDbContext>(configuration, maxPoolSize: 10);
 
         // Repositories
         services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();

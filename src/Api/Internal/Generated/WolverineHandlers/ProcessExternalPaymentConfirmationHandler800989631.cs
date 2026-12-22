@@ -22,7 +22,6 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext Lifetime: Scoped ImplementationType: NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext
@@ -37,34 +36,41 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var paymentsDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var processExternalPaymentConfirmation = (NetCommerce.Domain.Shared.Events.ProcessExternalPaymentConfirmation)context.Envelope.Message;
 
             
-            // GH-3291: enroll the DbContext & IMessagingContext in the outbox so cascaded messages buffer
-            // and flush AFTER SaveChangesAsync commits. No explicit transaction is started (Lightweight mode).
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(paymentsDbContext, context);
+            // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(paymentsDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Payments.Infrastructure.Handlers.ProcessExternalPaymentConfirmationHandler");
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Payments.Infrastructure.Handlers.ProcessExternalPaymentConfirmationHandler");
-            
-            // The actual message execution
-            await NetCommerce.Payments.Infrastructure.Handlers.ProcessExternalPaymentConfirmationHandler.Handle(processExternalPaymentConfirmation, paymentTransactionRepository, context, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
-
-            // GH-4630 / GH-5262: scrape domain events before saving, so their envelopes ride the same SaveChangesAsync
-            foreach (var scraper in domainEventScraperIEnumerable)
+            // Start the actual database transaction if one does not already exist
+            if (paymentsDbContext.Database.CurrentTransaction == null)
             {
-                await scraper.ScrapeEvents(paymentsDbContext, context).ConfigureAwait(false);
+                await paymentsDbContext.Database.BeginTransactionAsync(cancellation).ConfigureAwait(false);
             }
 
-            
-            // Added by EF Core Transaction Middleware
-            var result_of_SaveChangesAsync = await paymentsDbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
-
-            // An unmapped DbContext writes envelopes with raw ADO inside a transaction it opens itself
-            if (paymentsDbContext.Database.CurrentTransaction != null)
+            try
             {
-                await paymentsDbContext.Database.CommitTransactionAsync(cancellation).ConfigureAwait(false);
+                Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "NetCommerce.Payments.Infrastructure.Handlers.ProcessExternalPaymentConfirmationHandler");
+                Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Payments.Infrastructure.Handlers.ProcessExternalPaymentConfirmationHandler");
+                
+                // The actual message execution
+                await NetCommerce.Payments.Infrastructure.Handlers.ProcessExternalPaymentConfirmationHandler.Handle(processExternalPaymentConfirmation, paymentTransactionRepository, context, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
+
+                
+                // Added by EF Core Transaction Middleware
+                var result_of_SaveChangesAsync = await paymentsDbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
+
+                // Commit the EF Core transaction before writing the response (GH-2917). The outbox flush follows in its own frame (GH-4742)
+                await efCoreEnvelopeTransaction.CommitAsync(cancellation, flushOutgoingMessages: false).ConfigureAwait(false);
+                // GH-2917/GH-4742: flush the outbox after the commit and before the response is written
+                await Wolverine.EntityFrameworkCore.EfCoreOutboxFlushing.FlushOutgoingMessagesAsync(context).ConfigureAwait(false);
+            }
+            catch (System.Exception)
+            {
+                await efCoreEnvelopeTransaction.RollbackAsync().ConfigureAwait(false);
+                throw;
             }
         }
     }

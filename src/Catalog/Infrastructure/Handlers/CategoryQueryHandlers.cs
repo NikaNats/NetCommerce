@@ -12,6 +12,7 @@ namespace NetCommerce.Catalog.Infrastructure.Handlers;
 ///     Wolverine handler for GetAllCategoriesQuery.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetAllCategoriesHandler
 {
     public static async Task<Result<IReadOnlyList<CategoryDto>>> HandleAsync(
@@ -32,6 +33,7 @@ public static class GetAllCategoriesHandler
 ///     Wolverine handler for GetCategoryByIdQuery.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetCategoryByIdHandler
 {
     public static async Task<Result<CategoryDto>> HandleAsync(
@@ -55,6 +57,7 @@ public static class GetCategoryByIdHandler
 ///     Wolverine handler for GetCategoryBySlugQuery.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetCategoryBySlugHandler
 {
     public static async Task<Result<CategoryDto>> HandleAsync(
@@ -79,6 +82,7 @@ public static class GetCategoryBySlugHandler
 ///     Wolverine handler for GetRootCategoriesQuery.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetRootCategoriesHandler
 {
     public static async Task<Result<IReadOnlyList<CategoryDto>>> HandleAsync(
@@ -100,6 +104,7 @@ public static class GetRootCategoriesHandler
 ///     Wolverine handler for GetChildCategoriesQuery.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetChildCategoriesHandler
 {
     public static async Task<Result<IReadOnlyList<CategoryDto>>> HandleAsync(

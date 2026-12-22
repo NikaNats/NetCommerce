@@ -74,8 +74,7 @@ public static class FinanceModule
             client.Timeout = TimeSpan.FromSeconds(10);
         });
 
-        // Database - pooled strict limits (Finance: 20) - see NpgsqlPoolingExtensions
-        services.AddPooledKernelDbContext<FinanceDbContext>(configuration, "FinanceDb", maxPoolSize: 20);
+        services.AddPooledKernelDbContext<FinanceDbContext>(configuration, maxPoolSize: 5);
 
         return services;
     }

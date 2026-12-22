@@ -14,7 +14,7 @@ jobs:
     # Integration tests boot the API in-process via WebApplicationFactory, which
     # registers every module — so they need real Postgres and Redis, not mocks.
     #
-    # Without these, 3 tests failed with "Missing connection string: ShippingDb or
+    # Without these, 3 tests failed with "Missing connection string:
     # DefaultConnection" and a Wolverine timeout: the host could not start. These
     # mirror the service set native-aot-verification.yml already runs, so the two
     # workflows exercise the same infrastructure rather than different worlds.
@@ -43,14 +43,7 @@ jobs:
           --health-retries 5
 
     env:
-      # One database with a SearchPath per module, matching the module layout.
-      CONNECTIONSTRINGS__CATALOGDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=catalog
-      CONNECTIONSTRINGS__ORDERINGDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=ordering
-      CONNECTIONSTRINGS__INVENTORYDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=inventory
-      CONNECTIONSTRINGS__PAYMENTSDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=payments
-      CONNECTIONSTRINGS__FINANCEDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=finance
-      CONNECTIONSTRINGS__SHIPPINGDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=shipping
-      CONNECTIONSTRINGS__POSTGRES: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!
+      CONNECTIONSTRINGS__DEFAULTCONNECTION: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!
       CONNECTIONSTRINGS__REDIS: 127.0.0.1:6379
       # Test-only credentials. The webhook tests need Stripe to be reachable in a
       # configured-but-test mode; they never contact the live Stripe API.

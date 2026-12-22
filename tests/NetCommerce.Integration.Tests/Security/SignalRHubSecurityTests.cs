@@ -53,13 +53,7 @@ public class SignalRHubSecurityTests : IntegrationTestBase
             builder.UseEnvironment("Testing");
             builder.UseSetting("AutoMigrate", "false");
             builder.UseSetting("RealtimeHub:SigningKey", HubSigningKey);
-            builder.UseSetting("ConnectionStrings:CatalogDb", Fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:InventoryDb", Fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:OrderingDb", Fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:PaymentsDb", Fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:FinanceDb", Fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:ShippingDb", Fixture.PostgresConnectionString);
-            builder.UseSetting("ConnectionStrings:postgres", Fixture.PostgresConnectionString);
+            builder.UseSetting("ConnectionStrings:DefaultConnection", Fixture.PostgresConnectionString);
             builder.UseSetting("ConnectionStrings:Redis", Fixture.RedisConnectionString);
             builder.ConfigureServices(services =>
             {

@@ -1,10 +1,13 @@
 #nullable enable
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Integration.Tests.Fixtures;
 using NetCommerce.Ordering.Domain.Orders;
+using Npgsql;
 using Shouldly;
+using Wolverine;
 using Wolverine.Tracking;
 
 namespace NetCommerce.Integration.Tests.Ordering;
@@ -40,26 +43,32 @@ public sealed class FinalizeOrderShippingTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task PaidSaveFails_ShouldNotPublishOrderReadyForShipping()
+    public async Task PaidSaveFails_ShouldPublishNothing_AndSucceedOnTheRetry()
     {
         var orderId = await CreateOrderAsync(order => order.ConfirmGracePeriod());
 
         // Make the database itself reject the Paid transition, so the failure happens at SaveChanges.
         await using var db = Fixture.CreateOrderingDbContext();
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE ordering.orders ADD CONSTRAINT ck_test_reject_paid CHECK (status <> 'Paid') NOT VALID;");
-        ITrackedSession session;
         try
         {
-            session = await FinalizeAsync(orderId);
+            using var scope = Fixture.Host.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IMessageBus>()
+                .SendAsync(new FinalizeOrderCommand(orderId, TransactionId));
+
+            await WaitUntilAsync(async () =>
+                await CountEnvelopesAsync(nameof(FinalizeOrderCommand), "status = 'Scheduled' AND attempts = 1") == 1);
+
+            (await CountEnvelopesAsync(nameof(OrderReadyForShipping))).ShouldBe(0);
+            (await GetStatusAsync(orderId)).ShouldBe(OrderStatus.AwaitingValidation);
         }
         finally
         {
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE ordering.orders DROP CONSTRAINT ck_test_reject_paid;");
         }
 
-        session.AllExceptions().ShouldContain(e => e is DbUpdateException);
-        session.Sent.MessagesOf<OrderReadyForShipping>().ShouldBeEmpty();
-        (await GetStatusAsync(orderId)).ShouldBe(OrderStatus.AwaitingValidation);
+        await WaitUntilAsync(async () => await GetStatusAsync(orderId) == OrderStatus.Paid);
+        (await CountEnvelopesAsync(nameof(OrderReadyForShipping))).ShouldBe(1);
     }
 
     [Fact]
@@ -107,6 +116,25 @@ public sealed class FinalizeOrderShippingTests : IntegrationTestBase
         db.Orders.Add(order);
         await db.SaveChangesAsync();
         return order.Id;
+    }
+
+    private async Task<long> CountEnvelopesAsync(string messageType, string condition = "TRUE")
+    {
+        await using var connection = new NpgsqlConnection(Fixture.PostgresConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+#pragma warning disable CA2100 // The condition is a constant of this class, never user input
+        command.CommandText = $"SELECT count(*) FROM wolverine.wolverine_incoming_envelopes WHERE message_type LIKE '%' || $1 AND {condition}";
+#pragma warning restore CA2100
+        command.Parameters.Add(new NpgsqlParameter { Value = messageType });
+        return (long)(await command.ExecuteScalarAsync())!;
+    }
+
+    private static async Task WaitUntilAsync(Func<Task<bool>> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (!await condition())
+            await Task.Delay(100, timeout.Token);
     }
 
     private async Task<OrderStatus> GetStatusAsync(Guid orderId)

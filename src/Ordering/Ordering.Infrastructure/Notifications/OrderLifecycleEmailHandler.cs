@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using NetCommerce.Kernel.Application.Notifications;
 using NetCommerce.Ordering.Infrastructure.Persistence;
 using Wolverine.Attributes;
+using Wolverine.Persistence;
 
 namespace NetCommerce.Ordering.Infrastructure.Notifications;
 
@@ -18,6 +19,8 @@ public sealed class OrderLifecycleEmailHandler(
     ITemplateEngine templates,
     ILogger<OrderLifecycleEmailHandler> logger)
 {
+    // Lightweight: do not hold a database transaction open during the email provider call.
+    [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]
     public async Task Handle(OrderEmailRequested request, CancellationToken cancellationToken)
     {
         var order = await db.Orders

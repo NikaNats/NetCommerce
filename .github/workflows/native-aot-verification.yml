@@ -195,13 +195,7 @@ jobs:
 
     env:
       # Shared by the JIT migration runner and the native container (host networking)
-      CONNECTIONSTRINGS__CATALOGDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=catalog
-      CONNECTIONSTRINGS__ORDERINGDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=ordering
-      CONNECTIONSTRINGS__INVENTORYDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=inventory
-      CONNECTIONSTRINGS__PAYMENTSDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=payments
-      CONNECTIONSTRINGS__FINANCEDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=finance
-      CONNECTIONSTRINGS__SHIPPINGDB: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!;SearchPath=shipping
-      CONNECTIONSTRINGS__POSTGRES: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!
+      CONNECTIONSTRINGS__DEFAULTCONNECTION: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!
       CONNECTIONSTRINGS__REDIS: 127.0.0.1:6379
       CONNECTIONSTRINGS__MEILISEARCH: http://127.0.0.1:7700
       # Cors:AllowedOrigins is REQUIRED outside Development/Testing:
@@ -296,13 +290,7 @@ jobs:
           docker run -d \
             --name netcommerce-api-prod \
             --network host \
-            -e "ConnectionStrings__CatalogDb=$CONNECTIONSTRINGS__CATALOGDB" \
-            -e "ConnectionStrings__OrderingDb=$CONNECTIONSTRINGS__ORDERINGDB" \
-            -e "ConnectionStrings__InventoryDb=$CONNECTIONSTRINGS__INVENTORYDB" \
-            -e "ConnectionStrings__PaymentsDb=$CONNECTIONSTRINGS__PAYMENTSDB" \
-            -e "ConnectionStrings__FinanceDb=$CONNECTIONSTRINGS__FINANCEDB" \
-            -e "ConnectionStrings__ShippingDb=$CONNECTIONSTRINGS__SHIPPINGDB" \
-            -e "ConnectionStrings__postgres=$CONNECTIONSTRINGS__POSTGRES" \
+            -e "ConnectionStrings__DefaultConnection=$CONNECTIONSTRINGS__DEFAULTCONNECTION" \
             -e "ConnectionStrings__redis=$CONNECTIONSTRINGS__REDIS" \
             -e "ConnectionStrings__meilisearch=$CONNECTIONSTRINGS__MEILISEARCH" \
             -e "ConnectionStrings__blobs=$CONNECTIONSTRINGS__BLOBS" \

@@ -300,27 +300,28 @@ Released quantities return to the available stock pool.
 Monitor the size of Wolverine outbox tables:
 
 ```sql
--- Check outbox backlog
-SELECT COUNT(*) FROM ordering.wolverine_outgoing_envelopes;
+-- Messages waiting to be sent
+SELECT COUNT(*) FROM wolverine.wolverine_outgoing_envelopes;
 
--- Check incoming queue
-SELECT COUNT(*) FROM ordering.wolverine_incoming_envelopes;
+-- Messages by state: Incoming (waiting), Scheduled (timeouts and retries), Handled (kept 5 minutes)
+SELECT status, COUNT(*) FROM wolverine.wolverine_incoming_envelopes GROUP BY status;
 
--- Check saga states
-SELECT state, COUNT(*)
-FROM ordering.wolverine_saga_state
-GROUP BY state;
+-- Messages that failed every retry
+SELECT message_type, exception_type, COUNT(*) FROM wolverine.wolverine_dead_letters GROUP BY 1, 2;
+
+-- Orders in progress
+SELECT COUNT(*) FROM wolverine.orderfulfillmentsaga_saga;
 ```
 
 A growing outbox backlog indicates message processing issues.
 
 ### Connection Pool
 
-PostgreSQL connection pool settings are managed by Npgsql. Monitor for connection pool exhaustion:
+Every module has its own pool (limits in [DEPLOYMENT.md](DEPLOYMENT.md#connections)). Monitor for exhaustion:
 
 ```sql
--- Active connections
-SELECT count(*) FROM pg_stat_activity WHERE datname = 'netcommerce';
+-- Connections per module pool
+SELECT application_name, count(*) FROM pg_stat_activity WHERE datname = 'netcommerce' GROUP BY 1;
 ```
 
 ### Index Maintenance

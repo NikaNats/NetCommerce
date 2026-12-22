@@ -8,6 +8,7 @@ using NetCommerce.Kernel.Application;
 using NetCommerce.Kernel.Core.Domain;
 using NetCommerce.Kernel.Core.Results;
 using Wolverine.Attributes;
+using Wolverine.Persistence;
 
 namespace NetCommerce.Payments.Infrastructure.Handlers;
 
@@ -17,6 +18,8 @@ namespace NetCommerce.Payments.Infrastructure.Handlers;
 [WolverineHandler]
 public static class RefundPaymentTransactionHandler
 {
+    // Lightweight: do not hold a database transaction open during the provider call.
+    [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]
     public static async Task<Result> HandleAsync(
         RefundPaymentTransactionCommand command,
         PaymentsDbContext db,

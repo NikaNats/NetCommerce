@@ -11,6 +11,7 @@ namespace NetCommerce.Inventory.Infrastructure.Handlers;
 ///     Wolverine handler for GetStockByProductIdQuery.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetStockByProductIdHandler
 {
     public static async Task<Result<StockDto>> HandleAsync(
@@ -37,6 +38,7 @@ public static class GetStockByProductIdHandler
 ///     Wolverine handler for GetLowStockItemsQuery.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetLowStockItemsHandler
 {
     public static async Task<Result<IReadOnlyList<StockDto>>> HandleAsync(
@@ -63,6 +65,7 @@ public static class GetLowStockItemsHandler
 ///     Wolverine handler for GetStockBySkuQuery.
 /// </summary>
 [WolverineHandler]
+[NonTransactional]
 public static class GetStockBySkuHandler
 {
     public static async Task<Result<StockDto>> HandleAsync(

@@ -1,8 +1,9 @@
 # Pre-deployment migration step. Run to completion BEFORE rolling the API:
 #   kubectl -n netcommerce create -f migrate-job.yaml  (name suffixed per release)
 # The job runs the SAME image in JIT-capable form with --migrate-only, which
-# applies all six bounded-context migrations and then FAILS THE JOB (exit 1)
-# if any migrations remain pending — the deploy stops here, never against a
+# applies the migrations of all six modules, creates or upgrades the Wolverine
+# inbox/outbox tables, and then FAILS THE JOB (exit 1) if any migrations remain
+# pending — the deploy stops here, never against a
 # half-migrated schema set. Do not run with AutoMigrate=true (startup DDL).
 apiVersion: batch/v1
 kind: Job

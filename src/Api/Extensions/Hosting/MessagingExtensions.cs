@@ -2,6 +2,7 @@ using JasperFx.CodeGeneration;
 using NetCommerce.Catalog.Application.Products.Commands;
 using NetCommerce.Finance.Application.Commands;
 using NetCommerce.Inventory.Application.Stock.Commands;
+using NetCommerce.Kernel.EfCore;
 using NetCommerce.Kernel.EfCore.Persistence;
 using NetCommerce.Kernel.Wolverine;
 using NetCommerce.Ordering.Application.Orders.Commands;
@@ -27,19 +28,9 @@ public static class MessagingExtensions
         IConfiguration config,
         bool isTestOrDev)
     {
-        var connectionString = config.GetConnectionString("OrderingDb")
-            ?? config.GetConnectionString("postgres");
-
-        // Fail closed when the outbox has nowhere to persist: the previous code
-        // silently booted non-durable (in-memory outbox) and every saga message
-        // became one process crash away from loss. Empty counts as missing —
-        // an explicitly-emptied connection string is a misconfiguration, not
-        // an opt-out.
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException(
-                "Missing connection string: OrderingDb or postgres (required for the Wolverine transactional outbox).");
-        }
+        // Fails when no database is configured. An in-memory outbox would lose every pending
+        // message of an order when the process stops.
+        var connectionString = NetCommerceDatabase.GetConnectionString(config, "messaging", maxPoolSize: 18);
 
         host.UseWolverineMessaging(
             config,
@@ -59,10 +50,7 @@ public static class MessagingExtensions
                 opts.CodeGeneration.GeneratedCodeOutputPath =
                     Path.Combine(Directory.GetCurrentDirectory(), "Internal", "Generated");
 
-                if (!string.IsNullOrEmpty(connectionString))
-                {
-                    opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
-                }
+                opts.PersistMessagesWithPostgresql(connectionString, NetCommerceDatabase.MessagingSchema);
                 opts.AddSagaType<OrderFulfillmentSaga>();
                 opts.ConfigureKernelDefaults<BaseDbContext>();
 

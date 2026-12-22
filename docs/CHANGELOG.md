@@ -2,6 +2,26 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — Reliable Messaging
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **One database.** All modules share the database in `ConnectionStrings__DefaultConnection`, one schema each. The per-module connection strings are refused at startup. See `DEPLOYMENT.md` → One database for the settings, the connection budget and how to move existing data.
+
+### Fixed
+- **Payments were never confirmed on a migrated database (critical).** The Stripe webhook answered 500, because the modules wrote messages to envelope tables of their own that lacked Wolverine's `group_id` column. All modules now write to the `wolverine` schema, which Wolverine creates and upgrades itself, also in `--migrate-only`.
+- **A crash lost messages (critical).** Wolverine recovers messages only from its own schema, never from the per-module tables. The old tables are dropped when empty and kept as `*_retired` when they hold messages.
+- **An order could be saved without its fulfilment (critical).** The order and the message that starts its saga were two commits. Every handler now runs in one transaction with its messages.
+- **One error sent a message to the dead letter queue.** `MessageRetryPolicy` retries database conflicts at once, and every error after 5 seconds, 30 seconds and 2 minutes.
+- **A Keycloak outage took all pods out of rotation.** It now reports `Degraded`, as do a full dead letter queue and a failing reservation cleanup job. PostgreSQL and Redis still fail readiness.
+
+### Tests
+- `IntegrationTestFixture` and the load suites build the database with the real migrations and use durable queues, as production does. Creating tables from the EF model had hidden the missing column.
+- New tests: a signed webhook through the real bus, an order rolled back when its message cannot be stored, a retry after a failed save, readiness without Keycloak, the envelope table upgrade, and the transaction mode of query and payment handlers.
+
+---
+
 ## Release Hardening — Inventory Concurrency
 
 **Status:** Complete | Found by the weekly load suite, which had been red since 2026-10-11

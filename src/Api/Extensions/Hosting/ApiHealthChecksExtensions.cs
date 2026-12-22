@@ -1,11 +1,6 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using NetCommerce.Catalog.Infrastructure.Persistence;
-using NetCommerce.Finance.Infrastructure.Persistence;
-using NetCommerce.Inventory.Infrastructure.Persistence;
 using NetCommerce.Kernel.Security.Authentication;
 using NetCommerce.Ordering.Infrastructure.Persistence;
-using NetCommerce.Payments.Infrastructure.Persistence;
-using NetCommerce.Shipping.Infrastructure.Persistence;
 
 namespace NetCommerce.Api.Extensions.Hosting;
 
@@ -24,14 +19,8 @@ public static class ApiHealthChecksExtensions
         IConfiguration configuration)
     {
         var builder = services.AddHealthChecks()
-            // One check per bounded-context database: a missing migration or a
-            // down database must fail readiness, not first-request latency.
-            .AddDbContextCheck<CatalogDbContext>("catalog-db")
-            .AddDbContextCheck<OrderingDbContext>("ordering-db")
-            .AddDbContextCheck<InventoryDbContext>("inventory-db")
-            .AddDbContextCheck<PaymentsDbContext>("payments-db")
-            .AddDbContextCheck<FinanceDbContext>("finance-db")
-            .AddDbContextCheck<ShippingDbContext>("shipping-db");
+            // All modules share this database, so one check covers them.
+            .AddDbContextCheck<OrderingDbContext>("postgres");
 
         var redisConnectionString = configuration.GetConnectionString("Redis");
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
@@ -48,14 +37,16 @@ public static class ApiHealthChecksExtensions
 
 /// <summary>
 ///     Keycloak OIDC discovery probe.
-///     An unreachable authority means no logins, no token refreshes and no
-///     introspection — the API cannot do useful work, so this is Unhealthy
-///     (not Degraded). Unconfigured authority is Degraded: auth fails closed
-///     elsewhere at startup, but the probe reports what it sees.
+///     An outage is Degraded, which keeps readiness at 200. Every pod depends on the
+///     same Keycloak, so failing readiness would take all of them out of rotation and
+///     turn "nobody can log in" into "the shop is down". The catalog and already issued
+///     tokens keep working, and requests that need Keycloak still fail closed.
 /// </summary>
 public sealed class KeycloakDiscoveryHealthCheck : IHealthCheck
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
+    // Well below the 6 second readiness probe timeout, or a hanging Keycloak would fail the probe
+    // after all.
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
@@ -102,11 +93,11 @@ public sealed class KeycloakDiscoveryHealthCheck : IHealthCheck
                 timeout.Token);
             return response.IsSuccessStatusCode
                 ? HealthCheckResult.Healthy()
-                : HealthCheckResult.Unhealthy($"Discovery answered {(int)response.StatusCode}.");
+                : HealthCheckResult.Degraded($"Discovery answered {(int)response.StatusCode}.");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return HealthCheckResult.Unhealthy("Keycloak authority unreachable.", ex);
+            return HealthCheckResult.Degraded("Keycloak authority unreachable.", ex);
         }
     }
 }

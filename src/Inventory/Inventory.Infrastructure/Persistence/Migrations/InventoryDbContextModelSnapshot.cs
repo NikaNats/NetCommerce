@@ -13,6 +13,11 @@ namespace Inventory.Infrastructure.Persistence.Migrations;
 [DbContext(typeof(InventoryDbContext))]
 partial class InventoryDbContextModelSnapshot : ModelSnapshot
 {
+    // If you encounter a merge conflict in the line below, it means you need to
+    // discard one of the migration branches and recreate its migrations on top of
+    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
+    public override string LastMigrationId => "20261222100853_UseSharedEnvelopeTables";
+
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
@@ -241,6 +246,10 @@ partial class InventoryDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("execution_time");
 
+                b.Property<string>("GroupId")
+                    .HasColumnType("text")
+                    .HasColumnName("group_id");
+
                 b.Property<DateTimeOffset?>("KeepUntil")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("keep_until");
@@ -265,7 +274,7 @@ partial class InventoryDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.ToTable("wolverine_incoming_envelopes", "inventory", t =>
+                b.ToTable("wolverine_incoming_envelopes", "wolverine", t =>
                     {
                         t.ExcludeFromMigrations();
                     });
@@ -307,7 +316,7 @@ partial class InventoryDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.ToTable("wolverine_outgoing_envelopes", "inventory", t =>
+                b.ToTable("wolverine_outgoing_envelopes", "wolverine", t =>
                     {
                         t.ExcludeFromMigrations();
                     });

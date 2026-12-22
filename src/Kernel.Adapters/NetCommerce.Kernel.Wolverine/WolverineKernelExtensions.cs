@@ -25,17 +25,17 @@ public static class WolverineKernelExtensions
         where TDbContext : DbContext
     {
         // 1. Transactional Integrity
-        // Ensures that your DB changes and your outgoing messages
-        // (events) succeed or fail as a single atomic unit.
+        // Eager: every handler runs inside one explicit transaction that also holds the messages
+        // it publishes and the "handled" mark of the message it received. A handler may call
+        // SaveChanges in the middle (to see a unique violation early) without committing half of
+        // its work. This needs the DbContext and Wolverine to share one database, and a DbContext
+        // without EnableRetryOnFailure.
         //
-        // Lightweight (not Eager): every module DbContext registers Npgsql
-        // EnableRetryOnFailure, whose execution strategy forbids the explicit
-        // BeginTransactionAsync that Eager mode emits. Wolverine 6.41+ fails
-        // code generation for that combination; Lightweight keeps outbox
-        // atomicity (single SaveChanges batch) while staying compatible with
-        // the retry strategy. Do NOT switch back to Eager without dropping
-        // EnableRetryOnFailure from NpgsqlPoolingExtensions first.
-        opts.UseEntityFrameworkCoreTransactions(TransactionMiddlewareMode.Lightweight);
+        // Handlers that wait for a payment or courier provider opt out with
+        // [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]: they must not keep a
+        // database connection open during the call, and must save only once, at the end.
+        opts.UseEntityFrameworkCoreTransactions(TransactionMiddlewareMode.Eager);
+        opts.ConfigureMessageRetries();
 
         // 2. Durability & Idempotency (Docs Integration)
         // Set identity to include Destination. Vital for "Modular Monoliths"
@@ -111,22 +111,6 @@ public static class WolverineKernelExtensions
     public static WolverineOptions ConfigureLoggingMiddleware(this WolverineOptions opts)
     {
         opts.Policies.AddMiddleware(typeof(LoggingMiddleware));
-        return opts;
-    }
-
-    /// <summary>
-    ///     Configures Wolverine Transactional Outbox with EF Core.
-    ///     Ensures messages are persisted atomically with database changes.
-    ///     Lightweight mode: see <see cref="ConfigureKernelDefaults{TDbContext}"/>
-    ///     for why Eager is incompatible with EnableRetryOnFailure.
-    /// </summary>
-    /// <typeparam name="TDbContext">The DbContext type.</typeparam>
-    public static WolverineOptions ConfigureTransactionalOutbox<TDbContext>(
-        this WolverineOptions opts)
-        where TDbContext : DbContext
-    {
-        opts.UseEntityFrameworkCoreTransactions(TransactionMiddlewareMode.Lightweight);
-
         return opts;
     }
 }

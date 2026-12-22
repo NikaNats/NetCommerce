@@ -12,13 +12,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 echo "=== NO env override — Testcontainers provisions the database ==="
-env -u CONNECTIONSTRINGS__CATALOGDB \
-    -u CONNECTIONSTRINGS__ORDERINGDB \
-    -u CONNECTIONSTRINGS__INVENTORYDB \
-    -u CONNECTIONSTRINGS__PAYMENTSDB \
-    -u CONNECTIONSTRINGS__FINANCEDB \
-    -u CONNECTIONSTRINGS__SHIPPINGDB \
-    -u CONNECTIONSTRINGS__POSTGRES \
+env -u CONNECTIONSTRINGS__DEFAULTCONNECTION \
     -u CONNECTIONSTRINGS__REDIS \
   dotnet test tests/NetCommerce.Integration.Tests/NetCommerce.Integration.Tests.csproj \
     --nologo -c Release --filter "FullyQualifiedName~ConcurrentOrderAndWebhook" 2>&1 \

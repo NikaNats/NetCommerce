@@ -138,10 +138,10 @@ Verify project references: `dotnet list reference` on the failing project.
 **Cause:** Fully qualified type names changed between phases (SharedKernel → Domain.Shared).
 
 **Resolution:**
-1. Clear Wolverine tables before deploying type namespace changes:
+1. Let the messages finish before deploying a type namespace change. Do not truncate the envelope
+   tables: they hold messages of real orders and payments. Wait until this returns 0:
    ```sql
-   TRUNCATE ordering.wolverine_outgoing_envelopes;
-   TRUNCATE ordering.wolverine_incoming_envelopes;
+   SELECT COUNT(*) FROM wolverine.wolverine_incoming_envelopes WHERE status <> 'Handled';
    ```
 2. Use `[Obsolete]` types as migration bridge (already in place for Phase 5)
 3. See [Phase 5 Serialization Migration](PHASE_5_SERIALIZATION_MIGRATION.md)
@@ -152,15 +152,15 @@ Verify project references: `dotnet list reference` on the failing project.
 
 **Monitoring:**
 ```sql
-SELECT COUNT(*) FROM ordering.wolverine_outgoing_envelopes;
-SELECT COUNT(*) FROM ordering.wolverine_incoming_envelopes;
+SELECT COUNT(*) FROM wolverine.wolverine_outgoing_envelopes;
+SELECT status, COUNT(*) FROM wolverine.wolverine_incoming_envelopes GROUP BY status;
 ```
 
 **Resolution:**
 1. Check Seq logs for handler exceptions
 2. Verify target handlers are registered
 3. Check DLQ for permanently failed messages
-4. If backlog is stuck, restart the application to reset Wolverine's internal state
+4. Messages of a crashed pod are taken over by another pod after about a minute, without a restart
 
 ### Saga Stuck States
 

@@ -1,14 +1,8 @@
 using NetCommerce.Api.Endpoints;
 using NetCommerce.Api.Extensions;
 using NetCommerce.Api.Middleware;
-using NetCommerce.Catalog.Infrastructure.Persistence;
-using NetCommerce.Finance.Infrastructure.Persistence;
-using NetCommerce.Inventory.Infrastructure.Persistence;
 using NetCommerce.Kernel.AspNetCore;
 using NetCommerce.Kernel.Security.Authentication;
-using NetCommerce.Ordering.Infrastructure.Persistence;
-using NetCommerce.Payments.Infrastructure.Persistence;
-using NetCommerce.Shipping.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Wolverine.Http;
 using Wolverine.SignalR;
@@ -37,18 +31,12 @@ public static class PipelineExtensions
         Console.WriteLine("[MIGRATION RUNNER] Running PostgreSQL schema migrations across all bounded contexts...");
 
 #pragma warning disable IL3050 // EF Core migrations require dynamic code - this is a JIT pipeline step, never the AOT container
-        await app.Services.ApplyMigrationsAsync<CatalogDbContext>();
-        await app.Services.ApplyMigrationsAsync<OrderingDbContext>();
-        await app.Services.ApplyMigrationsAsync<InventoryDbContext>();
-        await app.Services.ApplyMigrationsAsync<PaymentsDbContext>();
-        await app.Services.ApplyMigrationsAsync<FinanceDbContext>();
-        await app.Services.ApplyMigrationsAsync<ShippingDbContext>();
+        await app.Services.MigrateAllAsync();
 
-        // Drift guard: the six contexts migrate independently with no shared
-        // transaction, so a partial failure boots prod against a half-migrated
-        // schema combination that fails per-request. Verify zero pending
-        // across all six and fail the pipeline step — never the deploy — when
-        // anything remains.
+        // Drift guard: the six modules migrate one after the other, not in one
+        // transaction, so a partial failure would boot prod against a half-migrated
+        // schema that fails per request. Verify that nothing is pending and fail
+        // the pipeline step, never the deploy, when anything remains.
         var pending = await app.Services.GetPendingMigrationsAsync();
 #pragma warning restore IL3050
 
@@ -76,12 +64,7 @@ public static class PipelineExtensions
             && !args.Contains("codegen"))
         {
 #pragma warning disable IL3050 // EF Core migrations require dynamic code - this is dev-only
-            await app.Services.ApplyMigrationsAsync<CatalogDbContext>();
-            await app.Services.ApplyMigrationsAsync<OrderingDbContext>();
-            await app.Services.ApplyMigrationsAsync<InventoryDbContext>();
-            await app.Services.ApplyMigrationsAsync<PaymentsDbContext>();
-            await app.Services.ApplyMigrationsAsync<FinanceDbContext>();
-            await app.Services.ApplyMigrationsAsync<ShippingDbContext>();
+            await app.Services.MigrateAllAsync();
 #pragma warning restore IL3050
         }
     }

@@ -154,7 +154,7 @@ secret store, never from committed files. Key settings:
 
 | Variable | Purpose |
 |---|---|
-| `ConnectionStrings__CatalogDb` … `__ShippingDb` | Per-context PostgreSQL connection strings |
+| `ConnectionStrings__DefaultConnection` | The PostgreSQL database shared by all modules, one schema each |
 | `ConnectionStrings__Redis` | Redis (basket, cache, locks, Data Protection keys) |
 | `Auth__Audience`, `Auth__ApiScope`, `Auth__ClientId`, `Auth__ClientSecret` | Keycloak OIDC validation + confidential client |
 | `Auth__IntrospectionEnabled` | RFC 7662 revocation kill-switch (fail-closed) |

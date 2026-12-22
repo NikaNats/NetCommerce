@@ -6,20 +6,11 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using NetCommerce.Catalog.Infrastructure.Persistence;
-using NetCommerce.Finance.Infrastructure.Persistence;
-using NetCommerce.Inventory.Infrastructure.Persistence;
+using NetCommerce.Api.Extensions;
 using NetCommerce.LoadTests.Assertions;
-using NetCommerce.Ordering.Infrastructure.Persistence;
-using NetCommerce.Payments.Infrastructure.Persistence;
-using NetCommerce.Shipping.Infrastructure.Persistence;
-using Npgsql;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
 
@@ -142,14 +133,8 @@ public sealed class LoadTestHostFixture : IAsyncLifetime
         {
             builder.UseEnvironment("Testing");
 
-            // Mirror PaymentWebhookTests (proven to boot Program) + ShippingDb.
-            builder.UseSetting("ConnectionStrings:CatalogDb", pg);
-            builder.UseSetting("ConnectionStrings:OrderingDb", pg);
-            builder.UseSetting("ConnectionStrings:InventoryDb", pg);
-            builder.UseSetting("ConnectionStrings:PaymentsDb", pg);
-            builder.UseSetting("ConnectionStrings:FinanceDb", pg);
-            builder.UseSetting("ConnectionStrings:ShippingDb", pg);
-            builder.UseSetting("ConnectionStrings:postgres", pg);
+            // Mirror PaymentWebhookTests (proven to boot Program).
+            builder.UseSetting("ConnectionStrings:DefaultConnection", pg);
             builder.UseSetting("ConnectionStrings:Redis", redis);
             builder.UseSetting("Stripe:SecretKey", "sk_test_mock");
             builder.UseSetting("Stripe:PublishableKey", "pk_test_mock");
@@ -178,8 +163,8 @@ public sealed class LoadTestHostFixture : IAsyncLifetime
             });
         });
 
-        // 3. Schema (CreateTablesAsync, NOT MigrateAsync — see note below).
-        await ApplyDatabaseSchemaAsync();
+        // 3. Schema: the real migrations, as --migrate-only applies them.
+        await _factory.Services.MigrateAllAsync();
 
         // 4. Prove the pipeline serves: dependency-free /health/live via the factory client.
         // (Deliberately NOT /health/ready: its Meilisearch probe has no container here.)
@@ -205,44 +190,6 @@ public sealed class LoadTestHostFixture : IAsyncLifetime
         if (_factory is not null) await _factory.DisposeAsync();
         if (_redis is not null) await _redis.DisposeAsync();
         if (_postgres is not null) await _postgres.DisposeAsync();
-    }
-
-    private async Task ApplyDatabaseSchemaAsync()
-    {
-        // NOTE: deliberately CreateTablesAsync, NOT MigrateAsync. Load suites need schema,
-        // not history fidelity — same approach as IntegrationTestFixture. (Migration
-        // fidelity is gated elsewhere: all six contexts report no pending model changes,
-        // and CI applies the real migrations via --migrate-only in the container smoke.)
-        var pg = PostgresConnectionString;
-        await using var connection = new NpgsqlConnection(pg);
-        await connection.OpenAsync();
-        await using (var cmd = connection.CreateCommand())
-        {
-            cmd.CommandText = """
-                CREATE SCHEMA IF NOT EXISTS catalog;
-                CREATE SCHEMA IF NOT EXISTS inventory;
-                CREATE SCHEMA IF NOT EXISTS ordering;
-                CREATE SCHEMA IF NOT EXISTS payments;
-                CREATE SCHEMA IF NOT EXISTS finance;
-                CREATE SCHEMA IF NOT EXISTS shipping;
-                CREATE SCHEMA IF NOT EXISTS wolverine;
-                """;
-            await cmd.ExecuteNonQueryAsync();
-        }
-
-        await CreateTablesAsync<CatalogDbContext>();
-        await CreateTablesAsync<OrderingDbContext>();
-        await CreateTablesAsync<InventoryDbContext>();
-        await CreateTablesAsync<PaymentsDbContext>();
-        await CreateTablesAsync<FinanceDbContext>();
-        await CreateTablesAsync<ShippingDbContext>();
-    }
-
-    private async Task CreateTablesAsync<TContext>() where TContext : DbContext
-    {
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<TContext>();
-        await context.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
     }
 
     /// <summary>

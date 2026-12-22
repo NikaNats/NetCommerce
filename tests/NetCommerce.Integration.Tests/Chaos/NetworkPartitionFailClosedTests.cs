@@ -78,7 +78,7 @@ public sealed class NetworkPartitionFailClosedTests : IntegrationTestBase
         result.IsFailure.ShouldBeTrue("Reservation succeeded during an active database partition — fail-open vulnerability!");
         result.IsSuccess.ShouldBeFalse();
 
-        // 5. Assert Cleanup Job Health Check transitions to Degraded/Unhealthy on repeated DB failures
+        // 5. Assert Cleanup Job Health Check transitions to Degraded on repeated DB failures
         var healthState = new CleanupJobHealthState();
         var healthCheck = new CleanupJobHealthCheck(healthState);
 
@@ -88,7 +88,9 @@ public sealed class NetworkPartitionFailClosedTests : IntegrationTestBase
         healthState.LastError = "Npgsql.NpgsqlException: Connection refused (127.0.0.1:59999)";
 
         var healthResult = await healthCheck.CheckHealthAsync(new HealthCheckContext());
-        healthResult.Status.ShouldBe(HealthStatus.Unhealthy);
+        // Degraded, not Unhealthy: the job fails on every pod at once, and pods without it can
+        // still sell. The separate postgres check fails readiness when the database is down.
+        healthResult.Status.ShouldBe(HealthStatus.Degraded);
         healthResult.Description.ShouldNotBeNull();
         healthResult.Description.ShouldContain("failing");
 

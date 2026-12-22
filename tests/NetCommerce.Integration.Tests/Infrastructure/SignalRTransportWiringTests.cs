@@ -32,7 +32,7 @@ public sealed class SignalRTransportWiringTests
         new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:OrderingDb"] =
+                ["ConnectionStrings:DefaultConnection"] =
                     "Host=localhost;Database=unused;Username=u;Password=p",
             })
             .Build();

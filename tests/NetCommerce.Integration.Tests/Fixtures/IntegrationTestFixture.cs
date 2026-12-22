@@ -1,12 +1,12 @@
 #nullable enable
 using JasperFx.CodeGeneration.Model;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetCommerce.Api.Extensions;
 using NetCommerce.Catalog.Application.Products.Commands;
 using NetCommerce.Catalog.Infrastructure.Handlers;
 using NetCommerce.Catalog.Infrastructure.Persistence;
@@ -88,11 +88,8 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
             _postgresContainer.StartAsync(),
             _redisContainer.StartAsync());
 
-        // Build host with Wolverine configured
+        // Build the host on the schema the deployment pipeline creates
         _host = await BuildTestHostAsync();
-
-        // Create schemas and migrate
-        await InitializeDatabaseAsync();
 
         // Initialize Respawner for database cleanup
         await using var connection = new NpgsqlConnection(PostgresConnectionString);
@@ -102,7 +99,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
         {
             DbAdapter = DbAdapter.Postgres,
             // Include all schemas to ensure true database cleanup and isolation
-            SchemasToInclude = ["catalog", "inventory", "ordering", "payments", "finance", "wolverine", "public"],
+            SchemasToInclude = ["catalog", "inventory", "ordering", "payments", "finance", "shipping", "wolverine", "public"],
             // Never truncate migration history
             TablesToIgnore = ["__EFMigrationsHistory"]
         });
@@ -216,19 +213,13 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 opts.Discovery.IncludeAssembly(typeof(NetCommerce.Finance.Infrastructure.Handlers.ReconciliationSchedulerHandler).Assembly); // Finance.Infrastructure
 
                 // Use PostgreSQL persistence with outbox
-                opts.PersistMessagesWithPostgresql(PostgresConnectionString, "wolverine");
+                opts.PersistMessagesWithPostgresql(PostgresConnectionString, NetCommerceDatabase.MessagingSchema);
 
-                // Mirror production defaults (WolverineKernelExtensions.ConfigureKernelDefaults)
-                // WITHOUT calling it directly: the fixture configures Wolverine independently
-                // (its own discovery/persistence below), so the individual policies are
-                // applied here instead. Verified empirically during the fidelity pass:
-                // serialization (camelCase), MessageIdentity.IdAndDestination, and
-                // UseDurableInboxOnAllListeners are all compatible; the one divergence is
-                // UseDurableLocalQueues - combined with an explicit LocalQueue("local")
-                // it silently stops local delivery in this host, so the explicit
-                // LocalQueue("local").UseDurableInbox() below covers the local queue
-                // durably in tests while prod relies on the global policy.
-                opts.UseEntityFrameworkCoreTransactions(TransactionMiddlewareMode.Lightweight);
+                // Same policies as production (WolverineKernelExtensions.ConfigureKernelDefaults).
+                // Local queues must be durable here too: without that, messages of a handler
+                // never reach the database and no test can see them lost.
+                opts.UseEntityFrameworkCoreTransactions(TransactionMiddlewareMode.Eager);
+                opts.ConfigureMessageRetries();
                 opts.UseSystemTextJsonForSerialization(o =>
                 {
                     o.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
@@ -236,6 +227,9 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 });
                 opts.Durability.MessageIdentity = global::Wolverine.MessageIdentity.IdAndDestination;
                 opts.Policies.UseDurableInboxOnAllListeners();
+                opts.Policies.UseDurableLocalQueues();
+                // Production removes handled messages once a minute; tests cannot wait that long.
+                opts.Durability.HandledMessageCleanupPollingTime = TimeSpan.FromSeconds(5);
                 opts.Durability.DeadLetterQueueExpirationEnabled = true;
                 opts.Durability.DeadLetterQueueExpiration = TimeSpan.FromDays(30);
                 opts.Policies.AddMiddleware(
@@ -244,10 +238,6 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
 
                 // Auto-apply transactions for handlers (production calls this separately)
                 opts.Policies.AutoApplyTransactions();
-
-                // Use durable local queue for reliability
-                opts.LocalQueue("local")
-                .UseDurableInbox();
             })
             .ConfigureServices(services =>
             {
@@ -266,13 +256,19 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                     options.FinanceAlertEmail = "finance-alerts@test.com";
                 });
 
-                // Register DbContexts using KERNEL EXTENSIONS (Wires up Interceptors)
-                services.AddKernelEfCore<CatalogDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
-                services.AddKernelEfCore<InventoryDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
-                services.AddKernelEfCore<OrderingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
-                services.AddKernelEfCore<PaymentsDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
-                services.AddKernelEfCore<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
-                services.AddKernelEfCore<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>(opts => opts.UseNpgsql(PostgresConnectionString));
+                // The production registration: same pools, migration history tables and interceptors
+                var database = new ConfigurationBuilder()
+                    .AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        [$"ConnectionStrings:{NetCommerceDatabase.ConnectionStringName}"] = PostgresConnectionString
+                    })
+                    .Build();
+                services.AddPooledKernelDbContext<CatalogDbContext>(database, maxPoolSize: 20);
+                services.AddPooledKernelDbContext<InventoryDbContext>(database, maxPoolSize: 15);
+                services.AddPooledKernelDbContext<OrderingDbContext>(database, maxPoolSize: 15);
+                services.AddPooledKernelDbContext<PaymentsDbContext>(database, maxPoolSize: 10);
+                services.AddPooledKernelDbContext<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>(database, maxPoolSize: 5);
+                services.AddPooledKernelDbContext<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>(database, maxPoolSize: 5);
 
                 // Domain Services & Repositories
                 services.AddScoped<IPriceLookupService, OrderingPriceLookup>();
@@ -306,6 +302,11 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
             });
 
         var host = builder.Build();
+
+        // The real migrations, in the order --migrate-only applies them. Creating the tables from
+        // the EF model instead would hide a migration that forgot a column.
+        await host.Services.MigrateAllAsync();
+
         await host.StartAsync();
         return host;
     }
@@ -346,38 +347,6 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
     {
         var scope = Host.Services.CreateScope();
         return scope.ServiceProvider.GetRequiredService<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>();
-    }
-
-    private async Task InitializeDatabaseAsync()
-    {
-        await using var connection = new NpgsqlConnection(PostgresConnectionString);
-        await connection.OpenAsync();
-
-        // Create Schemas
-        await using var cmd = connection.CreateCommand();
-        cmd.CommandText = @"
-            CREATE SCHEMA IF NOT EXISTS catalog;
-            CREATE SCHEMA IF NOT EXISTS inventory;
-            CREATE SCHEMA IF NOT EXISTS ordering;
-            CREATE SCHEMA IF NOT EXISTS payments;
-            CREATE SCHEMA IF NOT EXISTS finance;
-            CREATE SCHEMA IF NOT EXISTS shipping;
-            CREATE SCHEMA IF NOT EXISTS wolverine;";
-        await cmd.ExecuteNonQueryAsync();
-
-        // Create Tables
-        await CreateTablesFor<CatalogDbContext>();
-        await CreateTablesFor<InventoryDbContext>();
-        await CreateTablesFor<OrderingDbContext>();
-        await CreateTablesFor<PaymentsDbContext>();
-        await CreateTablesFor<NetCommerce.Finance.Infrastructure.Persistence.FinanceDbContext>();
-        await CreateTablesFor<NetCommerce.Shipping.Infrastructure.Persistence.ShippingDbContext>();
-    }
-
-    private async Task CreateTablesFor<T>() where T : DbContext
-    {
-        using var scoped = CreateScopedDbContext<T>();
-        await scoped.Context.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
     }
 
     /// <summary>

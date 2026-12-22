@@ -36,7 +36,6 @@ public class PartitionedReleaseInventoryHandler
             if (productIds.Length == 0)
             {
                 logger.LogInformation("No reservations found to release for Order {OrderId}", command.OrderId);
-                await db.Database.RollbackTransactionAsync(ct);
                 return;
             }
 

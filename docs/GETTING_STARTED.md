@@ -68,11 +68,12 @@ In development mode, EF Core migrations run automatically on startup for all six
 | Schema | DbContext | Bounded Context |
 |---|---|---|
 | `catalog` | `CatalogDbContext` | Product catalog |
-| `ordering` | `OrderingDbContext` | Orders and saga state |
+| `ordering` | `OrderingDbContext` | Orders |
 | `inventory` | `InventoryDbContext` | Stock and reservations |
 | `payments` | `PaymentsDbContext` | Payment transactions |
 | `shipping` | `ShippingDbContext` | Shipment tracking |
 | `finance` | `FinanceDbContext` | Audit and reconciliation |
+| `wolverine` | Wolverine | Message inbox and outbox, dead letters, saga state |
 
 ### Aspire Dashboard
 

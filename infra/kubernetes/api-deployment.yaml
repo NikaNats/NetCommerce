@@ -100,7 +100,8 @@ spec:
               path: /health/ready
               port: http
             periodSeconds: 10
-            # The Keycloak check alone may take up to 5s.
+            # A Keycloak outage is reported as Degraded and does not fail readiness, but
+            # its check may take 2s, so keep this timeout well above that.
             timeoutSeconds: 6
             failureThreshold: 3
           resources:

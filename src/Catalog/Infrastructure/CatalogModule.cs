@@ -27,9 +27,7 @@ public static class CatalogModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        // Database - pooled to prevent max_connections exhaustion (Catalog read-heavy: 30)
-        // Sizing: 6 contexts × pooled avg 20 + burst = 130 per pod, 3 pods = 390 → set max_connections ≥400 or use PgBouncer
-        services.AddPooledKernelDbContext<CatalogDbContext>(configuration, "CatalogDb", maxPoolSize: 30);
+        services.AddPooledKernelDbContext<CatalogDbContext>(configuration, maxPoolSize: 20);
 
         // Repositories
         // Product repository with caching decorator for enterprise-scale read performance

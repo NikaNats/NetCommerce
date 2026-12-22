@@ -13,23 +13,17 @@ var keycloakAdminPassword = builder.AddParameter("KeycloakAdminPassword", secret
 var apiClientSecret = builder.AddParameter("ApiClientSecret", secret: true);
 
 // =============================================================================
-// PostgreSQL with per-module databases
+// PostgreSQL
 // =============================================================================
 var postgres = builder.AddPostgres("postgres", password: postgresPassword)
     .WithDataVolume()
     .WithPgAdmin(pgAdmin => { pgAdmin.WithHostPort(5050); })
     .WithLifetime(ContainerLifetime.Persistent);
 
-// Module databases - each bounded context gets its own database.
-// All six contexts the API migrates (see PipelineExtensions --migrate-only)
-// need a resource here: without one the module silently falls back to
-// DefaultConnection (localhost) via NpgsqlPoolingExtensions.
-var catalogDb = postgres.AddDatabase("CatalogDb", "catalog");
-var orderingDb = postgres.AddDatabase("OrderingDb", "ordering");
-var inventoryDb = postgres.AddDatabase("InventoryDb", "inventory");
-var paymentsDb = postgres.AddDatabase("PaymentsDb", "payments");
-var financeDb = postgres.AddDatabase("FinanceDb", "finance");
-var shippingDb = postgres.AddDatabase("ShippingDb", "shipping");
+// One application database: every module has its own schema in it, next to the
+// "wolverine" schema of the message inbox/outbox, so that a handler can commit its
+// data and its messages together.
+var database = postgres.AddDatabase("netcommerce-db", "netcommerce");
 var keycloakDb = postgres.AddDatabase("KeycloakDb", "keycloak");
 
 // =============================================================================
@@ -109,13 +103,8 @@ var meilisearch = builder.AddMeilisearch("meilisearch", masterKey: meilisearchMa
 // =============================================================================
 // Aspire 17: generic AddProject<TProject> is obsolete; AddDotnetProject takes the project path.
 var api = builder.AddDotnetProject("netcommerce-api", "../Api/NetCommerce.Api.csproj")
-    // Database references
-    .WithReference(catalogDb).WaitFor(catalogDb)
-    .WithReference(orderingDb).WaitFor(orderingDb)
-    .WithReference(inventoryDb).WaitFor(inventoryDb)
-    .WithReference(paymentsDb).WaitFor(paymentsDb)
-    .WithReference(financeDb).WaitFor(financeDb)
-    .WithReference(shippingDb).WaitFor(shippingDb)
+    // Database
+    .WithReference(database, connectionName: "DefaultConnection").WaitFor(database)
     // Redis
     .WithReference(redis).WaitFor(redis)
     // Blob storage

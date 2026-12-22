@@ -28,7 +28,8 @@ builder.UseWolverineMessaging(opts =>
 | `TypeLoadMode.Static` | Pre-generated handler code for Native AOT — no runtime reflection |
 | PostgreSQL outbox | Same database as domain state — true transactional guarantees |
 | Cascading messages | Handler return values auto-publish as new messages |
-| `[Transactional]` middleware | Auto-commits EF Core changes + outbox in single transaction |
+| Eager transactions | Every handler runs in one transaction: its data, its outgoing messages and the "handled" mark of the incoming message commit together |
+| Lightweight for provider calls | Handlers that call a payment or courier provider do not hold a database transaction during the call |
 | Dead letter queue | Failed messages routed to DLQ after retry exhaustion |
 
 ## Integration Events
@@ -276,18 +277,34 @@ Handler return values are automatically published via the transactional outbox:
 
 ### Transactional Outbox
 
-Messages are persisted in the same database transaction as domain state changes:
+Messages are persisted in the same database transaction as domain state changes. This works because all modules and
+Wolverine share one database; the messages of every module are in the `wolverine` schema:
 
 ```
 BEGIN TRANSACTION
   1. Save domain entity changes (EF Core)
-  2. Save outgoing messages to wolverine_outgoing_envelopes
+  2. Save outgoing messages (wolverine_incoming_envelopes for local queues,
+     wolverine_outgoing_envelopes for external ones)
 COMMIT
 
-Wolverine polls outgoing_envelopes and delivers asynchronously
+Wolverine delivers them after the commit. If the pod dies first, another pod
+takes the messages over after about a minute.
 ```
 
 This guarantees at-least-once delivery. Handlers must be **idempotent**.
+
+### Retries
+
+`MessageRetryPolicy` decides what happens when a handler throws. The failed attempt is rolled back, so nothing it
+did is kept.
+
+| Error | Retries |
+|---|---|
+| Database conflict or lost connection | After 50, 150 and 400 ms, then as below |
+| Anything else | After 5 s, 30 s and 2 min, also across a restart |
+
+After the last retry the message goes to the dead letter queue. All retries together end before the shortest saga
+timeout (5 minutes). `InvokeAsync`, where a caller is waiting, uses only the short retries.
 
 ## Dead Letter Queue
 

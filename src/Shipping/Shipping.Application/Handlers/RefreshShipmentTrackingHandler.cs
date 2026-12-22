@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Shipping.Application.Services;
+using Wolverine.Attributes;
+using Wolverine.Persistence;
 
 namespace NetCommerce.Shipping.Application.Handlers;
 
@@ -21,6 +23,8 @@ public sealed class RefreshShipmentTrackingHandler
         _logger = logger;
     }
 
+    // Lightweight: do not hold a database transaction open during the courier call.
+    [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]
     public async Task<ShipmentDeliveredIntegrationEvent?> Handle(
         RefreshShipmentTrackingCommand command,
         CancellationToken cancellationToken)

@@ -7,7 +7,7 @@ namespace NetCommerce.Payments.Infrastructure.Persistence;
 
 /// <summary>
 ///     Design-time factory for <see cref="PaymentsDbContext" /> (dotnet ef migrations).
-///     Reads the connection string from <c>ConnectionStrings__PaymentsDb</c>,
+///     Reads the connection string from <c>ConnectionStrings__DefaultConnection</c>,
 ///     falling back to a local-dev default that is never contacted by
 ///     <c>migrations add</c> (model/snapshot generation only).
 /// </summary>
@@ -15,7 +15,7 @@ public sealed class PaymentsDbContextFactory : IDesignTimeDbContextFactory<Payme
 {
     public PaymentsDbContext CreateDbContext(string[] args)
     {
-        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__PaymentsDb")
+        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
             ?? "Host=localhost;Database=netcommerce;Username=postgres;Password=postgres";
         var options = new DbContextOptionsBuilder<PaymentsDbContext>()
             .UseNpgsql(connectionString)

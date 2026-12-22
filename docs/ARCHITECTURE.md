@@ -132,11 +132,12 @@ Each module owns an isolated PostgreSQL schema. No cross-schema joins or foreign
 | Schema | Tables |
 |---|---|
 | `catalog` | Products, Categories, ProductImages |
-| `ordering` | Orders, OrderItems, wolverine_* (saga, outbox) |
+| `ordering` | Orders, OrderItems |
 | `inventory` | Stocks, StockReservations |
 | `payments` | PaymentTransactions, ProcessedWebhookEvents |
 | `shipping` | Shipments, ShipmentItems |
 | `finance` | FinancialAuditEntries, ReconciliationSessions, ReconciliationDiscrepancies |
+| `wolverine` | Message inbox and outbox, dead letters and sagas, shared by all modules |
 
 ### Concurrency Control
 
@@ -236,9 +237,8 @@ var postgres = builder.AddPostgres("postgres")
     .WithPgAdmin(c => c.WithHostPort(5050))
     .WithLifetime(ContainerLifetime.Persistent);
 
-var catalogDb = postgres.AddDatabase("CatalogDb");
-var orderingDb = postgres.AddDatabase("OrderingDb");
-// ... per-module databases
+// One database: a schema per module, plus "wolverine" for messages and sagas
+var database = postgres.AddDatabase("netcommerce-db", "netcommerce");
 
 var redis = builder.AddRedis("redis")
     .WithDataVolume()
