@@ -485,7 +485,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     /// <summary>
     ///     Closes an order whose money is already gone without a refund from
     ///     us: a lost dispute (the bank took it back) or a full refund made
-    ///     outside the order flow. Unlike <see cref="Cancel(string)"/>, no
+    ///     outside the order flow. Unlike <see cref="Cancel(string, bool)"/>, no
     ///     refund may follow. Returns false when the order already shipped.
     /// </summary>
     public bool CloseAfterMoneyReturned(string reason)
