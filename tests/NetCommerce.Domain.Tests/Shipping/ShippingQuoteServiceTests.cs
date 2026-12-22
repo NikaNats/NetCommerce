@@ -23,12 +23,33 @@ public class ShippingQuoteServiceTests
     [InlineData("DE", 2, 33.00)]       // + 25 international
     public async Task Quote_ShouldChargeBasePlusWeight(string country, decimal weightKg, decimal expected)
     {
-        var quote = await Service().QuoteAsync(new ShippingQuoteRequest(country, weightKg, Money.Create(50m, "GEL")));
+        var quote = await Service(o => o.Countries = ["GE", "DE"]).QuoteAsync(new ShippingQuoteRequest(country, weightKg, Money.Create(50m, "GEL")));
 
         quote.IsAvailable.ShouldBeTrue();
         quote.Cost!.Amount.ShouldBe(expected);
         quote.Cost.Currency.ShouldBe("GEL");
     }
+
+    [Fact]
+    public async Task Quote_ShouldServeOnlyTheHomeCountry_UntilMoreAreListed()
+    {
+        var home = Service();
+        home.DeliveryCountries.ShouldBe(["GE"]);
+        (await home.QuoteAsync(new ShippingQuoteRequest("DE", 1m, Money.Create(500m, "GEL")))).CountryNotServed.ShouldBeTrue();
+
+        var wider = Service(o => o.Countries = ["ge", " de "]);
+        wider.DeliveryCountries.ShouldBe(["GE", "DE"]);
+        (await wider.QuoteAsync(new ShippingQuoteRequest("DE", 1m, Money.Create(500m, "GEL")))).IsAvailable.ShouldBeTrue();
+        (await wider.QuoteAsync(new ShippingQuoteRequest("FR", 1m, Money.Create(500m, "GEL")))).CountryNotServed.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("Georgia")]
+    [InlineData("G1")]
+    [InlineData("")]
+    public void Validator_ShouldRejectWhatIsNotACountryCode(string country) =>
+        new ShippingRateOptionsValidator().Validate(null, new ShippingRateOptions { Countries = [country] })
+            .Failed.ShouldBeTrue();
 
     [Fact]
     public async Task Quote_AtFreeShippingThreshold_ShouldBeFree()

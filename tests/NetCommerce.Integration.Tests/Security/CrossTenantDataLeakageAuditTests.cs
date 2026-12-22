@@ -344,7 +344,7 @@ public class CrossTenantDataLeakageAuditTests : IntegrationTestBase
         City: "Testville",
         State: "TX",
         PostalCode: "12345",
-        Country: "US",
+        Country: "GE",
         RecipientName: "Audit Test User",
         PhoneNumber: "+1-555-0000");
 

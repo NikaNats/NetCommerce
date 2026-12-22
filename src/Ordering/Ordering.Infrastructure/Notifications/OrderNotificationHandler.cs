@@ -1,89 +1,69 @@
-#region
-
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using NetCommerce.Kernel.Application.Notifications;
+using Microsoft.Extensions.Options;
 using NetCommerce.Domain.Shared.Events;
+using NetCommerce.Kernel.Application.Notifications;
+using NetCommerce.Ordering.Infrastructure.Persistence;
 using Wolverine.Attributes;
-
-#endregion
+using Wolverine.Persistence;
 
 namespace NetCommerce.Ordering.Infrastructure.Notifications;
 
 /// <summary>
-///     Handles order notification events using the "Event-Driven Notification Sidecar" pattern.
-///     Follows 2025 best practices: Async, Decoupled, Resilient.
-///     Key Benefits:
-///     - Transactional Integrity: Email only sent if order successfully saved (Wolverine Outbox)
-///     - Performance: 2-second email send doesn't block user checkout
-///     - Separation of Concerns: Ordering module has zero SMTP/SendGrid knowledge
-///     - Observability: CorrelationId links SendGrid logs back to Order ID
+///     Emails the customer the full confirmation of a new order. Wolverine's outbox delivers the
+///     event only after the order was saved, and retries when the email provider fails.
 /// </summary>
 [WolverineHandler]
-public class OrderNotificationHandler
+public sealed class OrderNotificationHandler(
+    OrderingDbContext db,
+    IEmailProvider emailProvider,
+    ITemplateEngine templates,
+    IOptions<SellerOptions> seller,
+    ILogger<OrderNotificationHandler> logger)
 {
-    private readonly IEmailProvider _emailProvider;
-    private readonly ILogger<OrderNotificationHandler> _logger;
-    private readonly ITemplateEngine _templates;
-
-    public OrderNotificationHandler(
-        IEmailProvider emailProvider,
-        ITemplateEngine templates,
-        ILogger<OrderNotificationHandler> logger)
-    {
-        _emailProvider = emailProvider;
-        _templates = templates;
-        _logger = logger;
-    }
-
-    /// <summary>
-    ///     Wolverine automatically executes this via the Outbox after the order transaction commits.
-    ///     If this fails, MessageRetryPolicy retries it and finally moves it to the dead letter queue.
-    /// </summary>
+    // Lightweight: do not hold a database transaction open during the email provider call.
+    [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]
     public async Task Handle(OrderPlacedIntegrationEvent @event, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(@event.CustomerEmail))
         {
-            _logger.LogWarning(
+            logger.LogWarning(
                 "Order-received email skipped for Order {OrderId}: no customer email (token had no verified email claim).",
                 @event.OrderId);
             return;
         }
 
-        _logger.LogInformation(
-            "Processing order notification for Order {OrderId}",
-            @event.OrderId);
+        var order = await db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.Id == @event.OrderId, cancellationToken);
+        if (order is null)
+        {
+            logger.LogWarning("Order-received email skipped: order {OrderId} not found.", @event.OrderId);
+            return;
+        }
 
         try
         {
-            // 1. Render the HTML Template
-            string htmlBody = await _templates.RenderAsync("OrderConfirmation",
-                new
-                {
-                    @event.CustomerName,
-                    @event.OrderId,
-                    @event.OrderNumber,
-                    TotalAmount = @event.TotalAmount.Amount,
-                    @event.TotalAmount.Currency,
-                    @event.Language
-                }, cancellationToken);
-
-            // 2. Send via external provider (with resilience handled by HTTP client)
-            await _emailProvider.SendEmailAsync(
-                @event.CustomerEmail,
-                OrderEmailTexts.For(@event.Language).ReceivedSubject(@event.OrderNumber),
-                htmlBody,
+            var html = await templates.RenderAsync(
+                OrderConfirmationModel.TemplateName,
+                OrderConfirmationModel.For(order, @event.CustomerName, seller.Value),
                 cancellationToken);
 
-            _logger.LogInformation(
-                "Order confirmation email sent successfully for Order {OrderId}",
-                @event.OrderId);
+            await emailProvider.SendEmailAsync(
+                @event.CustomerEmail,
+                OrderEmailTexts.For(order.Language).ReceivedSubject(order.OrderNumber),
+                html,
+                cancellationToken);
+
+            logger.LogInformation("Order confirmation email sent successfully for Order {OrderId}", @event.OrderId);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex,
+            logger.LogError(ex,
                 "Failed to send order confirmation email for Order {OrderId}. Will retry via Wolverine.",
                 @event.OrderId);
-            throw; // Let Wolverine handle retries and dead letter queue
+            throw; // Wolverine retries, then moves the message to the dead letter queue
         }
     }
 }

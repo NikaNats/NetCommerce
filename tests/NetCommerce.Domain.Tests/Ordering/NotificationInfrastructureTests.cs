@@ -104,20 +104,16 @@ public class NotificationInfrastructureTests
 
     #region SimpleTemplateEngine Tests
 
+    private static OrderConfirmationModel Confirmation(string name, string number, decimal total, string currency) =>
+        new(number, name, [new OrderConfirmationLine("Lamp", 1, total)], 0m, 0m, total, currency, "1 Rustaveli Ave",
+            new SellerOptions(), "en");
+
     [Fact]
     public async Task SimpleTemplateEngine_OrderConfirmation_ShouldRenderCorrectly()
     {
         // Arrange
         var engine = new SimpleTemplateEngine();
-        var model = new
-        {
-            CustomerName = "Jane Smith",
-            OrderNumber = "ORD-2026-123",
-            OrderId = Guid.NewGuid(),
-            TotalAmount = 299.99m,
-            Currency = "GEL",
-            Language = "en"
-        };
+        var model = Confirmation("Jane Smith", "ORD-2026-123", 299.99m, "GEL");
 
         // Act
         string html = await engine.RenderAsync("OrderConfirmation", model);
@@ -137,15 +133,7 @@ public class NotificationInfrastructureTests
     {
         // Arrange
         var engine = new SimpleTemplateEngine();
-        var model = new
-        {
-            CustomerName = "Test User",
-            OrderNumber = "ORD-001",
-            OrderId = Guid.NewGuid(),
-            TotalAmount = 100m,
-            Currency = "USD",
-            Language = "en"
-        };
+        var model = Confirmation("Test User", "ORD-001", 100m, "USD");
 
         // Act
         string html = await engine.RenderAsync("OrderConfirmation", model);
@@ -181,15 +169,7 @@ public class NotificationInfrastructureTests
     {
         // Arrange
         var engine = new SimpleTemplateEngine();
-        var model = new
-        {
-            CustomerName = "Test",
-            OrderNumber = "ORD-002",
-            OrderId = Guid.NewGuid(),
-            TotalAmount = 1234.56m,
-            Currency = "EUR",
-            Language = "en"
-        };
+        var model = Confirmation("Test", "ORD-002", 1234.56m, "EUR");
 
         // Act
         string html = await engine.RenderAsync("OrderConfirmation", model);
@@ -208,15 +188,7 @@ public class NotificationInfrastructureTests
     {
         // Arrange
         var engine = new SimpleTemplateEngine();
-        var model = new
-        {
-            CustomerName = name,
-            OrderNumber = orderNumber,
-            OrderId = Guid.NewGuid(),
-            TotalAmount = amount,
-            Currency = currency,
-            Language = "en"
-        };
+        var model = Confirmation(name, orderNumber, amount, currency);
 
         // Act
         string html = await engine.RenderAsync("OrderConfirmation", model);

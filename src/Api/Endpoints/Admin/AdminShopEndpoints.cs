@@ -70,6 +70,11 @@ public class AdminShopEndpoints : IEndpointGroup
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ProblemDetails>(StatusCodes.Status409Conflict);
 
+        group.MapGet("/turnover", GetTurnover)
+            .WithName("AdminGetTurnover")
+            .WithSummary("Sales of the last twelve months against the VAT registration limit")
+            .Produces<ShopTurnoverDto>();
+
         group.MapGet("/products", ListProducts)
             .WithName("AdminListProducts")
             .WithSummary("List products in every status")
@@ -146,6 +151,12 @@ public class AdminShopEndpoints : IEndpointGroup
                 request.Reason,
                 request.Restock),
             cancellationToken);
+        return result.ToApiResult();
+    }
+
+    private static async Task<IResult> GetTurnover(IMessageBus bus, CancellationToken cancellationToken)
+    {
+        var result = await bus.InvokeAsync<Result<ShopTurnoverDto>>(new GetShopTurnoverQuery(), cancellationToken);
         return result.ToApiResult();
     }
 

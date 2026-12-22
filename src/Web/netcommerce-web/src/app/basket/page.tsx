@@ -10,6 +10,8 @@ import { requireSession } from '@/lib/auth/guards';
 import { BasketLine } from '@/components/basket/basket-line';
 import { ArrowIcon } from '@/components/icons';
 import { getI18n } from '@/lib/i18n/server';
+import { countryNamer } from '@/lib/orders/countries';
+import { getShop } from '@/lib/shop/shop.server';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -28,7 +30,8 @@ export const dynamic = 'force-dynamic';
  */
 export default async function BasketPage() {
   await requireSession('/basket');
-  const { t, money } = await getI18n();
+  const { locale, t, money } = await getI18n();
+  const shop = await getShop();
 
   let basket = null;
   let unavailable = false;
@@ -139,7 +142,11 @@ export default async function BasketPage() {
             </div>
 
             <p className="field-label" style={{ margin: 0 }}>
-              {basket.currency ? t.basket.vatNote : t.basket.mixedCurrency}
+              {basket.currency ? t.basket.deliveryNote : t.basket.mixedCurrency}{' '}
+              {shop?.vatRegistered ? t.common.vatIncluded : null}{' '}
+              {shop
+                ? t.basket.deliversTo(shop.deliveryCountries.map(countryNamer(locale)).join(', '))
+                : null}
             </p>
 
             <div className="row">

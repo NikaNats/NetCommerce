@@ -7,6 +7,7 @@ using NetCommerce.Domain.Tests.Fakers;
 using NetCommerce.Kernel.Application;
 using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Domain.Orders;
+using NetCommerce.Ordering.Infrastructure.BackgroundJobs;
 using NetCommerce.Ordering.Infrastructure.Handlers;
 using NetCommerce.Ordering.Infrastructure.Persistence;
 using NetCommerce.Shipping.Application.Adapters;
@@ -103,6 +104,40 @@ public sealed class PersonalDataErasureTests : IDisposable
         ErasePersonalDataHandler.HandleAsync(
             new ErasePersonalDataCommand(customerId, "ops@example.com", "TICKET-1"),
             _db, _bus, Substitute.For<ILogger<ErasePersonalDataCommand>>(), CancellationToken.None);
+
+    #region Retention period
+
+    [Fact]
+    public async Task Retention_ShouldEraseOnlyClosedOrdersPastTheirPeriod()
+    {
+        var firstDayKept = new DateTime(DateTime.UtcNow.Year - 3, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var expired = await SeedAsync(Guid.NewGuid(), OrderStatus.Delivered);
+        var recent = await SeedAsync(Guid.NewGuid(), OrderStatus.Delivered);
+        var closedLater = await SeedAsync(Guid.NewGuid(), OrderStatus.Delivered);
+        var open = await SeedAsync(Guid.NewGuid(), OrderStatus.Paid);
+        await DateAsync(expired, firstDayKept.AddDays(-1), firstDayKept.AddDays(-1));
+        await DateAsync(recent, firstDayKept, firstDayKept);
+        await DateAsync(closedLater, firstDayKept.AddDays(-1), firstDayKept.AddDays(1));
+        await DateAsync(open, firstDayKept.AddDays(-1), null);
+
+        await EraseExpiredPersonalDataHandler.HandleAsync(
+            new EraseExpiredPersonalDataCommand(), _db, _bus,
+            Microsoft.Extensions.Options.Options.Create(new PersonalDataRetentionOptions()),
+            Substitute.For<ILogger<EraseExpiredPersonalDataCommand>>(), CancellationToken.None);
+        await _db.SaveChangesAsync();
+
+        var kept = await _db.Orders.AsNoTracking().Where(o => o.CustomerEmail != null).Select(o => o.Id).ToListAsync();
+        kept.ShouldBe([recent.Id, closedLater.Id, open.Id], ignoreOrder: true);
+        await _bus.Received(1).SendAsync(
+            Arg.Is<EraseShipmentPersonalDataCommand>(c => c.OrderIds.Single() == expired.Id), Arg.Any<DeliveryOptions?>());
+    }
+
+    private Task DateAsync(Order order, DateTime created, DateTime? delivered) =>
+        _db.Orders.Where(o => o.Id == order.Id).ExecuteUpdateAsync(s => s
+            .SetProperty(o => o.CreatedAt, created)
+            .SetProperty(o => o.DeliveredAt, delivered));
+
+    #endregion
 
     #region Order domain
 

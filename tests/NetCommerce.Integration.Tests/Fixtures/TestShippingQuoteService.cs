@@ -24,6 +24,8 @@ internal sealed class TestShippingQuoteService : IShippingQuoteService
         _tariffCurrency = options.Value.Currency.Trim();
     }
 
+    public IReadOnlyList<string> DeliveryCountries => _tariff.DeliveryCountries;
+
     public Task<ShippingQuote> QuoteAsync(ShippingQuoteRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

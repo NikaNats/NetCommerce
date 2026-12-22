@@ -35,6 +35,7 @@ public static class EndpointRegistrationExtensions
         new SearchEndpoints().MapEndpoints(app, versionSet);
 
         // Ordering
+            new ShopEndpoints().MapEndpoints(app, versionSet);
             new OrderEndpoints().MapEndpoints(app, versionSet);
 
             // Order READ side, separate from the write side above. See OrderReadEndpoints.

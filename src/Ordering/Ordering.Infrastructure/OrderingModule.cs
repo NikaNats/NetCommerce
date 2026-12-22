@@ -42,6 +42,16 @@ public static class OrderingModule
         services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<TaxTableOptions>, TaxTableOptionsValidator>();
         services.AddOptions<TaxTableOptions>().ValidateOnStart();
 
+        services.Configure<SellerOptions>(configuration.GetSection(SellerOptions.SectionName));
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<SellerOptions>, SellerOptionsValidator>();
+        services.AddOptions<SellerOptions>().ValidateOnStart();
+
+        services.AddOptions<PersonalDataRetentionOptions>()
+            .Bind(configuration.GetSection(PersonalDataRetentionOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddHostedService<PersonalDataRetentionService>();
+
         services.Configure<PromotionOptions>(configuration.GetSection(PromotionOptions.SectionName));
         services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<PromotionOptions>, PromotionOptionsValidator>();
         services.AddOptions<PromotionOptions>().ValidateOnStart();

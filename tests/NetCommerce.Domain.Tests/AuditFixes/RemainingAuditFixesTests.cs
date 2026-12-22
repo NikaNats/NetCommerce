@@ -40,7 +40,7 @@ public class RemainingAuditFixesTests
     [Fact]
     public async Task LocalTaxProvider_UnknownCountry_IsUnsupportedNotGeorgianVat()
     {
-        var provider = new LocalTaxProvider();
+        var provider = new LocalTaxProvider(new TaxTableOptions { VatRegistered = true });
 
         var result = await provider.GetTaxAsync(100m, "JP", category: null);
 
@@ -48,10 +48,22 @@ public class RemainingAuditFixesTests
         result.Amount.ShouldBe(0m);
     }
 
+    [Theory]
+    [InlineData("GE")]
+    [InlineData("JP")]
+    public async Task LocalTaxProvider_ShouldAddNoVat_UntilTheShopIsAVatPayer(string country)
+    {
+        var result = await new LocalTaxProvider(new TaxTableOptions()).GetTaxAsync(118m, country, category: null);
+
+        result.IsUnsupported.ShouldBeFalse();
+        result.Amount.ShouldBe(0m);
+        result.Rate.ShouldBe(0m);
+    }
+
     [Fact]
     public async Task LocalTaxProvider_KnownCountry_StillTaxes()
     {
-        var result = await new LocalTaxProvider().GetTaxAsync(118m, "GE", category: null);
+        var result = await new LocalTaxProvider(new TaxTableOptions { VatRegistered = true }).GetTaxAsync(118m, "GE", category: null);
 
         result.IsUnsupported.ShouldBeFalse();
         result.Amount.ShouldBe(18m);

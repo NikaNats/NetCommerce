@@ -8,6 +8,7 @@ import { newIdempotencyKey } from '@/lib/api/headers';
 import { requireSession } from '@/lib/auth/guards';
 import { canCheckout } from '@/lib/basket/basket';
 import { countryOptions } from '@/lib/orders/countries';
+import { getShop } from '@/lib/shop/shop.server';
 import { CheckoutForm } from '@/app/checkout/checkout-form';
 import { ArrowIcon } from '@/components/icons';
 import { getI18n } from '@/lib/i18n/server';
@@ -45,6 +46,9 @@ export default async function CheckoutPage() {
       unavailable = true;
     }
   }
+
+  const shop = await getShop();
+  if (!shop) unavailable = true;
 
   // Contact prefill from the backend's own introspection — never a locally
   // decoded token. Missing fields degrade to empty inputs, not a failure.
@@ -107,7 +111,7 @@ export default async function CheckoutPage() {
         </section>
       ) : null}
 
-      {basket && canCheckout(basket) ? (
+      {shop && basket && canCheckout(basket) ? (
         <CheckoutForm
           lines={lines.map((item) => ({
             productId: item.productId,
@@ -123,7 +127,8 @@ export default async function CheckoutPage() {
             customerEmail: sessionInfo?.email ?? '',
             idempotencyKey,
           }}
-          countries={countryOptions(locale)}
+          deliveryCountries={countryOptions(locale, shop.deliveryCountries)}
+          billingCountries={countryOptions(locale)}
           stripePublishableKey={stripePublishableKey}
         />
       ) : null}

@@ -47,7 +47,7 @@ public static class GetOrderQuoteHandler
 
     private static OrderQuoteDto ToQuote(Order order) => new(
         order.ShippingCost.Amount,
-        order.Items.Sum(i => i.TaxAmount),
+        order.TaxAmount,
         order.Items.Sum(i => i.DiscountAmount),
         order.TotalAmount.Amount,
         order.TotalAmount.Currency);

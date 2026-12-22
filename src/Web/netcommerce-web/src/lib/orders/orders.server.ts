@@ -45,6 +45,8 @@ export interface OrderDetails {
   trackingNumber?: string | null;
   /** Money already returned for some items or the delivery. */
   partlyRefundedAmount?: number;
+  /** The VAT inside totalAmount; zero for orders placed before the shop became a VAT payer. */
+  taxAmount?: number;
 }
 
 /** One row of an order list, for the customer and for shop staff. */

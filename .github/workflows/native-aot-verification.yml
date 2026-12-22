@@ -304,7 +304,12 @@ jobs:
             -e "Stripe__WebhookSecret=whsec_smoke000000000000000000000000" \
             -e "Stripe__AllowTestModeInProduction=true" \
             -e "Couriers__AllowMockInProduction=true" \
-            -e "Ordering__Tax__AcknowledgedInProduction=true" \
+            -e "Shop__LegalName=Smoke Test Shop" \
+            -e "Shop__IdentificationNumber=000000000" \
+            -e "Shop__Address=1 Smoke Test St, Tbilisi" \
+            -e "Shop__Email=shop@example.com" \
+            -e "Shop__Phone=+995000000000" \
+            -e "Shop__WebsiteUrl=https://shop.example.com" \
             -e "Ordering__Email__AllowInMemoryInProduction=true" \
             -e "ASPNETCORE_ENVIRONMENT=Production" \
             -e "ASPNETCORE_URLS=http://+:8080" \

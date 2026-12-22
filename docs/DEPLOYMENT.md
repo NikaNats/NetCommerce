@@ -108,12 +108,18 @@ docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
 | `Auth__AdminElevated__ApiKey` | Admin API key, 32+ chars (Strict fails closed without it) | (secret) |
 | `Stripe__SecretKey` | Stripe API key (`sk_live_…`; `TestMode` defaults false) | `sk_live_...` |
 | `Stripe__WebhookSecret` | Webhook signing secret | `whsec_...` |
+| `Shop__LegalName`, `Shop__IdentificationNumber`, `Shop__Address`, `Shop__Email`, `Shop__Phone` | The seller, as the law obliges the shop to show it | |
+| `Shop__WebsiteUrl` | Address of the storefront, for the links in emails | `https://shop.example.com` |
 | `Storage__CdnBaseUrl` | Public base URL product images are served from | `https://cdn.example.com/netcommerce` |
 
 ### Optional Configuration
 
 | Variable | Default | Description |
 |---|---|---|
+| `Ordering__Tax__VatRegistered` | `false` | `true` once the shop is a VAT payer. See the [runbook](PRODUCTION_RUNBOOK.md#vat) |
+| `Shipping__Rates__Countries__0`, … | `GE` | Where the shop delivers |
+| `Couriers__ManualShipping` | `false` (`true` in `configmap.yaml`) | Staff enter the tracking number, no courier API |
+| `Ordering__Retention__Years` | `3` | When personal data on closed orders is erased (3 to 10) |
 | `ReservationCleanup__IntervalMinutes` | `5` | Cleanup job interval |
 | `ReservationCleanup__ExpiryMinutes` | `30` | Reservation expiry |
 | `GracePeriod__DurationMinutes` | `5` | Order grace period |

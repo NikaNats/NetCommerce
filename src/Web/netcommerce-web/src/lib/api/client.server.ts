@@ -159,6 +159,8 @@ export interface SessionInfo {
   email: string | null;
   realm_roles: string[];
   client_roles: string[];
+  /** An administrator whose sign-in had no one-time code; the API then withholds the role. */
+  second_factor_missing?: boolean;
   tenant_id: string | null;
   token_expires_at: string | null;
   authenticated_at: string | null;

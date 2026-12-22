@@ -495,7 +495,7 @@ public class ChaosEngineeringTests : IntegrationTestBase
         City: "Failureville",
         State: "CA",
         PostalCode: "99999",
-        Country: "USA",
+        Country: "GE",
         RecipientName: "Chaos Test User",
         PhoneNumber: "+1-555-0000");
 

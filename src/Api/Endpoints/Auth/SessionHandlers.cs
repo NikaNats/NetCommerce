@@ -1,5 +1,6 @@
 #nullable enable
 using System.Security.Claims;
+using NetCommerce.Kernel.Security.Authentication;
 
 namespace NetCommerce.Api.Endpoints.Auth;
 
@@ -37,6 +38,7 @@ public static class SessionHandlers
                 .Select(c => c.Value)
                 .Distinct()
                 .ToList(),
+            SecondFactorMissing = user.HasClaim(c => c.Type == OidcRoleClaimsTransformation.SecondFactorMissingClaim),
             TenantId = user.FindFirst("tenant_id")?.Value ?? user.FindFirst("tid")?.Value,
             TokenExpiresAt = GetTokenExpiry(user),
             AuthenticatedAt = GetAuthTime(user),

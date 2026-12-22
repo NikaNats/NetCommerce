@@ -66,6 +66,9 @@ export async function requireRole(
   const roles = [...info.realm_roles, ...info.client_roles];
   const permitted = typeof allowed === 'string' ? [allowed] : allowed;
 
+  if (info.second_factor_missing && permitted.includes('admin'))
+    redirect(`/second-factor?returnTo=${encodeURIComponent(returnTo)}` as Route);
+
   if (!roles.some((role) => permitted.includes(role))) notFound();
 }
 

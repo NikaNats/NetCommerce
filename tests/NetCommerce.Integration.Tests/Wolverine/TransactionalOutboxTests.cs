@@ -39,7 +39,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
             City: "Seattle",
             State: "WA",
             PostalCode: "98101",
-            Country: "USA",
+            Country: "GE",
             RecipientName: "John Doe",
             PhoneNumber: "+1-555-0123");
 
@@ -48,7 +48,7 @@ public class TransactionalOutboxTests : IntegrationTestBase
             City: "Seattle",
             State: "WA",
             PostalCode: "98101",
-            Country: "USA",
+            Country: "GE",
             RecipientName: "John Doe",
             PhoneNumber: string.Empty);
 
@@ -90,9 +90,9 @@ public class TransactionalOutboxTests : IntegrationTestBase
         // Arrange - Create an order first
         var customerId = Guid.NewGuid();
         var shippingAddress = new AddressDto(
-            "456 Oak Ave", "Portland", "OR", "97201", "USA", "Jane Doe", "+1-555-0456");
+            "456 Oak Ave", "Portland", "OR", "97201", "GE", "Jane Doe", "+1-555-0456");
         var billingAddress = new AddressDto(
-            "456 Oak Ave", "Portland", "OR", "97201", "USA", "Jane Doe", string.Empty);
+            "456 Oak Ave", "Portland", "OR", "97201", "GE", "Jane Doe", string.Empty);
         var (productId, productPrice) = await SeedProductAsync(50.00m);
 
         var items = new List<OrderItemRequest>
@@ -142,9 +142,9 @@ public class TransactionalOutboxTests : IntegrationTestBase
                     new(productId, i, productPrice)
                 },
                 ShippingAddress: new AddressDto(
-                    $"{i}00 Test St", "Test City", "TS", $"0000{i}", "USA", $"Customer {i}", string.Empty),
+                    $"{i}00 Test St", "Test City", "TS", $"0000{i}", "GE", $"Customer {i}", string.Empty),
                 BillingAddress: new AddressDto(
-                    $"{i}00 Test St", "Test City", "TS", $"0000{i}", "USA", $"Customer {i}", string.Empty),
+                    $"{i}00 Test St", "Test City", "TS", $"0000{i}", "GE", $"Customer {i}", string.Empty),
                 PaymentMethod: "pm_card_visa",
                 IdempotencyKey: Guid.NewGuid().ToString());
 
@@ -181,9 +181,9 @@ public class TransactionalOutboxTests : IntegrationTestBase
                 new(productId, 1, productPrice)
             },
             ShippingAddress: new AddressDto(
-                "789 Cascade Dr", "Cascade City", "CA", "90210", "USA", "Cascade Test", string.Empty),
+                "789 Cascade Dr", "Cascade City", "CA", "90210", "GE", "Cascade Test", string.Empty),
             BillingAddress: new AddressDto(
-                "789 Cascade Dr", "Cascade City", "CA", "90210", "USA", "Cascade Test", string.Empty),
+                "789 Cascade Dr", "Cascade City", "CA", "90210", "GE", "Cascade Test", string.Empty),
             PaymentMethod: "pm_card_visa",
             IdempotencyKey: Guid.NewGuid().ToString());
 

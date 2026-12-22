@@ -17,6 +17,8 @@ internal abstract record OrderEmailTexts(
     string Questions,
     string Automated)
 {
+    public abstract ConfirmationTexts Confirmation { get; }
+
     public static OrderEmailTexts For(string? language) =>
         OrderLanguage.Normalize(language) == OrderLanguage.English ? new EnglishTexts() : new GeorgianTexts();
 
@@ -40,6 +42,25 @@ internal abstract record OrderEmailTexts(
         Questions: "If you have any questions, please contact our support team.",
         Automated: "This is an automated message from NetCommerce. Please do not reply.")
     {
+        public override ConfirmationTexts Confirmation { get; } = new(
+            Items: "Items",
+            Delivery: "Delivery",
+            Free: "Free",
+            VatPart: "Including VAT",
+            DeliveryAddress: "Delivery address:",
+            Terms: "We deliver within 30 calendar days of the order at the latest. You can cancel on the order page until the order is shipped.",
+            Payment: "You pay by card. The card is charged a few minutes after you place the order.",
+            WithdrawalTitle: "14 days to change your mind",
+            Withdrawal: "You may withdraw from the purchase within 14 calendar days of receiving the goods, without giving a reason. Send us the form below, or say the same in your own words, and send the goods back within 7 calendar days of that. We refund the full amount, including standard delivery, within 14 calendar days of your message. You pay for sending the goods back. Some goods cannot be returned, such as opened goods sealed for hygiene reasons: the shop's returns page lists them.",
+            FormTitle: "Withdrawal form",
+            FormTo: "To:",
+            FormStatement: "I withdraw from the purchase of the goods in this order.",
+            FormFields: ["Date of the order:", "Date the goods were received:", "Name of the consumer:", "Address of the consumer:", "Signature (only on paper):", "Date:"],
+            SellerTitle: "Seller",
+            IdentificationNumber: "Identification number:",
+            ReturnsPage: "Returns and refunds",
+            TermsPage: "Terms of sale");
+
         public override string ReceivedSubject(string number) => $"Order received - {number}";
 
         public override string ReceivedHeadline(string name) => $"Thank you for your order, {name}!";
@@ -100,6 +121,25 @@ internal abstract record OrderEmailTexts(
         Questions: "თუ კითხვები გაქვთ, დაუკავშირდით ჩვენს მხარდაჭერის გუნდს.",
         Automated: "ეს არის NetCommerce-ის ავტომატური წერილი. გთხოვთ, არ უპასუხოთ.")
     {
+        public override ConfirmationTexts Confirmation { get; } = new(
+            Items: "ნივთები",
+            Delivery: "მიწოდება",
+            Free: "უფასო",
+            VatPart: "მათ შორის დღგ",
+            DeliveryAddress: "მიწოდების მისამართი:",
+            Terms: "შეკვეთას მოგიტანთ არაუგვიანეს 30 კალენდარული დღისა შეკვეთიდან. გაგზავნამდე შეკვეთის გაუქმება მისივე გვერდზე შეგიძლიათ.",
+            Payment: "იხდით ბარათით. თანხა ბარათიდან შეკვეთის გაფორმებიდან რამდენიმე წუთში ჩამოიჭრება.",
+            WithdrawalTitle: "14 დღე გადასაფიქრებლად",
+            Withdrawal: "ნივთის მიღებიდან 14 კალენდარული დღის განმავლობაში შეგიძლიათ შენაძენზე უარი თქვათ მიზეზის დაუსახელებლად. გამოგვიგზავნეთ ქვემოთ მოცემული ფორმა, ან იგივე თქვენი სიტყვებით მოგვწერეთ, და ნივთი გამოგვიგზავნეთ წერილიდან 7 კალენდარულ დღეში. სრულ თანხას, სტანდარტული მიწოდების ფასის ჩათვლით, დაგიბრუნებთ თქვენი წერილიდან 14 კალენდარულ დღეში. ნივთის უკან გამოგზავნის ხარჯი თქვენია. ზოგი ნივთი არ ბრუნდება, მაგალითად, ჰიგიენის გამო დალუქული ნივთი, თუ გახსენით: სრული სია დაბრუნების გვერდზეა.",
+            FormTitle: "უარის თქმის ფორმა",
+            FormTo: "ვის:",
+            FormStatement: "უარს ვამბობ ამ შეკვეთით შეძენილ ნივთებზე.",
+            FormFields: ["შეკვეთის თარიღი:", "ნივთის მიღების თარიღი:", "მომხმარებლის სახელი:", "მომხმარებლის მისამართი:", "ხელმოწერა (მხოლოდ ქაღალდზე):", "თარიღი:"],
+            SellerTitle: "გამყიდველი",
+            IdentificationNumber: "საიდენტიფიკაციო კოდი:",
+            ReturnsPage: "დაბრუნების წესი",
+            TermsPage: "ყიდვის პირობები");
+
         public override string ReceivedSubject(string number) => $"შეკვეთა მიღებულია: {number}";
 
         public override string ReceivedHeadline(string name) => $"გმადლობთ შეკვეთისთვის, {name}!";
@@ -150,3 +190,23 @@ internal abstract record OrderEmailTexts(
         };
     }
 }
+
+/// <summary>What the first email adds to the order itself: the terms the law wants in writing.</summary>
+internal sealed record ConfirmationTexts(
+    string Items,
+    string Delivery,
+    string Free,
+    string VatPart,
+    string DeliveryAddress,
+    string Terms,
+    string Payment,
+    string WithdrawalTitle,
+    string Withdrawal,
+    string FormTitle,
+    string FormTo,
+    string FormStatement,
+    IReadOnlyList<string> FormFields,
+    string SellerTitle,
+    string IdentificationNumber,
+    string ReturnsPage,
+    string TermsPage);

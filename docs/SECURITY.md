@@ -96,6 +96,14 @@ Five authorization policies are configured:
 
 `OidcRoleClaimsTransformation` flattens nested Keycloak role claims (from `realm_access.roles` and `resource_access.{client}.roles`) into flat .NET `roles` claims, enabling standard `policy.RequireRole()` checks.
 
+### Second factor for administrators
+
+A password is not enough for the `admin` role. `OidcRoleClaimsTransformation` grants it only when the
+token's `amr` claim contains `otp`; otherwise the role is left out and `/auth/session` reports
+`second_factor_missing`, so the storefront can send the person to sign in again. The Keycloak flow that asks for
+the code is in `tools/keycloak/admin-second-factor.json`. `Auth__AdminSecondFactor__Required` is on in
+every environment except Development and Testing, and cannot be turned off in Production or Staging.
+
 ### Admin Elevated Authorization
 
 The `AdminElevated` policy implements defense-in-depth for critical operations:
@@ -299,6 +307,7 @@ Multi-tenancy is implemented via `ITenantContext` and EF Core global query filte
 | Role-based access control (5 policies) | Implemented |
 | Resource owner authorization | Implemented |
 | Admin elevated authorization (role + key + IP) | Implemented |
+| One-time code for administrators | Implemented, mandatory in Production |
 | PII encryption at rest (AES-256-GCM) | Implemented |
 | Blind indexes for searchable encrypted data | Implemented |
 | Rate limiting (5 policies) | Implemented |
