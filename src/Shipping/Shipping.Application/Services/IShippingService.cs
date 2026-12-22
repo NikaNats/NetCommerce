@@ -10,6 +10,12 @@ namespace NetCommerce.Shipping.Application.Services;
 public interface IShippingService
 {
     /// <summary>
+    ///     True when the shop ships by hand (no courier integration): paid orders wait for
+    ///     an admin to type in a tracking number.
+    /// </summary>
+    bool ShipsManually { get; }
+
+    /// <summary>
     ///     Creates a shipping label using the specified courier.
     /// </summary>
     Task<Result<ShippingLabelDto>> CreateLabelAsync(

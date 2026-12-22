@@ -153,6 +153,14 @@ const nextConfig: NextConfig = {
 
   typedRoutes: true,
 
+  experimental: {
+    serverActions: {
+      // Product photos are uploaded through a Server Action. The API accepts images
+      // up to 10 MB; the rest is room for the multipart envelope.
+      bodySizeLimit: '11mb',
+    },
+  },
+
   async headers() {
     // HSTS is production-only: in development the app is plain HTTP on
     // localhost, and a cached HSTS directive would then force HTTPS against a

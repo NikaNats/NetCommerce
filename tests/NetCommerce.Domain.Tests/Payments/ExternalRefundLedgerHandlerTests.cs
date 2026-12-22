@@ -92,7 +92,7 @@ public class ExternalRefundLedgerHandlerTests : IDisposable
         await ExternalRefundLedgerHandler.Handle(Refund(orderId, 100m, 100m, 100m), _db, _logger, CancellationToken.None);
 
         payment.Status.ShouldBe(PaymentStatus.Refunded);
-        payment.Metadata.ShouldBe("RefundId:re_ext_1");
+        payment.Metadata.ShouldBe("{\"refundId\":\"re_ext_1\"}");
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class ExternalRefundLedgerHandlerTests : IDisposable
             ExternalRefundLedgerHandler.Handle(Refund(orderId, 100m, 100m, 100m), _db, _logger, CancellationToken.None));
 
         payment.Status.ShouldBe(PaymentStatus.Refunded);
-        payment.Metadata.ShouldBe("RefundId:re_saga");
+        payment.Metadata.ShouldBe("{\"refundId\":\"re_saga\"}");
     }
 
     [Fact]

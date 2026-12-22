@@ -16,7 +16,7 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220182529_AddCheckoutPaymentShippingAndCoupon";
+    public override string LastMigrationId => "20261221232737_AddOrderTrackingAndRefund";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -129,6 +129,11 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("cancelled_at");
 
+                b.Property<string>("Carrier")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("carrier");
+
                 b.Property<string>("CouponCode")
                     .HasMaxLength(50)
                     .HasColumnType("character varying(50)")
@@ -188,6 +193,10 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("PaymentTransactionId")
                     .HasColumnType("text");
 
+                b.Property<DateTime?>("RefundedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("refunded_at");
+
                 b.Property<DateTime?>("ShippedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("shipped_at");
@@ -206,6 +215,11 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)")
                     .HasColumnName("tenant_id");
+
+                b.Property<string>("TrackingNumber")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("tracking_number");
 
                 b.Property<bool>("UsedFirstOrderCoupon")
                     .ValueGeneratedOnAdd()

@@ -160,7 +160,7 @@ check('64rem', 'desktop breakpoint in CSS');
 check('clamp\\(', 'fluid type via clamp()');
 
 console.log('\n=== error path (API deliberately unreachable) ===');
-check('API unreachable', 'unreachable-API notice rendered', html);
+check('The shop is taking a short break', 'outage notice rendered', html);
 
 // Written to .probe/ inside the project, NOT /tmp.
 //

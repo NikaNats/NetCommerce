@@ -27,6 +27,12 @@ public sealed class CourierOptions
     public string DefaultCourier { get; set; } = "DHL";
 
     /// <summary>
+    ///     When true, no courier is called: an admin ships each paid order and types in its
+    ///     tracking number. The other courier settings are then ignored.
+    /// </summary>
+    public bool ManualShipping { get; set; }
+
+    /// <summary>
     ///     When true, use mock responses instead of real API calls.
     ///     Useful for development and testing.
     ///     MUST be false in Production unless <see cref="AllowMockInProduction"/>

@@ -47,18 +47,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <nav className="masthead__nav" aria-label="Primary">
               <a href="/catalog">Catalog</a>
               <a href="/basket">Basket</a>
+              <a href="/orders">My orders</a>
             </nav>
-            <p className="field-label">Webhook-first commerce</p>
           </div>
 
           {children}
         </div>
 
         <div className="shell">
-          <p className="field-label rail--full" style={{ marginTop: '3rem' }}>
-            Prices, SKUs and order ids set in a tabular monospace · Contrast
-            verified to WCAG AA
-          </p>
+          <footer className="rail--full" style={{ marginTop: '3rem' }}>
+            <nav className="masthead__nav" aria-label="Legal">
+              <a href="/legal/terms">Terms of sale</a>
+              <a href="/legal/returns">Returns and refunds</a>
+              <a href="/legal/privacy">Privacy</a>
+            </nav>
+          </footer>
         </div>
       </body>
     </html>

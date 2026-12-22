@@ -177,7 +177,7 @@ public class SagaPaymentRefundTests
 
         result.ShouldBeOfType<RefundCompleted>();
         ledger.Status.ShouldBe(PaymentStatus.Refunded);
-        ledger.Metadata.ShouldBe("RefundId:re_123");
+        ledger.Metadata.ShouldBe("{\"refundId\":\"re_123\"}");
     }
 
     [Fact]

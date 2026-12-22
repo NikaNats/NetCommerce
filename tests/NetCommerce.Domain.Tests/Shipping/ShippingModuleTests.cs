@@ -304,6 +304,35 @@ public class ShippingModuleTests
         result.ShouldBeOfType<ShipmentCreationFailedEvent>(); // Handler returns failure event for retry handling
     }
 
+    [Fact]
+    public async Task OrderReadyForShippingHandler_ShouldLeaveTheOrderToStaff_WhenTheShopShipsByHand()
+    {
+        var shippingService = Substitute.For<IShippingService>();
+        shippingService.ShipsManually.Returns(true);
+        var handler = new OrderReadyForShippingHandler(shippingService, _handlerLogger);
+
+        var result = await handler.Handle(
+            new OrderReadyForShipping(Guid.NewGuid(), "ORD-2026-003", [], CreateShippingAddressDto()),
+            CancellationToken.None);
+
+        result.ShouldBeNull();
+        await shippingService.DidNotReceiveWithAnyArgs()
+            .CreateLabelAsync(default, default!, default!, default!, default, default);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)] // Real couriers without credentials would fail on every order.
+    public void CourierOptions_InProduction_ShouldNeedCredentialsUnlessShippingByHand(bool manual, bool valid)
+    {
+        var environment = Substitute.For<Microsoft.Extensions.Hosting.IHostEnvironment>();
+        environment.EnvironmentName.Returns("Production");
+        var validator = new CourierOptionsValidator(environment, NullLogger<CourierOptionsValidator>.Instance);
+
+        validator.Validate(null, new CourierOptions { UseMockMode = false, ManualShipping = manual })
+            .Succeeded.ShouldBe(valid);
+    }
+
     #endregion
 
     #region Shipment Aggregate Tests

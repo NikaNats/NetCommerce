@@ -12,7 +12,8 @@ public interface IIdempotentCommand
 }
 
 /// <summary>
-///     Command to create a new order.
+///     Command to create a new order. <c>ExpectedTotal</c> is the total the customer saw
+///     (see GetOrderQuoteQuery); the order is refused when the real total differs.
 /// </summary>
 public record CreateOrderCommand(
     Guid CustomerId,
@@ -23,7 +24,8 @@ public record CreateOrderCommand(
     AddressDto BillingAddress,
     string PaymentMethod,
     string IdempotencyKey,
-    string? CouponCode = null) : ICommand<Guid>, IIdempotentCommand;
+    string? CouponCode = null,
+    decimal? ExpectedTotal = null) : ICommand<Guid>, IIdempotentCommand;
 
 /// <summary>
 ///     Command to add an item to an existing order.
@@ -70,6 +72,23 @@ public record ShipOrderCommand(
     Guid OrderId,
     string TrackingNumber,
     string Carrier) : ICommand;
+
+/// <summary>
+///     The shop packed the parcel itself and types in the courier's tracking number.
+///     Separate from <see cref="ShipOrderCommand"/>, which a courier integration sends.
+/// </summary>
+public record ShipOrderManuallyCommand(
+    Guid OrderId,
+    string TrackingNumber,
+    string Carrier) : ICommand;
+
+/// <summary>
+///     Refund a shipped or delivered order in full (a return).
+/// </summary>
+public record RefundReturnedOrderCommand(
+    Guid OrderId,
+    string Reason,
+    bool Restock) : ICommand;
 
 /// <summary>
 ///     Command to mark order as delivered.

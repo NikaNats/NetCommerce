@@ -23,11 +23,11 @@ public static class GetProductByIdHandler
         CancellationToken cancellationToken)
     {
         // Public catalog: unpublished (Draft/Archived) products are indistinguishable
-        // from nonexistent (same contract BasketEndpoints applies). Vendor reads go
-        // through command handlers, not these public queries.
+        // from nonexistent (same contract BasketEndpoints applies).
         var product = await db.Products
             .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == query.ProductId && p.Status == ProductStatus.Published, cancellationToken);
+            .FirstOrDefaultAsync(p => p.Id == query.ProductId
+                && (query.IncludeUnpublished || p.Status == ProductStatus.Published), cancellationToken);
 
         if (product is null)
             return Result.Failure<ProductDto>(
@@ -98,16 +98,18 @@ public static class SearchProductsHandler
 
         // Public listing: Published only (see GetProductByIdHandler rationale above).
         var filtered = db.Products.AsNoTracking()
-            .Where(p => p.Status == ProductStatus.Published)
-            .AsQueryable();
+            .Where(p => query.IncludeUnpublished || p.Status == ProductStatus.Published);
 
         if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {
-            var term = query.SearchTerm.Trim();
+            // PostgreSQL compares case-sensitively: "desk" would not find "Walnut Desk".
+#pragma warning disable CA1304, CA1311, CA1862 // Translated to SQL lower(); culture does not apply
+            var term = query.SearchTerm.Trim().ToLower();
             filtered = filtered.Where(p =>
-                p.Name.Contains(term) ||
-                p.Description.Contains(term) ||
-                p.Sku.Contains(term));
+                p.Name.ToLower().Contains(term) ||
+                p.Description.ToLower().Contains(term) ||
+                p.Sku.ToLower().Contains(term));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
         if (query.CategoryId.HasValue)

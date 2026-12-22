@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Kernel.Core.Domain;
 
@@ -91,7 +92,8 @@ public sealed class PaymentTransaction : AggregateRoot<Guid>
                 $"Cannot refund payment in status {Status}.");
 
         Status = PaymentStatus.Refunded;
-        Metadata = $"RefundId:{externalRefundId}";
+        // The column is jsonb: plain text here would fail the save after the money has gone back.
+        Metadata = new JsonObject { ["refundId"] = externalRefundId }.ToJsonString();
 
         RaiseDomainEvent(new PaymentRefundedDomainEvent(Id, OrderId, Amount));
     }

@@ -162,6 +162,8 @@ secret store, never from committed files. Key settings:
 | `Stripe__SecretKey`, `Stripe__WebhookSecret` | Stripe integration (webhook secret verified on every call) |
 | `REALTIME_HUB_SIGNING_KEY` (web) | Must match `RealtimeHub__SigningKey` above |
 | `STRIPE_PUBLISHABLE_KEY` (web) | Stripe publishable key (`pk_...`) for the checkout card field; checkout is disabled without it |
+| `SHOP_LEGAL_NAME`, `SHOP_ADDRESS`, `SHOP_EMAIL`, `SHOP_PHONE` (web) | The seller, shown on the terms, returns and privacy pages |
+| `Couriers__ManualShipping` | `true`: no courier API; staff enter the courier and tracking number at `/admin/orders` |
 | `Shipping__Rates__*` | Shipping quote: `Currency`, `DomesticCountry`, `BaseRate`, `PerKgRate`, `InternationalSurcharge`, `FreeShippingThreshold` (defaults GEL / GE / 5 / 1.5 / 25 / 200) |
 
 ## Project structure

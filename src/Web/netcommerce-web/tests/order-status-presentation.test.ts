@@ -29,6 +29,7 @@ const REST_STATUSES = [
   'Shipped',
   'Delivered',
   'Cancelled',
+  'OnHold',
 ] as const;
 
 const UNKNOWN_LABEL = 'Status unavailable — refreshing';

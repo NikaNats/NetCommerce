@@ -1,8 +1,8 @@
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import type { Route } from 'next';
 
 import { getSession, type ServerSession } from '@/lib/auth/server-session';
-import { fetchSessionInfo } from '@/lib/api/client.server';
+import { fetchSessionInfo, type SessionInfo } from '@/lib/api/client.server';
 
 /**
  * Route guards for Server Components.
@@ -25,15 +25,8 @@ import { fetchSessionInfo } from '@/lib/api/client.server';
  * for an authorization decision would make the frontend the security boundary.
  */
 
-/** Thrown by Next when a redirect occurs; tests assert on it. */
-export class GuardRedirect extends Error {
-  constructor(
-    readonly location: string,
-    readonly reason: 'anonymous' | 'forbidden',
-  ) {
-    super(`NEXT_REDIRECT;${reason};${location}`);
-    this.name = 'GuardRedirect';
-  }
+function loginPath(returnTo: string): Route {
+  return `/login?returnTo=${encodeURIComponent(returnTo)}` as Route;
 }
 
 /**
@@ -45,39 +38,38 @@ export class GuardRedirect extends Error {
 export async function requireSession(returnTo = '/'): Promise<ServerSession> {
   const session = await getSession();
 
-  if (!session) {
-    const target = `/login?returnTo=${encodeURIComponent(returnTo)}`;
-    redirect(target as Route);
-    // redirect() throws; this is unreachable and only satisfies the type checker.
-    throw new GuardRedirect(target, 'anonymous');
-  }
+  if (!session) redirect(loginPath(returnTo));
 
   return session;
 }
 
 /**
- * Require one of the given roles, or deny.
+ * Require a session the backend still accepts, and return who it belongs to.
  *
- * An anonymous visitor is sent to /login by requireSession — that is correct and
- * carries no disclosure, because it happens for EVERY protected route whether or
- * not the route exists. What must not happen is an anonymous visitor being told
- * "you are authenticated but lack the role", which would reveal that an admin
- * area exists at all. Both paths below therefore avoid leaking WHICH check failed.
+ * A session can outlive its tokens (signed out elsewhere, account disabled); then
+ * the visitor signs in again instead of seeing an error page.
+ */
+export async function requireAccount(returnTo = '/'): Promise<SessionInfo> {
+  await requireSession(returnTo);
+  return (await fetchSessionInfo()) ?? redirect(loginPath(returnTo));
+}
+
+/**
+ * Require one of the given roles, or answer with the ordinary 404 page, which does
+ * not confirm that a restricted page exists here.
  */
 export async function requireRole(
   returnTo = '/',
   allowed: string | readonly string[],
 ): Promise<void> {
-  // Anonymous users go to login; an authenticated user who lacks the role is
-  // denied below. Neither response distinguishes "no such route" from
-  // "route exists, not permitted".
-  await requireSession(returnTo);
-
-  const info = await fetchSessionInfo();
-  const roles = [...(info?.realm_roles ?? []), ...(info?.client_roles ?? [])];
+  const info = await requireAccount(returnTo);
+  const roles = [...info.realm_roles, ...info.client_roles];
   const permitted = typeof allowed === 'string' ? [allowed] : allowed;
 
-  if (!roles.some((role) => permitted.includes(role))) {
-    throw new GuardRedirect('/', 'forbidden');
-  }
+  if (!roles.some((role) => permitted.includes(role))) notFound();
+}
+
+/** Shop administration pages and actions. The API checks the same role again. */
+export function requireAdmin(returnTo = '/admin/orders'): Promise<void> {
+  return requireRole(returnTo, 'admin');
 }

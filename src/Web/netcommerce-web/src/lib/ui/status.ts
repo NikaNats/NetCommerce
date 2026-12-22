@@ -60,6 +60,7 @@ const PRESENTATION: Record<string, StatusPresentation> = {
   Shipped: { tone: 'live', label: 'On its way', glyph: 'ring' },
   Delivered: { tone: 'good', label: 'Delivered', glyph: 'dot' },
   Cancelled: { tone: 'alert', label: 'Order cancelled', glyph: 'triangle' },
+  OnHold: { tone: 'alert', label: 'On hold', glyph: 'triangle' },
 };
 
 const UNKNOWN: StatusPresentation = {

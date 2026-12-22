@@ -310,10 +310,13 @@ Local `docker run` above proves the artifact; this is how it ships:
    manager (External Secrets preferred — never commit values). All six
    databases, Redis, blobs-or-S3, Meili (+master key), Keycloak, Stripe,
    mailer, PagerDuty. The API fails closed naming the missing value.
-3. **Prod realm.** `node tools/keycloak/build-prod-realm.mjs` derives the
-   import from the dev realm (no users, no ROPC test client, secrets marked,
-   registration closed). Replace the markers, import once, rotate the
-   bootstrap admin.
+3. **Prod realm.** `SHOP_ORIGIN=https://shop.example.com node
+   tools/keycloak/build-prod-realm.mjs` derives the import from the dev realm
+   (no users, no dev clients, secrets marked). Replace the markers, import once,
+   rotate the bootstrap admin. Shoppers register themselves and must confirm
+   their email address, so **sign-up and password reset do not work until
+   `smtpServer` points to a real mail server**. Give shop staff the `admin`
+   realm role by hand.
 4. **Migrate, then roll.** `kubectl apply -k infra/kubernetes` (namespace,
    config, secrets), run the migrate Job to completion (`--migrate-only`
    fails the JOB on leftover pending migrations — the deploy stops there),
@@ -336,6 +339,21 @@ Local `docker run` above proves the artifact; this is how it ships:
    `OpenTelemetry__TraceSamplingRatio` (default 1.0 in code, 0.2 in the
    ConfigMap) bounds trace volume. `/health/*` bodies carry only per-check
    status outside Development; the cause of a failing check is in the logs.
+
+### Daily shop work
+
+An account with the `admin` role sees "Manage the shop" on the *My orders* page
+(`/admin/orders`):
+
+- **Orders:** find an order, mark it shipped with a courier and tracking number,
+  mark it delivered, refund a return in full. Cancel an order you cannot send; a
+  payment already taken is refunded.
+- **Products:** create a draft, set stock, price and images, publish, archive.
+- **Categories:** add one. A product needs a category.
+
+Before launch, fill in the `SHOP_*` settings and have a lawyer read the pages under
+`/legal`. The returns page follows articles 13 to 15 of the
+[Georgian consumer law](https://matsne.gov.ge/en/document/view/5420598).
 
 ### Personal data erasure (right to erasure requests)
 

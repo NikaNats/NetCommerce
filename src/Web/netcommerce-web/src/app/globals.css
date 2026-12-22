@@ -938,3 +938,18 @@ a:hover {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* --- Form fields --------------------------------------------------------- */
+.field {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 32rem;
+}
+
+.field :where(input, select, textarea) {
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: var(--rule);
+  padding: 0.5rem 0.75rem;
+}

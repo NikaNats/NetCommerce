@@ -57,6 +57,7 @@ public static class EndpointRegistrationExtensions
         new AuthEndpoints().MapEndpoints(app, versionSet);
 
         // Admin - Operational Recovery, Finance Management, and DLQ
+        new AdminShopEndpoints().MapEndpoints(app, versionSet);
         new AdminFinanceEndpoints().MapEndpoints(app, versionSet);
         new AdminOrderRecoveryEndpoints().MapEndpoints(app, versionSet);
         new AdminDlqEndpoints().MapEndpoints(app, versionSet);

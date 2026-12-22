@@ -12,6 +12,7 @@ using NetCommerce.Catalog.Application.Categories.Commands;
 using NetCommerce.Catalog.Application.Products.DTOs;
 using NetCommerce.Catalog.Application.Products.Commands;
 using NetCommerce.Ordering.Application.Orders.Commands;
+using NetCommerce.Ordering.Application.Orders.Queries;
 using NetCommerce.Ordering.Domain.Orders;
 using NetCommerce.Ordering.Application.Sagas;
 using NetCommerce.Basket.Application;
@@ -83,6 +84,13 @@ namespace NetCommerce.Api.Serialization;
 // unlisted DTO throws at runtime rather than failing to build. The storefront calls
 // this on load, on every reconnect, and every 15s.
 [JsonSerializable(typeof(OrderResponse))]
+[JsonSerializable(typeof(PaginatedResponse<OrderSummaryDto>))]
+[JsonSerializable(typeof(OrderQuoteDto))]
+[JsonSerializable(typeof(OrderQuoteRequest))]
+[JsonSerializable(typeof(AdminOrderDetailsDto))]
+[JsonSerializable(typeof(ShipOrderRequest))]
+[JsonSerializable(typeof(CancelOrderRequest))]
+[JsonSerializable(typeof(RefundOrderRequest))]
 [JsonSerializable(typeof(AddProductImageResponse))]
 [JsonSerializable(typeof(CancelOrderResponse))]
 [JsonSerializable(typeof(WebhookEventResponse))]

@@ -8,6 +8,7 @@ using NetCommerce.Catalog.Domain.Products;
 using NetCommerce.Catalog.Infrastructure.Persistence.Repositories;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Integration.Tests.Fixtures;
+using NetCommerce.Kernel.Application;
 using NetCommerce.Kernel.Core.Domain;
 using NetCommerce.Kernel.Core.Results;
 using NetCommerce.Ordering.Application.Orders.Commands;
@@ -90,6 +91,17 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
             "pm_card_visa",
             idempotencyKey);
 
+        // The customer sees the full price first, and is charged exactly that.
+        var quote = await bus.InvokeAsync<Result<OrderQuoteDto>>(
+            new GetOrderQuoteQuery(customerId, checkout.Items, "GE"));
+        quote.Value.ShouldBe(new OrderQuoteDto(5m, 1.80m, 0m, 26.80m, "GEL"));
+
+        var outdatedTotal = await bus.InvokeAsync<Result<Guid>>(
+            checkout with { IdempotencyKey = $"{idempotencyKey}-old", ExpectedTotal = 20m });
+        outdatedTotal.IsSuccess.ShouldBeFalse();
+        outdatedTotal.Error.Code.ShouldContain("Conflict");
+
+        checkout = checkout with { ExpectedTotal = quote.Value.TotalAmount };
         var created = await bus.InvokeAsync<Result<Guid>>(checkout);
         created.IsSuccess.ShouldBeTrue();
         var retried = await bus.InvokeAsync<Result<Guid>>(checkout with { });
@@ -115,6 +127,31 @@ public sealed class StorefrontJourneyTests(IntegrationTestFixture fixture) : Int
             new GetOrderByIdQuery(created.Value, Guid.NewGuid()));
         stranger.IsSuccess.ShouldBeFalse();
         stranger.Error.Code.ShouldContain("Forbidden");
+
+        read.Value.ShippingAmount.ShouldBe(5m);
+        var boughtLine = read.Value.Items.ShouldHaveSingleItem();
+        boughtLine.Title.ShouldBe("Apple");
+        boughtLine.Quantity.ShouldBe(2);
+
+        // ── HISTORY: only the caller's own orders ───────────────────────────
+        var history = await bus.InvokeAsync<Result<PagedResult<OrderSummaryDto>>>(
+            new GetCustomerOrdersQuery(customerId));
+        history.IsSuccess.ShouldBeTrue();
+        history.Value.TotalCount.ShouldBe(1);
+        var row = history.Value.Items.ShouldHaveSingleItem();
+        row.Id.ShouldBe(created.Value);
+        row.TotalAmount.ShouldBe(26.80m);
+        row.Currency.ShouldBe("GEL");
+        row.ItemCount.ShouldBe(2);
+
+        var strangerHistory = await bus.InvokeAsync<Result<PagedResult<OrderSummaryDto>>>(
+            new GetCustomerOrdersQuery(Guid.NewGuid()));
+        strangerHistory.Value.Items.ShouldBeEmpty();
+
+        var pastTheEnd = await bus.InvokeAsync<Result<PagedResult<OrderSummaryDto>>>(
+            new GetCustomerOrdersQuery(customerId, int.MaxValue, 100));
+        pastTheEnd.IsSuccess.ShouldBeTrue();
+        pastTheEnd.Value.Items.ShouldBeEmpty();
 
         // ── CANCEL: owner lookup then cancel, then no double-cancel ─────────
         var owner = await bus.InvokeAsync<Result<Guid>>(new GetOrderOwnerQuery(created.Value));

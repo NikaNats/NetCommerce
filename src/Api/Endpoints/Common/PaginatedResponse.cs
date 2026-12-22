@@ -1,3 +1,5 @@
+using NetCommerce.Kernel.Application;
+
 namespace NetCommerce.Api.Endpoints.Common;
 
 /// <summary>
@@ -15,6 +17,10 @@ public sealed record PaginatedResponse<T>
     ///     Pagination metadata.
     /// </summary>
     public required PaginationMetadata Pagination { get; init; }
+
+    /// <summary>Wraps a page returned by a query handler.</summary>
+    public static PaginatedResponse<T> From(PagedResult<T> page) =>
+        Create(page.Items, page.PageNumber, page.PageSize, page.TotalCount);
 
     /// <summary>
     ///     Creates a paginated response.

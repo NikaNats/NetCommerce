@@ -13,6 +13,8 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
 {
     public const int MaxEmailLength = 320;
     public const int MaxCustomerNameLength = 200;
+    public const int MaxCarrierLength = 100;
+    public const int MaxTrackingNumberLength = 100;
     private const int MaxNotesLength = 1000;
     private const int MaxCancellationReasonLength = 500;
 
@@ -35,6 +37,13 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     public DateTime? ShippedAt { get; private set; }
     public DateTime? DeliveredAt { get; private set; }
     public DateTime? CancelledAt { get; private set; }
+
+    /// <summary>When the money went back after the parcel had already left (a return).</summary>
+    public DateTime? RefundedAt { get; private set; }
+
+    /// <summary>Who carries the parcel, and the number the customer follows it with.</summary>
+    public string? Carrier { get; private set; }
+    public string? TrackingNumber { get; private set; }
     public string? CancellationReason { get; private set; }
     public string? Notes { get; private set; }
 
@@ -397,13 +406,15 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
     /// <summary>
     ///     Marks a paid order as shipped.
     /// </summary>
-    public void MarkAsShipped(string? trackingNumber = null)
+    public void MarkAsShipped(string? trackingNumber = null, string? carrier = null)
     {
         if (Status != OrderStatus.Paid)
             throw new InvalidOperationException($"Cannot mark as shipped. Current status: {Status}");
 
         Status = OrderStatus.Shipped;
         ShippedAt = DateTime.UtcNow;
+        TrackingNumber = trackingNumber;
+        Carrier = carrier;
 
         RaiseDomainEvent(new OrderShippedDomainEvent(Id, trackingNumber));
     }
@@ -420,6 +431,18 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         DeliveredAt = DateTime.UtcNow;
 
         RaiseDomainEvent(new OrderDeliveredDomainEvent(Id));
+    }
+
+    /// <summary>
+    ///     Records that a shipped or delivered order was refunded in full. The status stays:
+    ///     the parcel did go out. Orders that have not shipped are cancelled instead.
+    /// </summary>
+    public void MarkAsRefunded()
+    {
+        if (Status is not (OrderStatus.Shipped or OrderStatus.Delivered))
+            throw new InvalidOperationException($"Only shipped or delivered orders can be refunded. Current status: {Status}");
+
+        RefundedAt ??= DateTime.UtcNow;
     }
 
     /// <summary>

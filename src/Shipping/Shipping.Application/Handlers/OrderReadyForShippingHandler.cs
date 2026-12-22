@@ -29,9 +29,10 @@ public sealed class OrderReadyForShippingHandler
     ///     Handles the OrderReadyForShipping event.
     ///     Creates a shipping label via the courier adapter and publishes
     ///     either a ShipmentCreatedIntegrationEvent or ShipmentCreationFailedEvent.
+    ///     Returns nothing when the shop ships by hand.
     ///     Wolverine handles retries automatically via global error policy.
     /// </summary>
-    public async Task<object> Handle(
+    public async Task<object?> Handle(
         OrderReadyForShipping @event,
         CancellationToken cancellationToken)
     {
@@ -39,6 +40,12 @@ public sealed class OrderReadyForShippingHandler
             "Processing OrderReadyForShipping for Order {OrderId} ({OrderNumber})",
             @event.OrderId,
             @event.OrderNumber);
+
+        if (_shippingService.ShipsManually)
+        {
+            _logger.LogInformation("Order {OrderId} waits for the shop to ship it by hand.", @event.OrderId);
+            return null;
+        }
 
         try
         {
