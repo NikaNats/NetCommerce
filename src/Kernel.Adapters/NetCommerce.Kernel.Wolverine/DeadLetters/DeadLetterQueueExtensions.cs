@@ -32,8 +32,8 @@ public static class DeadLetterQueueExtensions
     ///
     ///     <para>
     ///     <b>Metrics exposed:</b>
-    ///     - wolverine_dlq_new_messages_total
-    ///     - wolverine_dlq_message_age_seconds
+    ///     - wolverine_dlq_message_count
+    ///     - wolverine_dlq_oldest_message_age_seconds
     ///     </para>
     /// </summary>
     public static IServiceCollection AddDeadLetterQueueMonitor(

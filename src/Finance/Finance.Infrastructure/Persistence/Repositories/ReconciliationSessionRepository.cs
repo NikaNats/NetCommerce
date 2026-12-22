@@ -15,7 +15,11 @@ public class ReconciliationSessionRepository : BaseRepository<ReconciliationSess
     {
         return await DbSet
             .Include(s => s.Discrepancies)
-            .FirstOrDefaultAsync(s => s.CalculatedForDate == date.Date, cancellationToken);
+            .Where(s => s.CalculatedForDate == date.Date)
+            // A date that failed and then ran again has several sessions. The completed one counts.
+            .OrderByDescending(s => s.Status == ReconciliationStatus.Matched || s.Status == ReconciliationStatus.Mismatched)
+            .ThenByDescending(s => s.StartedAt)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<ReconciliationSession>> GetSessionsInDateRangeAsync(

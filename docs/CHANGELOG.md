@@ -2,6 +2,26 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — Audit Fixes
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **`AllowedHosts` needs the internal API name** that the storefront uses in `API_BASE_URL`, next to the public host. Without it the API answers the storefront with 400.
+- **The tax table is no longer acknowledged in `configmap.yaml`.** The API refuses to start in Production until finance has checked the rates and `Ordering__Tax__AcknowledgedInProduction` is `"true"`.
+- **`Finance__Alerting__FinanceAlertEmail` has no default.** It used to be an address at `company.com`. Set it, or payment alerts reach only the log.
+- **Alerts on `wolverine_dlq_new_messages_total` or `wolverine_dlq_message_age_seconds`** must move to `wolverine_dlq_message_count` and `wolverine_dlq_oldest_message_age_seconds`. The old ones were never exported.
+
+### Fixed
+- **All shoppers shared one rate limit (critical).** Every storefront call came from one address, so the whole shop had 100 requests and 5 sign-ins or refreshes a minute. Limits are now per user, or per visitor address before sign-in. See `SECURITY.md` → Rate Limiting.
+- **No release could be published.** The release check refused its own manifests. Pull requests now run the same check.
+- **Failed messages were invisible.** The dead letter monitor and the admin list asked for columns that do not exist. They now also have tests against the real table.
+- **Our own metrics were never exported**, among them the count of orders that need a person.
+- **A failed reconciliation was logged as a success** and not repeated. It is now an error, and the date runs again every day within `CatchUpDays`.
+- **Timed-out POST requests were sent again**, which could print a second courier label or send a second email. Only GET and other safe requests are retried.
+- Error texts from .NET, EF Core and Npgsql no longer reach the caller, only our own.
+- The buyer's email address is no longer written to the log.
+
 ## Release Hardening — Prices, Coupons, Language and Errors
 
 **Status:** Complete

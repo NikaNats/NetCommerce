@@ -28,7 +28,7 @@ public sealed class DeadLetterEnvelopeRepository
 
     /// <summary>
     ///     Lists dead-lettered messages with optional type-prefix filtering.
-    ///     Results are ordered by timestamp DESC (newest failures first).
+    ///     Newest messages first.
     /// </summary>
     public async Task<IReadOnlyList<DeadLetterEnvelope>> ListAsync(
         int limit = 50,
@@ -41,17 +41,17 @@ public sealed class DeadLetterEnvelopeRepository
 
         // Const SQL strings satisfy CA2100 (no user input in query structure)
         const string filteredSql = """
-            SELECT id, message_type, explanation, timestamp, replayable
+            SELECT id, message_type, exception_type, exception_message, sent_at, replayable
             FROM wolverine.wolverine_dead_letters
             WHERE message_type ILIKE $1
-            ORDER BY timestamp DESC
+            ORDER BY sent_at DESC
             LIMIT $2 OFFSET $3
             """;
 
         const string unfilteredSql = """
-            SELECT id, message_type, explanation, timestamp, replayable
+            SELECT id, message_type, exception_type, exception_message, sent_at, replayable
             FROM wolverine.wolverine_dead_letters
-            ORDER BY timestamp DESC
+            ORDER BY sent_at DESC
             LIMIT $1 OFFSET $2
             """;
 
@@ -81,14 +81,17 @@ public sealed class DeadLetterEnvelopeRepository
                 results.Add(new DeadLetterEnvelope(
                     reader.GetGuid(0),
                     reader.GetString(1),
-                    reader.IsDBNull(2) ? null : reader.GetString(2),
-                    DateTime.SpecifyKind(reader.GetDateTime(3), DateTimeKind.Utc),
-                    reader.GetBoolean(4)));
+                    Explain(reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3)),
+                    reader.IsDBNull(4) ? DateTime.MinValue : reader.GetDateTime(4).ToUniversalTime(),
+                    !reader.IsDBNull(5) && reader.GetBoolean(5)));
             }
 
             return results;
         }
     }
+
+    private static string? Explain(string? exceptionType, string? exceptionMessage) =>
+        string.IsNullOrEmpty(exceptionType) ? exceptionMessage : $"{exceptionType}: {exceptionMessage}";
 
     /// <summary>
     ///     Returns the total count of dead-lettered messages, optionally filtered by type.
@@ -188,7 +191,7 @@ public sealed class DeadLetterEnvelopeRepository
             SET replayable = true
             WHERE id IN (
                 SELECT id FROM wolverine.wolverine_dead_letters
-                WHERE replayable = false AND message_type ILIKE $1
+                WHERE replayable IS NOT TRUE AND message_type ILIKE $1
                 LIMIT $2
             )
             """;
@@ -198,7 +201,7 @@ public sealed class DeadLetterEnvelopeRepository
             SET replayable = true
             WHERE id IN (
                 SELECT id FROM wolverine.wolverine_dead_letters
-                WHERE replayable = false
+                WHERE replayable IS NOT TRUE
                 LIMIT $1
             )
             """;

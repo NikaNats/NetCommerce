@@ -232,7 +232,7 @@ public record CriticalFinancialAlert(
     "Alerting": {
       "DiscrepancyAlertThreshold": 100.00,
       "SendEmailAlerts": true,
-      "FinanceAlertEmail": "finance-alerts@company.com",
+      "FinanceAlertEmail": "finance@your-company.example",
       "PagerDutyRoutingKey": "your-pagerduty-routing-key"
     }
   }
@@ -243,7 +243,7 @@ public record CriticalFinancialAlert(
 |---|---|---|
 | `DiscrepancyAlertThreshold` | `$100.00` | Amount above which mismatches trigger alerts |
 | `SendEmailAlerts` | `true` | Enable email notifications |
-| `FinanceAlertEmail` | `finance-alerts@company.com` | Alert recipient |
+| `FinanceAlertEmail` | none, must be set | Alert recipient |
 | `PagerDutyRoutingKey` | — | PagerDuty Events API routing key |
 
 ## Discrepancy Resolution

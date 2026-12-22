@@ -76,7 +76,7 @@ Authentication endpoints:
 - `POST /api/v1/auth/logout` — Server-side logout (revokes tokens)
 - `GET /api/v1/auth/me` — Current user profile
 
-All auth endpoints are rate-limited with the `AuthStrict` policy (5 requests/minute per IP).
+All auth endpoints are rate-limited with the `AuthStrict` policy (20 requests/minute per visitor address) for the code exchange, and `AuthSession` (60 requests/minute) for refresh, revoke and logout.
 
 ## Authorization
 
@@ -175,11 +175,20 @@ PII fields are annotated with `[Pii]` attribute and automatically encrypted/decr
 
 | Policy | Type | Limit | Window | Usage |
 |---|---|---|---|---|
-| **Global** | Fixed Window | 100 req/min per IP | 1 min | All endpoints |
-| `AuthStrict` | Fixed Window | 5 req/min per IP | 1 min | Auth endpoints |
+| **Global** | Fixed Window | 100 req/min per user, or per IP before sign-in | 1 min | All endpoints |
+| **Global**, own servers | Fixed Window | 3000 req/min per server | 1 min | Anonymous calls from a private address: the storefront's cached catalog reads, health probes |
+| `AuthStrict` | Fixed Window | 20 req/min per IP | 1 min | Code exchange at sign-in |
+| `AuthSession` | Fixed Window | 60 req/min per IP | 1 min | Refresh, revoke, logout |
 | `Webhook` | Fixed Window | 1000 req/min (pooled) | 1 min | Stripe webhooks |
 | `PerUser` | Token Bucket | 60 burst, 10/10s refill | — | Basket, orders |
 | `AdminStrict` | Fixed Window | 10 req/min per admin | 1 min | DLQ, finance, recovery |
+
+### Whose limit it is
+
+The limiter runs after authentication, so a signed-in user is counted by user id. Before sign-in it counts by IP address. The storefront calls the API from one server, so it passes the visitor's address in `X-Forwarded-For`. The API believes that header only from `ForwardedHeaders__KnownNetworks`.
+
+- The reverse proxy must add the visitor's address to `X-Forwarded-For`. Without it, visitors are counted together.
+- `TRUSTED_PROXY_HOPS` (storefront, default 1) is the number of proxies in front of it. Set it to 2 when a CDN stands before the reverse proxy.
 
 ### Rate Limit Response
 

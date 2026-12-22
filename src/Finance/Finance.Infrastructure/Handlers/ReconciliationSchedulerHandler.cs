@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NetCommerce.Finance.Application.Commands;
 using NetCommerce.Finance.Application.Services;
+using NetCommerce.Finance.Domain.Reconciliation;
 using NetCommerce.Finance.Infrastructure.Persistence;
 using Wolverine.Attributes;
 
@@ -41,8 +42,20 @@ public static class ReconciliationSchedulerHandler
                 await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({lockKey})", cancellationToken);
             }
 
-            await engine.ReconcileDailyAsync(command.Date, cancellationToken);
-            logger.LogInformation("Daily reconciliation completed successfully for {Date}", command.Date);
+            var session = await engine.ReconcileDailyAsync(command.Date, cancellationToken);
+
+            // The engine records a failed run instead of throwing, so that the audit trail is kept.
+            if (session.Status == ReconciliationStatus.Failed)
+            {
+                logger.LogError(
+                    "Daily reconciliation for {Date:yyyy-MM-dd} FAILED: payments of that day are not checked. " +
+                    "The scheduler tries the date again on its next daily run.",
+                    command.Date);
+                return;
+            }
+
+            logger.LogInformation(
+                "Daily reconciliation for {Date:yyyy-MM-dd} finished with status {Status}", command.Date, session.Status);
         }
         catch (Exception ex)
         {

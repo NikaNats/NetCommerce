@@ -23,7 +23,7 @@ namespace NetCommerce.Finance.Infrastructure.Handlers;
 ///     <para>
 ///     <b>Alert Channels:</b>
 ///     1. PagerDuty — Real-time on-call alerting with escalation
-///     2. Email to finance-alerts distribution list
+///     2. Email to FinanceAlertEmail, when set
 ///     3. CRITICAL log level for SIEM/alerting integration (Datadog, Seq, etc.)
 ///     4. Audit log entry for compliance
 ///     </para>
@@ -97,11 +97,17 @@ public static class CriticalFinancialAlertHandler
         // ═══════════════════════════════════════════════════════════════════════════
         // 4. EMAIL NOTIFICATION: Finance Team Alert
         // ═══════════════════════════════════════════════════════════════════════════
-        if (options.SendEmailAlerts)
+        if (options.SendEmailAlerts && string.IsNullOrWhiteSpace(options.FinanceAlertEmail))
+        {
+            logger.LogError(
+                "Finance:Alerting:FinanceAlertEmail is not set: the alert for {ExternalTxnId} was not emailed to anyone.",
+                alert.ExternalTransactionId);
+        }
+        else if (options.SendEmailAlerts)
         {
             await SendEmailAlertAsync(
                 emailProvider,
-                options.FinanceAlertEmail,
+                options.FinanceAlertEmail!,
                 alert,
                 logger,
                 cancellationToken);

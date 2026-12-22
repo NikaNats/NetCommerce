@@ -8,9 +8,10 @@ metadata:
   namespace: netcommerce
 data:
   ASPNETCORE_ENVIRONMENT: "Production"
-  # Host header allowlist (must match the ingress hosts below; the app default in
-  # appsettings.json is localhost-only and would reject public traffic).
-  AllowedHosts: "api.example.com"
+  # Host header allowlist: the public API host, and the internal Service name that the
+  # storefront (API_BASE_URL) and the health probes use. The app default in
+  # appsettings.json is localhost-only and would reject both.
+  AllowedHosts: "api.example.com;netcommerce-api"
   # First origin is the primary storefront (StrictSameOrigin policy uses it).
   Cors__AllowedOrigins__0: "https://shop.example.com"
   # VPC CIDRs of the ingress path; the app trusts X-Forwarded-For/Proto from these only.
@@ -32,8 +33,8 @@ data:
   GracePeriod__GracePeriodMinutes: "5"
   ReservationCleanup__Enabled: "true"
   # Finance review of the tax table. The API refuses to start in Production until this
-  # is set (TaxTableOptionsValidator). Set it only after the review is done.
-  Ordering__Tax__AcknowledgedInProduction: "true"
+  # is "true" (TaxTableOptionsValidator). Change it only after the review is done.
+  Ordering__Tax__AcknowledgedInProduction: "false"
   # No coupons exist unless you add them. After finance approves a code, add both lines
   # (0.10 = 10% off); the API refuses to start with coupons that are not acknowledged:
   # Ordering__Promotions__Coupons__SPRING10: "0.10"

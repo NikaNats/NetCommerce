@@ -153,6 +153,20 @@ for (const v of [
   check(`${v} reaches the web container`, supplies(v));
 }
 
+console.log('\n=== the API accepts the hosts that call it ===');
+// AllowedHosts rejects any other Host header with 400: a missing internal name takes
+// the whole storefront down, and a probe without a Host header sends the pod IP.
+const allowedHosts = (configMap.match(/^\s{2}AllowedHosts:\s*"([^"]*)"/m)?.[1] ?? '').split(';');
+const internalHost = new URL(secrets.match(/API_BASE_URL:\s*"([^"]+)"/)[1]).hostname;
+check(`AllowedHosts includes the storefront's API host (${internalHost})`, allowedHosts.includes(internalHost));
+
+const probes = apiDeployment.match(/httpGet:/g)?.length ?? 0;
+const probeHosts = [...apiDeployment.matchAll(/- name: Host\s*\n\s*value: (\S+)/g)].map((m) => m[1]);
+check(
+  'every API probe sends an allowed Host header',
+  probes > 0 && probeHosts.length === probes && probeHosts.every((h) => allowedHosts.includes(h)),
+);
+
 console.log('\n=== no shadowed configuration ===');
 // `env:` takes precedence over `envFrom`, so a value defined in BOTH is silently
 // overridden by the Deployment. That is how the ConfigMap I briefly added would

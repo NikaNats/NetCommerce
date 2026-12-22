@@ -24,9 +24,10 @@ public sealed class DailyReconciliationOptions
     public int RunAtUtcHour { get; set; } = 3;
 
     /// <summary>
-    ///     On startup, days back that are (re)queued so a run missed while the
-    ///     service was down is caught up. The engine skips dates that already
-    ///     have a completed session, so this is safe to repeat.
+    ///     On startup and on every daily run, days back that are (re)queued, so that a
+    ///     run that failed or was missed while the service was down is caught up. The
+    ///     engine skips dates that already have a completed session, so this is safe to
+    ///     repeat.
     /// </summary>
     public int CatchUpDays { get; set; } = 3;
 }
@@ -77,10 +78,8 @@ public sealed class DailyReconciliationScheduler : BackgroundService
             // Let the host (and Wolverine's durability agent) finish starting.
             await Task.Delay(TimeSpan.FromMinutes(1), _timeProvider, stoppingToken);
 
-            var today = _timeProvider.GetUtcNow().UtcDateTime.Date;
             var catchUp = Math.Clamp(options.CatchUpDays, 1, 31);
-            for (var daysBack = catchUp; daysBack >= 1; daysBack--)
-                await QueueAsync(today.AddDays(-daysBack), stoppingToken);
+            await QueueDaysBeforeAsync(_timeProvider.GetUtcNow().UtcDateTime.Date, catchUp, stoppingToken);
 
             while (!stoppingToken.IsCancellationRequested)
             {
@@ -88,7 +87,7 @@ public sealed class DailyReconciliationScheduler : BackgroundService
                 var nextRun = NextRunUtc(now, options.RunAtUtcHour);
                 await Task.Delay(nextRun - now, _timeProvider, stoppingToken);
 
-                await QueueAsync(nextRun.Date.AddDays(-1), stoppingToken);
+                await QueueDaysBeforeAsync(nextRun.Date, catchUp, stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -102,6 +101,12 @@ public sealed class DailyReconciliationScheduler : BackgroundService
         var hour = Math.Clamp(runAtUtcHour, 0, 23);
         var candidate = nowUtc.Date.AddHours(hour);
         return candidate > nowUtc ? candidate : candidate.AddDays(1);
+    }
+
+    private async Task QueueDaysBeforeAsync(DateTime today, int days, CancellationToken ct)
+    {
+        for (var daysBack = days; daysBack >= 1; daysBack--)
+            await QueueAsync(today.AddDays(-daysBack), ct);
     }
 
     private async Task QueueAsync(DateTime businessDate, CancellationToken ct)

@@ -18,6 +18,9 @@ namespace NetCommerce.Api.Extensions;
 
 public static partial class ServiceCollectionExtensions
 {
+    /// <summary>Requests per minute for each of our own servers (see IsInternalCaller).</summary>
+    private const int InternalCallerPermitsPerMinute = 3000;
+
     /// <summary>
     ///     Add API services for Minimal API (no controllers).
     /// </summary>
@@ -86,23 +89,29 @@ public static partial class ServiceCollectionExtensions
         // Do NOT trust X-Forwarded-For directly; KnownNetworks/KnownProxies must be allow-listed.
         services.AddRateLimiter(options =>
         {
-            // Global rate limit: 100 requests per minute per partition (user-or-IP aware)
+            // Global rate limit: 100 requests per minute for each signed-in user or, before
+            // sign-in, each IP address. The storefront server gets its own, larger budget:
+            // its cached catalog reads carry no visitor address (see client.server.ts), so
+            // with the normal limit all shoppers together would share 100 requests.
             options.GlobalLimiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(
                 httpContext =>
                 {
+                    var isInternal = httpContext.IsInternalCaller();
                     var partitionKey = httpContext.GetRateLimitPartitionKey();
                     return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-                        partitionKey,
+                        isInternal ? $"internal:{partitionKey}" : partitionKey,
                         _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
                         {
-                            PermitLimit = 100,
+                            PermitLimit = isInternal ? InternalCallerPermitsPerMinute : 100,
                             Window = TimeSpan.FromMinutes(1),
                             QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
                             QueueLimit = 10
                         });
                 });
 
-            // Strict policy for authentication endpoints (5 attempts per minute)
+            // Code exchange at sign-in. Passwords are typed at Keycloak, which has its own
+            // brute-force protection, so this only bounds abuse of the endpoint. Mobile
+            // operators put many customers behind one IP address: keep room for them.
             options.AddPolicy("AuthStrict", httpContext =>
             {
                 var partitionKey = httpContext.GetRateLimitPartitionKey();
@@ -110,12 +119,25 @@ public static partial class ServiceCollectionExtensions
                     partitionKey,
                     _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
                     {
-                        PermitLimit = 5,
+                        PermitLimit = 20,
                         Window = TimeSpan.FromMinutes(1),
                         QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
                         QueueLimit = 2
                     });
             });
+
+            // Refresh, revoke and logout. A signed-in shopper refreshes every few minutes
+            // without doing anything, and the caller must already hold a refresh token.
+            options.AddPolicy("AuthSession", httpContext =>
+                System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                    httpContext.GetRateLimitPartitionKey(),
+                    _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 60,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 5
+                    }));
 
             // Webhook policy (higher limit for Stripe callbacks)
             options.AddPolicy("Webhook", httpContext =>
@@ -152,9 +174,8 @@ public static partial class ServiceCollectionExtensions
             // Admin-specific strict rate limit: Lower limits for destructive admin operations
             options.AddPolicy("AdminStrict", httpContext =>
             {
-                var userId = httpContext.User.FindFirst("sub")?.Value ?? "unknown-admin";
                 return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-                    $"admin:{userId}",
+                    $"admin:{httpContext.GetRateLimitPartitionKey()}",
                     _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 10,

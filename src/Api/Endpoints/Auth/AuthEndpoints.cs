@@ -53,7 +53,7 @@ public class AuthEndpoints : IEndpointGroup
             .Produces<TokenResponse>(StatusCodes.Status200OK)
             .Produces<AuthErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status429TooManyRequests)
-            .RequireRateLimiting("AuthStrict")
+            .RequireRateLimiting("AuthSession")
             .AllowAnonymous();
 
         group.MapPost("/revoke", TokenHandlers.RevokeToken)
@@ -65,7 +65,7 @@ public class AuthEndpoints : IEndpointGroup
                 "Per RFC 7009, the response is always 200 (idempotent).")
             .Produces(StatusCodes.Status200OK)
             .Produces<AuthErrorResponse>(StatusCodes.Status400BadRequest)
-            .RequireRateLimiting("AuthStrict")
+            .RequireRateLimiting("AuthSession")
             .AllowAnonymous();
 
         group.MapPost("/logout", TokenHandlers.Logout)
@@ -76,7 +76,7 @@ public class AuthEndpoints : IEndpointGroup
                 "All tokens in the session are invalidated.")
             .Produces(StatusCodes.Status204NoContent)
             .Produces<AuthErrorResponse>(StatusCodes.Status400BadRequest)
-            .RequireRateLimiting("AuthStrict")
+            .RequireRateLimiting("AuthSession")
             .AllowAnonymous();
 
         group.MapGet("/session", SessionHandlers.GetSessionInfo)

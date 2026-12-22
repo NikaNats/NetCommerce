@@ -28,20 +28,20 @@ namespace NetCommerce.Kernel.Wolverine.DeadLetters;
 ///     <b>Metrics Exposed:</b>
 ///     - wolverine_dlq_message_count: Current count of dead-lettered messages
 ///     - wolverine_dlq_oldest_message_age_seconds: Age of oldest message in DLQ
-///     - wolverine_dlq_messages_by_type: Breakdown by message type
+///     Both are gauges of the last check, so they are right after a restart and on every replica.
 ///     </para>
 /// </summary>
 public sealed class DeadLetterQueueMonitor : BackgroundService, IHealthCheck
 {
+    public const string MeterName = "NetCommerce.Wolverine.DeadLetters";
+
     private readonly ILogger<DeadLetterQueueMonitor> _logger;
     private readonly DeadLetterQueueMonitorOptions _options;
     private readonly string _connectionString;
     private readonly Meter _meter;
-    private readonly Counter<long> _newDeadLettersCounter;
-    private readonly Histogram<double> _messageAgeHistogram;
 
     // Cached state for health checks
-    private DeadLetterQueueState _lastState = new();
+    private volatile DeadLetterQueueState _lastState = new();
     private DateTime _lastCheckTime = DateTime.MinValue;
 
     public DeadLetterQueueMonitor(
@@ -54,17 +54,19 @@ public sealed class DeadLetterQueueMonitor : BackgroundService, IHealthCheck
             ?? throw new InvalidOperationException("ConnectionString is required for DeadLetterQueueMonitor");
 
         // Initialize OpenTelemetry metrics
-        _meter = new Meter("NetCommerce.Wolverine.DeadLetters", "1.0.0");
+        _meter = new Meter(MeterName, "1.0.0");
 
-        _newDeadLettersCounter = _meter.CreateCounter<long>(
-            "wolverine_dlq_new_messages_total",
-            "messages",
-            "Total number of new dead-lettered messages since startup");
+        _meter.CreateObservableGauge(
+            "wolverine_dlq_message_count",
+            () => _lastState.TotalCount,
+            "{messages}",
+            "Messages in the dead letter queue at the last check");
 
-        _messageAgeHistogram = _meter.CreateHistogram<double>(
-            "wolverine_dlq_message_age_seconds",
-            "seconds",
-            "Age distribution of messages in the dead letter queue");
+        _meter.CreateObservableGauge(
+            "wolverine_dlq_oldest_message_age_seconds",
+            () => _lastState.OldestMessageAge.TotalSeconds,
+            "s",
+            "Age of the oldest message in the dead letter queue at the last check");
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -81,8 +83,6 @@ public sealed class DeadLetterQueueMonitor : BackgroundService, IHealthCheck
             try
             {
                 var state = await CheckDeadLetterQueueAsync(stoppingToken);
-                _lastState = state;
-                _lastCheckTime = DateTime.UtcNow;
 
                 // Log summary
                 LogSummary(state);
@@ -108,7 +108,8 @@ public sealed class DeadLetterQueueMonitor : BackgroundService, IHealthCheck
         }
     }
 
-    private async Task<DeadLetterQueueState> CheckDeadLetterQueueAsync(CancellationToken cancellationToken)
+    /// <summary>Reads the queue once and keeps the result for the metrics and the health check.</summary>
+    public async Task<DeadLetterQueueState> CheckDeadLetterQueueAsync(CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
@@ -119,8 +120,7 @@ public sealed class DeadLetterQueueMonitor : BackgroundService, IHealthCheck
         const string countQuery = """
             SELECT
                 COUNT(*) as total_count,
-                MIN(timestamp) as oldest_timestamp,
-                MAX(timestamp) as newest_timestamp
+                MIN(sent_at) as oldest_sent_at
             FROM wolverine.wolverine_dead_letters
             """;
 
@@ -132,9 +132,7 @@ public sealed class DeadLetterQueueMonitor : BackgroundService, IHealthCheck
                 state.TotalCount = reader.GetInt64(0);
                 if (!await reader.IsDBNullAsync(1, cancellationToken))
                 {
-                    var oldestTimestamp = reader.GetDateTime(1);
-                    state.OldestMessageAge = DateTime.UtcNow - oldestTimestamp;
-                    _messageAgeHistogram.Record(state.OldestMessageAge.TotalSeconds);
+                    state.OldestMessageAge = DateTime.UtcNow - reader.GetDateTime(1).ToUniversalTime();
                 }
             }
         }
@@ -165,20 +163,17 @@ public sealed class DeadLetterQueueMonitor : BackgroundService, IHealthCheck
         const string recentQuery = """
             SELECT COUNT(*)
             FROM wolverine.wolverine_dead_letters
-            WHERE timestamp > NOW() - INTERVAL '1 hour'
+            WHERE sent_at > NOW() - INTERVAL '1 hour'
             """;
 
         await using (var cmd = new NpgsqlCommand(recentQuery, connection))
         {
             var recentCount = (long)(await cmd.ExecuteScalarAsync(cancellationToken) ?? 0L);
             state.RecentCount = recentCount;
-
-            if (recentCount > 0)
-            {
-                _newDeadLettersCounter.Add(recentCount);
-            }
         }
 
+        _lastState = state;
+        _lastCheckTime = DateTime.UtcNow;
         return state;
     }
 

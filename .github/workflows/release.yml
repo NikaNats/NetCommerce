@@ -5,9 +5,10 @@ name: Release Images
 #
 # Zero-bypass guarantee: this workflow NEVER sets any of the test/mock escape
 # hatches (Stripe__AllowTestModeInProduction, Couriers__AllowMockInProduction,
-# *AcknowledgedInProduction, AllowInMemoryInProduction). Those exist only in
-# native-aot-verification.yml for CI smoke. If a future edit adds one here,
-# the "forbidden env" step below fails the run.
+# AllowInMemoryInProduction). Those exist only in native-aot-verification.yml for
+# CI smoke. If a future edit adds one here, scripts/check-release-flags.sh fails the
+# run. Pull requests run the same script, so a release cannot be the first to find out.
+# Ordering__Tax__AcknowledgedInProduction is not a bypass: it records finance's review.
 #
 # Secrets and prod URLs come from the GitHub Environment named "production"
 # (configure: repository Settings -> Environments -> production):
@@ -53,19 +54,7 @@ jobs:
         run: node tools/keycloak/build-prod-realm.mjs
 
       - name: Forbidden bypass env scan
-        run: |
-          # This workflow documents the flags in its header comments and names them in
-          # this very command, so scanning release.yml raw matches itself and fails every
-          # release. Scan only its non-comment, non-scan lines; scan infra/ in full.
-          pattern="AllowTestModeInProduction|AllowMockInProduction|AcknowledgedInProduction|AllowInMemoryInProduction"
-          hits=$(grep -RInE "$pattern" infra/ || true)
-          hits="$hits$(grep -nE "$pattern" .github/workflows/release.yml | grep -vE '^[0-9]+:[[:space:]]*#' | grep -vE 'pattern=' || true)"
-          if [ -n "$hits" ]; then
-            echo "$hits"
-            echo "FAIL: test/mock bypass flags must never appear in release artifacts."
-            exit 1
-          fi
-          echo "No bypass flags in release path."
+        run: bash scripts/check-release-flags.sh
 
       - name: Required production vars present
         env:

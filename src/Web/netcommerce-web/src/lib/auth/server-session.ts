@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 
+import { visitorAddressHeaders } from '@/lib/api/visitor-address';
 import { readConfig } from '@/lib/config';
 import { createTokenStore, type Session, type TokenStore } from '@/lib/auth/token-store';
 import { SESSION_COOKIE, newSessionId, readSessionId } from '@/lib/auth/session-cookie';
@@ -63,6 +64,13 @@ function sessionStore(): SessionStore {
   return getSessionStore();
 }
 
+function newTokenStore(): TokenStore {
+  return createTokenStore({
+    baseUrl: readConfig().apiBaseUrl,
+    requestHeaders: visitorAddressHeaders,
+  });
+}
+
 function isExpired(stored: StoredSession, now: number): boolean {
   return now - stored.createdAt >= SESSION_ABSOLUTE_TTL_MS;
 }
@@ -75,7 +83,7 @@ function isExpired(stored: StoredSession, now: number): boolean {
  * captured before a concurrent rotation.
  */
 function hydrate(stored: StoredSession): ServerSession {
-  const tokens = createTokenStore({ baseUrl: readConfig().apiBaseUrl });
+  const tokens = newTokenStore();
   const now = Date.now();
 
   // A registered-but-not-yet-exchanged session holds placeholder tokens. Feeding
@@ -104,7 +112,7 @@ function hydrate(stored: StoredSession): ServerSession {
 export async function registerSession(): Promise<ServerSession> {
   const now = Date.now();
   const id = newSessionId();
-  const tokens = createTokenStore({ baseUrl: readConfig().apiBaseUrl });
+  const tokens = newTokenStore();
 
   // No tokens yet: current() is null until the code exchange runs. The callback
   // route calls persistSession() immediately after adopting the real pair, and

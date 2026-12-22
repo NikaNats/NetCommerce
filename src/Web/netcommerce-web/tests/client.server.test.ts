@@ -15,6 +15,9 @@ vi.mock('@/lib/auth/server-session', () => ({
     sessionState.accessToken ? { id: 's1', tokens: { current: () => ({ accessToken: sessionState.accessToken }) } } : undefined,
 }));
 
+const incoming = new Headers();
+vi.mock('next/headers', () => ({ headers: async () => incoming }));
+
 vi.mock('@/lib/config', () => ({
   readConfig: () => ({
     apiBaseUrl: 'http://api',
@@ -75,6 +78,18 @@ describe('apiFetch', () => {
     expect(callInit(0).headers.get('X-Correlation-ID')).not.toBe(
       callInit(1).headers.get('X-Correlation-ID'),
     );
+  });
+
+  it('names the visitor, so shoppers do not share one rate limit', async () => {
+    incoming.set('x-forwarded-for', '203.0.113.9');
+    await apiFetch('/api/v1/basket');
+    expect(callInit().headers.get('X-Forwarded-For')).toBe('203.0.113.9');
+  });
+
+  it('leaves the visitor out of cached calls, whose cache key contains every header', async () => {
+    incoming.set('x-forwarded-for', '203.0.113.9');
+    await apiFetch('/api/v1/products', { next: { revalidate: 60 } });
+    expect(callInit().headers.has('X-Forwarded-For')).toBe(false);
   });
 
   it('never sends traceparent — the API does not consume it', async () => {

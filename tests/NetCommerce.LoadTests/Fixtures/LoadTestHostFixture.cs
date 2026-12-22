@@ -89,16 +89,14 @@ public sealed class LoadTestHostFixture : IAsyncLifetime
 
     /// <summary>
     ///     Request header selecting the virtual-user identity for the test auth scheme.
-    ///     Kept for audit realism (IUserContext attribution); it does NOT shard the global
-    ///     limiter, which evaluates pre-authentication (see VirtualClientIp).
+    ///     Without it, the user id comes from the virtual client IP (see VirtualClientIp).
     /// </summary>
     public const string LoadTestUserHeader = "X-LoadTest-User";
 
     /// <summary>
     ///     Distinct virtual-client IP for the X-Forwarded-For header, rotated per iteration.
-    ///     REQUIRED for load suites: the global limiter runs BEFORE authentication and keys
-    ///     loopback traffic into a single "unknown-proxy" 100-req/min bucket (verified: 291×
-    ///     429s with p50 50s). Rotating loopback-trusted XFF shards partitions exactly like
+    ///     REQUIRED for load suites: the global limiter allows each user 100 requests a minute, and
+    ///     the test auth scheme derives the user from this address. Rotating loopback-trusted XFF shards partitions exactly like
     ///     distinct prod clients behind a proxy. The fixture trusts 127.0.0.0/8 below so the
     ///     ForwardedHeaders middleware honors it.
     /// </summary>
@@ -222,7 +220,11 @@ public sealed class LoadTestHostFixture : IAsyncLifetime
             // user so rate-limit partitions shard realistically. Defaults to a single user.
             var userId = Request.Headers[LoadTestHostFixture.LoadTestUserHeader].ToString();
             if (string.IsNullOrWhiteSpace(userId))
-                userId = "load-test-user";
+            {
+                // The limiter counts signed-in users by id, so each virtual client is its own user.
+                var ip = Context.Connection.RemoteIpAddress;
+                userId = ip is null || System.Net.IPAddress.IsLoopback(ip) ? "load-test-user" : $"load-test-{ip}";
+            }
 
             var claims = new[]
             {

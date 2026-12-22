@@ -207,9 +207,9 @@ The request pipeline processes in this order:
 6. OpenAPI (development only)
 7. Enterprise web host (Kestrel hardening)
 8. HTTPS redirection
-9. Rate limiter
-10. CORS
-11. Authentication
+9. CORS
+10. Authentication
+11. Rate limiter
 12. Authorization
 13. Zero-trust token introspection middleware
 14. SignalR hub (`/api/messages`)

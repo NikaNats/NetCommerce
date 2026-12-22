@@ -35,8 +35,8 @@ public static class ShippingModule
         services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<CourierOptions>, CourierOptionsValidator>();
         services.AddOptions<CourierOptions>().ValidateOnStart();
 
-        // Courier REST clients (real mode). Resilience (retry, timeout,
-        // circuit breaker) comes from the ServiceDefaults HttpClient defaults.
+        // Courier REST clients (real mode). Resilience (timeout, circuit
+        // breaker, retry of GETs only) comes from the ServiceDefaults HttpClient defaults.
         services.AddHttpClient(DhlApiClient.HttpClientName);
         services.AddHttpClient(FedExApiClient.HttpClientName);
         services.AddSingleton<DhlApiClient>();
