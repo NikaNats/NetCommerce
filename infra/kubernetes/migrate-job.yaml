@@ -12,9 +12,16 @@ metadata:
 spec:
   backoffLimit: 2
   activeDeadlineSeconds: 600
+  # Keep the finished job (and its logs) for a day, then clean it up.
+  ttlSecondsAfterFinished: 86400
   template:
     spec:
       restartPolicy: Never
+      automountServiceAccountToken: false
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
       securityContext:
         runAsNonRoot: true
         runAsUser: 1654
@@ -24,6 +31,9 @@ spec:
         - name: migrate
           image: ghcr.io/REPLACE-OWNER/netcommerce-api:REPLACE-TAG
           args: ["--migrate-only"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           envFrom:
             - configMapRef:
                 name: netcommerce-config

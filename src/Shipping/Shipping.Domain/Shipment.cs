@@ -104,6 +104,24 @@ public sealed class Shipment : AggregateRoot<Guid>
         return shipment;
     }
 
+    /// <summary>
+    ///     Erases the recipient's name, street and phone (right to erasure).
+    ///     Country, city, state and postal code stay for customs and tax
+    ///     records. Idempotent.
+    /// </summary>
+    public void ErasePersonalData()
+    {
+        ShippingAddress = ShippingAddress with
+        {
+            RecipientName = RedactedValue,
+            Street = RedactedValue,
+            Phone = string.Empty
+        };
+    }
+
+    /// <summary>Placeholder written over erased personal fields.</summary>
+    public const string RedactedValue = "[erased]";
+
     public void MarkPickedUp()
     {
         if (Status != ShipmentStatus.LabelCreated)

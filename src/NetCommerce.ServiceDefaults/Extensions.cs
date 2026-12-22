@@ -4,7 +4,9 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
@@ -34,6 +36,20 @@ public static class Extensions
 #pragma warning restore CA2000
 
         // 2. Configure Unified OpenTelemetry SDK
+        // Export only when a collector is configured (OTEL_EXPORTER_OTLP_ENDPOINT,
+        // set by Aspire locally and by the deployment in production). Without
+        // one, an unconditional OTLP exporter retries localhost:4317 forever,
+        // filling logs with export errors and holding telemetry in memory.
+        var exportOtlp = !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
+
+        // Head sampling ratio for traces that start here (0.0-1.0). Every trace
+        // is kept by default, which is right for development and low traffic;
+        // at production volume set OpenTelemetry__TraceSamplingRatio (e.g. 0.1)
+        // to bound collector cost. Parent-based: a sampled upstream request is
+        // always followed, so distributed traces never break in the middle.
+        var samplingRatio = Math.Clamp(
+            builder.Configuration.GetValue("OpenTelemetry:TraceSamplingRatio", 1.0), 0.0, 1.0);
+
         builder.Services.AddOpenTelemetry()
             .ConfigureResource(resource => resource
                 .AddService(serviceName)
@@ -44,7 +60,7 @@ public static class Extensions
                 }))
             .WithLogging(logging =>
             {
-                logging.AddOtlpExporter();
+                if (exportOtlp) logging.AddOtlpExporter();
             })
             .WithMetrics(metrics =>
             {
@@ -60,12 +76,14 @@ public static class Extensions
                         new ExplicitBucketHistogramConfiguration
                         {
                             Boundaries = [0, 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 10]
-                        })
-                    .AddOtlpExporter();
+                        });
+                if (exportOtlp) metrics.AddOtlpExporter();
             })
             .WithTracing(tracing =>
             {
-                tracing.SetSampler(new ParentBasedSampler(new AlwaysOnSampler()))
+                tracing.SetSampler(new ParentBasedSampler(samplingRatio >= 1.0
+                        ? new AlwaysOnSampler()
+                        : new TraceIdRatioBasedSampler(samplingRatio)))
                     .AddSource(serviceName)
                     .AddSource("Wolverine")
                     .AddAspNetCoreInstrumentation(options =>
@@ -89,8 +107,8 @@ public static class Extensions
                         };
                     })
                     .AddHttpClientInstrumentation()
-                    .AddEntityFrameworkCoreInstrumentation()
-                    .AddOtlpExporter();
+                    .AddEntityFrameworkCoreInstrumentation();
+                if (exportOtlp) tracing.AddOtlpExporter();
             });
 
         // 3. Discovery and Resilience
@@ -150,11 +168,13 @@ public static class Extensions
         }
 
         // SECURITY: descriptions, exception messages and tags disclose internal
-        // topology (connection targets, dependency names) to anonymous callers.
-        // Show full detail only to authenticated users (operator probes with a
-        // token); anonymous callers (default k8s/docker probes) get just the
-        // per-check status needed for liveness/readiness decisions.
-        var includeDetails = context.User.Identity?.IsAuthenticated == true;
+        // topology (connection targets, dependency names). Detail used to be
+        // shown to any authenticated caller, which includes every shopper with
+        // a storefront token. Outside Development callers get only per-check
+        // status (all probes need); failing checks are logged in full by the
+        // health check service, so operators read the cause from logs/traces.
+        var includeDetails = context.RequestServices
+            .GetRequiredService<IHostEnvironment>().IsDevelopment();
 
         var response = new HealthResponse(
             result.Status.ToString(),

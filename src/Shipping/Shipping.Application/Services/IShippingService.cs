@@ -31,6 +31,15 @@ public interface IShippingService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Erases the recipient's personal data from the shipments of these
+    ///     orders (right to erasure). Orders without a shipment are skipped.
+    ///     Returns how many shipments were erased.
+    /// </summary>
+    Task<int> ErasePersonalDataAsync(
+        IReadOnlyCollection<Guid> orderIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Polls the courier for one shipment and applies the status. Returns
     ///     the delivery event when this poll saw the parcel delivered.
     /// </summary>

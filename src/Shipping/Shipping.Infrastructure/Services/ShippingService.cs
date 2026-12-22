@@ -214,6 +214,29 @@ public sealed class ShippingService : IShippingService
         return Result.Success();
     }
 
+    public async Task<int> ErasePersonalDataAsync(
+        IReadOnlyCollection<Guid> orderIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(orderIds);
+
+        var erased = 0;
+        foreach (var orderId in orderIds.Distinct())
+        {
+            var shipment = await _shipmentRepository.GetByOrderIdAsync(orderId, cancellationToken);
+            if (shipment is null)
+                continue;
+
+            shipment.ErasePersonalData();
+            erased++;
+        }
+
+        if (erased > 0)
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return erased;
+    }
+
     private async Task<Result<ShippingLabelDto>> RebookAsync(
         Shipment shipment,
         string? preferredCourier,

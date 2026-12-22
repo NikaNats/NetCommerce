@@ -256,6 +256,35 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         CustomerName = string.IsNullOrWhiteSpace(name) ? null : Truncate(name.Trim(), MaxCustomerNameLength);
     }
 
+    /// <summary>
+    ///     True once the order can no longer change: delivered or cancelled.
+    ///     Personal data is erased only from closed orders, because an open one
+    ///     still needs the address and contact to be fulfilled or refunded.
+    /// </summary>
+    public bool IsClosed => Status is OrderStatus.Delivered or OrderStatus.Cancelled;
+
+    /// <summary>
+    ///     Erases the customer's personal data from this order (right to erasure).
+    ///     Name, e-mail, phone, street and free-text notes are removed. Country,
+    ///     city and postal code stay, together with amounts and line items,
+    ///     because tax and accounting records must keep where goods were sold.
+    ///     Idempotent: erasing an already erased order changes nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The order is still open.</exception>
+    public void ErasePersonalData()
+    {
+        if (!IsClosed)
+            throw new InvalidOperationException(
+                $"Cannot erase personal data of order {OrderNumber} in status {Status}: it is still open.");
+
+        CustomerEmail = null;
+        CustomerName = null;
+        Notes = null;
+        ShippingAddress = ShippingAddress.Redacted(ShippingAddress);
+        if (BillingAddress is not null)
+            BillingAddress = BillingAddress.Redacted(BillingAddress);
+    }
+
     public const int MaxEmailLength = 320;
     public const int MaxCustomerNameLength = 200;
 
