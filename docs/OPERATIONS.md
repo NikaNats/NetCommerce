@@ -277,6 +277,7 @@ Ghost charges and amount mismatches above the configured threshold trigger `Crit
 | `Finance:Alerting:SendEmailAlerts` | `false` | Email notifications |
 | `Finance:Alerting:FinanceAlertEmail` | — | Alert recipient |
 | `Finance:Alerting:PagerDutyRoutingKey` | — | PagerDuty integration |
+| `Ordering:Alerting:Email` | — | Who learns that a paid order needs a person |
 
 ## Reservation Cleanup
 
@@ -407,7 +408,7 @@ GET http://meilisearch:7700/health
 1. Check `pg_stat_activity` for stuck connections
 2. Verify connection pool settings in Npgsql
 3. Check for long-running transactions (saga timeouts)
-4. Restart application pods if immediate relief needed
+4. Restart the API if immediate relief is needed
 5. Investigate root cause (missing transaction scope closures)
 
 ## Related Documentation

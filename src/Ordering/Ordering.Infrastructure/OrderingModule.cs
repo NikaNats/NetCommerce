@@ -23,7 +23,7 @@ public static class OrderingModule
 {
     public static IServiceCollection AddOrderingModule(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddPooledKernelDbContext<OrderingDbContext>(configuration, maxPoolSize: 15);
+        services.AddPooledKernelDbContext<OrderingDbContext>(configuration, maxPoolSize: 6);
 
         // Repositories
         services.AddScoped<IOrderRepository, OrderRepository>();

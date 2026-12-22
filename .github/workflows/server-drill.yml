@@ -1,0 +1,59 @@
+name: Server Drill
+
+# Installs the shop on an empty machine, updates it, breaks a release, rolls back, loses the
+# server with its database and restores it from the backup. See docs/SERVER.md.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'infra/server/**'
+      - 'tools/keycloak/**'
+      - 'src/Api/Dockerfile'
+      - 'src/Web/netcommerce-web/Dockerfile'
+      - '.github/workflows/server-drill.yml'
+  schedule:
+    # Images from other companies change without us. Mondays, 03:00 UTC.
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-drill-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drill:
+    name: Install, update, lose and restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Api/Dockerfile
+          load: true
+          tags: drill-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: src/Web/netcommerce-web
+          load: true
+          tags: drill-web:ci
+          build-args: |
+            NEXT_PUBLIC_API_ORIGIN=https://api.drill.test
+            PUBLIC_API_ORIGIN=https://api.drill.test
+            STORAGE_ORIGIN=https://photos.drill.test
+
+      - name: Drill
+        run: infra/server/drill/drill.sh drill-api:ci drill-web:ci

@@ -286,7 +286,7 @@ Admin endpoints need `AdminElevated` = admin role + `X-Admin-Api-Key: <your key>
 When it's running "like prod", these are the properties I'd sign off on:
 
 - ✅ Cold start ~80 ms (Linux), container ~468MB with ICU, non-root, no shell (chiseled-extra)
-- ✅ `/health/ready` gates K8s readiness with PostgreSQL and Redis; a Keycloak outage only reports `Degraded`, so the shop stays open; `/health/live` stays dependency-free (also `/health/alive` alias for compat)
+- ✅ `/health/ready` gates readiness with PostgreSQL and Redis; a Keycloak outage only reports `Degraded`, so the shop stays open; `/health/live` stays dependency-free (also `/health/alive` alias for compat)
 - ✅ All inter-module traffic through Wolverine **transactional outbox** (at-least-once, idempotent handlers)
 - ✅ Payments are **webhook-first** — API never trusts synchronous charge responses (prevents ghost charges)
 - ✅ T+1 reconciliation engine detects `MissingInternal` (ghost charge) / `AmountMismatch` / `MissingExternal`, publishes `CriticalFinancialAlert`
@@ -294,51 +294,23 @@ When it's running "like prod", these are the properties I'd sign off on:
 - ✅ Rate limiting: Global 100/min, `AuthStrict` 20/min, `AuthSession` 60/min, `AdminStrict` 10/min, `PerUser` token bucket (now with `ForwardedHeaders` + `GetRateLimitPartitionKey` for ALB/IPv6)
 - ✅ Inventory: `SELECT ... FOR UPDATE` pessimistic locking, deterministic ordering, no overselling under concurrency, plus `ReservationCleanupJob` circuit breaker → `CleanupJobHealthCheck` → `Degraded`
 - ✅ Right to erasure: `POST /api/admin/customers/{id}/erase-personal-data` scrubs closed orders, shipments and basket (see §7)
-- ✅ Fail-closed on missing infra (Redis down → no un-locked reservations) and `NpgsqlPoolingExtensions` strict pools (90/pod, see [DEPLOYMENT.md](DEPLOYMENT.md#connections))
+- ✅ Fail-closed on missing infra (Redis down → no un-locked reservations) and `NpgsqlPoolingExtensions` strict pools (37 connections, see [DEPLOYMENT.md](DEPLOYMENT.md#connections))
 
 ---
 
-## 7. Release to Kubernetes (the real prod path)
+## 7. Release to the server
 
-Local `docker run` above proves the artifact; this is how it ships:
+1. **Tag and push.** Push a `v*` tag. `.github/workflows/release.yml` builds both images, checks the
+   production realm and refuses any test/mock bypass flag. Images land in GHCR, never `:latest`.
+2. **Update the server.** `./shop update v1.2.0`. See [The shop on one server](SERVER.md) for the first
+   install, updates, backups, alerts and recovery.
 
-1. **Tag and push.** Push a `v*` tag — `.github/workflows/release.yml` builds both
-   images (API + web with production build args baked in), runs the prod-realm
-   build as a gate, and refuses any test/mock bypass flag in the release path.
-   Images land in GHCR, never `:latest`.
-2. **Secrets.** Copy `infra/kubernetes/secrets.example.yaml` to your secret
-   manager (External Secrets preferred — never commit values). The
-   database, Redis, blobs-or-S3, Meili (+master key), Keycloak, Stripe,
-   mailer, PagerDuty. The API fails closed naming the missing value.
-3. **Prod realm.** `SHOP_ORIGIN=https://shop.example.com node
-   tools/keycloak/build-prod-realm.mjs` derives the import from the dev realm
-   (no users, no dev clients, secrets marked). Replace the markers, import once,
-   rotate the bootstrap admin. Shoppers register themselves and must confirm
-   their email address, so **sign-up and password reset do not work until
-   `smtpServer` points to a real mail server**. Give shop staff the `admin`
-   realm role by hand. See [Administrators sign in with a code](#administrators-sign-in-with-a-code).
-4. **Migrate, then roll.** `kubectl apply -k infra/kubernetes` (namespace,
-   config, secrets), run the migrate Job to completion (`--migrate-only`
-   fails the JOB on leftover pending migrations — the deploy stops there),
-   then roll the API and web Deployments. Readiness (`/health/ready`, now
-   backed by the PostgreSQL and Redis checks) gates traffic; liveness stays
-   dependency-free.
-5. **Recover search after a Meili loss.** `POST /api/admin/search/rebuild`
-   (AdminElevated + AdminStrict, 10-min timeout) reprojects every product from
-   PostgreSQL — the per-event projection cannot heal a wiped volume.
-6. **Cluster requirements the manifests assume.** Kubernetes **1.30+** (the
-   API's `preStop` uses the native `sleep` action because the chiseled image
-   has no shell), a CNI that enforces `NetworkPolicy` (otherwise
-   `network-policy.yaml` is silently ignored), metrics-server for the HPAs,
-   and the ingress controller in the `ingress-nginx` namespace (edit the
-   namespace label in `network-policy.yaml` if not). Rollouts are
-   `maxUnavailable: 0`; PodDisruptionBudgets keep 2 API / 1 web pod through
-   node drains.
-7. **Telemetry.** Set `OTEL_EXPORTER_OTLP_ENDPOINT` in the ConfigMap to your
-   collector; without it nothing is exported (stdout JSON logs only).
-   `OpenTelemetry__TraceSamplingRatio` (default 1.0 in code, 0.2 in the
-   ConfigMap) bounds trace volume. `/health/*` bodies carry only per-check
-   status outside Development; the cause of a failing check is in the logs.
+Shoppers register themselves and must confirm their email address, so sign-up and password reset
+do not work until SendGrid does. Give shop staff the `admin` realm role by hand. See
+[Administrators sign in with a code](#administrators-sign-in-with-a-code).
+
+Logs stay on the server (`./shop logs api`). To send logs, metrics and traces elsewhere, set
+`OTEL_EXPORTER_OTLP_ENDPOINT` in `.env`.
 
 ### Daily shop work
 
@@ -351,7 +323,7 @@ An account with the `admin` role sees "Manage the shop" on the *My orders* page
 - **Products:** create a draft, set stock, price and images, publish, archive.
 - **Categories:** add one. A product needs a category.
 
-Before launch, fill in the `Shop__*` settings and have a lawyer read the pages under
+Before launch, fill in the seller in `.env` and have a lawyer read the pages under
 `/legal` and the order email. They follow articles 5, 10 and 12 to 15 of the
 [Georgian consumer law](https://matsne.gov.ge/en/document/view/5420598).
 
@@ -367,7 +339,7 @@ The `admin` role works only when the token says that a one-time code was used (`
   The button on that page asks for the password and the code again.
 
 A realm that was imported earlier needs the `admin second factor` flows and the `amr` and
-`auth_time` mappers from a fresh `netcommerce-realm.prod.json`.
+`auth_time` mappers from `infra/server/keycloak/netcommerce-realm.json`.
 
 ### VAT
 
@@ -377,11 +349,11 @@ Until the shop is registered as a VAT payer, prices, receipts and emails do not 
 (Tax Code of Georgia, article 165). The figure covers this shop only. Income from
 elsewhere counts too, so the accountant has the last word.
 
-On the day of registration, set both and restart the API:
+On the day of registration, set both in `.env` and run `./shop update` with the version that is running:
 
 ```
-Ordering__Tax__VatRegistered=true
-Ordering__Tax__AcknowledgedInProduction=true   # the accountant has checked the rates
+VAT_REGISTERED=true
+VAT_RATES_CHECKED=true   # the accountant has checked the rates
 ```
 
 New orders then carry the VAT that is inside the price and the delivery fee. Prices and earlier
@@ -389,14 +361,14 @@ orders do not change.
 
 ### Selling to another country
 
-Add `Shipping__Rates__Countries__1` and so on. Before that, check the delivery price
+Add `Shipping__Rates__Countries__1` and so on to `api.env`. Before that, check the delivery price
 (`InternationalSurcharge`), the tax rules of that country (`Ordering__Tax__Rates__<country>`) and
 the legal texts.
 
 ### Personal data on old orders
 
 Every day the API erases the name, address, phone and email from closed orders older than
-`Ordering__Retention__Years` full calendar years. Amounts and items stay.
+`RETENTION_YEARS` full calendar years (3 by default). Amounts and items stay.
 
 ### Personal data erasure (right to erasure requests)
 

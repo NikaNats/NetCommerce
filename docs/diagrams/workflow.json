@@ -116,8 +116,8 @@
       "lane": "ci",
       "col": 3,
       "type": "backend",
-      "label": "Deployment Manifest Consistency",
-      "sublabel": "check-manifests.mjs"
+      "label": "Server Setup Consistency",
+      "sublabel": "infra/server"
     },
     {
       "id": "aot-trim",
@@ -177,7 +177,7 @@
       "col": 5,
       "type": "cloud",
       "label": "Deploy to Production",
-      "sublabel": "Kubernetes",
+      "sublabel": "./shop update",
       "tag": "production"
     },
     {

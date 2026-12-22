@@ -10,9 +10,9 @@ namespace NetCommerce.Kernel.EfCore;
 ///     Registers a module DbContext on the shared application database.
 /// </summary>
 /// <remarks>
-///     A pod opens at most 90 connections: Catalog 20, Ordering 15, Inventory 15, Payments 10,
-///     Finance 5, Shipping 5, dead letter monitor 2 and Wolverine 18. PostgreSQL max_connections
-///     must cover that times the maximum number of pods (docs/DEPLOYMENT.md, "Connections").
+///     The API opens at most 37 connections, so that a small managed database is enough:
+///     Catalog 8, Ordering 6, Inventory 5, Payments 4, Finance 3, Shipping 2, dead letter
+///     monitor 1 and Wolverine 8 (docs/DEPLOYMENT.md, "Connections").
 /// </remarks>
 public static class NpgsqlPoolingExtensions
 {

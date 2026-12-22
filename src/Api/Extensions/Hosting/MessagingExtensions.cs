@@ -30,7 +30,7 @@ public static class MessagingExtensions
     {
         // Fails when no database is configured. An in-memory outbox would lose every pending
         // message of an order when the process stops.
-        var connectionString = NetCommerceDatabase.GetConnectionString(config, "messaging", maxPoolSize: 18);
+        var connectionString = NetCommerceDatabase.GetConnectionString(config, "messaging", maxPoolSize: 8);
 
         host.UseWolverineMessaging(
             config,

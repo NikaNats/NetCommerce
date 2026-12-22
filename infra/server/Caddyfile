@@ -1,0 +1,34 @@
+{
+	email {$ACME_EMAIL}
+	{$CADDY_OPTIONS}
+}
+
+(common) {
+	encode zstd gzip
+	header -Server
+}
+
+{$SHOP_HOST} {
+	import common
+	reverse_proxy web:3000
+}
+
+{$API_HOST} {
+	import common
+	request_body {
+		max_size 50MB
+	}
+	reverse_proxy api:8080
+}
+
+# Only sign-in is public. The admin console, metrics and the master realm are not.
+{$AUTH_HOST} {
+	import common
+	@signin path /realms/netcommerce/* /resources/*
+	handle @signin {
+		reverse_proxy keycloak:8080
+	}
+	handle {
+		respond 404
+	}
+}

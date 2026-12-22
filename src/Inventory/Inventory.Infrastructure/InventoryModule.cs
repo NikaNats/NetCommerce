@@ -17,7 +17,7 @@ public static class InventoryModule
 {
     public static IServiceCollection AddInventoryModule(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddPooledKernelDbContext<InventoryDbContext>(configuration, maxPoolSize: 15);
+        services.AddPooledKernelDbContext<InventoryDbContext>(configuration, maxPoolSize: 5);
 
         // Repositories
         services.AddScoped<IStockRepository, StockRepository>();
