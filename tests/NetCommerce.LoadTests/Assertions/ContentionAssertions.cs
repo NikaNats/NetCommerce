@@ -116,8 +116,7 @@ public static class ContentionAssertions
             $"TRIPLE-PASS PRICING FAILURE: {stalePriceSuccesses} orders succeeded with stale prices. " +
             "The Price Snapshotting pattern is broken. Check that: " +
             "(1) CreateOrderHandler fetches fresh prices from Catalog, " +
-            "(2) expectedPrice validation is enforced, " +
-            "(3) Meilisearch projection lag is not bypassing validation.");
+            "(2) expectedPrice validation is enforced.");
 
         priceConflicts.ShouldBeGreaterThan(0,
             "TEST VALIDITY WARNING: No price conflicts detected. Either: " +

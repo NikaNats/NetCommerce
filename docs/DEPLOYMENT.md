@@ -29,7 +29,6 @@ Aspire injects these automatically in development:
 | `ConnectionStrings__redis` | Redis container |
 | `ConnectionStrings__blobs` | Azurite container |
 | `ConnectionStrings__seq` | Seq container |
-| `ConnectionStrings__meilisearch` | MeiliSearch container |
 | `Auth__Audience` | `netcommerce-api` |
 | `Auth__ApiScope` | `netcommerce.api` |
 | `Auth__ClientId` | `netcommerce-api` |
@@ -99,7 +98,6 @@ On the server these come from `infra/server/.env`. See [The shop on one server](
 | `ConnectionStrings__DefaultConnection` | The one application database (see [One database](#one-database)) | `Host=pg;Database=netcommerce;...` |
 | `ConnectionStrings__Redis` | Redis (basket, BFF sessions, Data Protection ring) | `redis:6379` |
 | `ConnectionStrings__blobs` | Azure Blob Storage. Selects the Azure driver; when unset the S3 driver activates and `Storage__Endpoint` + keys + `Storage__CdnBaseUrl` are required instead | Azure connection string |
-| `ConnectionStrings__meilisearch` | MeiliSearch URL (key enforced separately) | `http://meilisearch:7700` |
 | `Cors__AllowedOrigins__0` | Primary storefront origin (more as `__1`, …). Empty refuses to boot in every environment except Development/Testing (custom names like `UAT` included) | `https://shop.example.com` |
 | `Keycloak__AuthServerUrl` | Keycloak base URL | `https://idp.example.com` |
 | `Keycloak__Realm` | Realm name | `netcommerce` |

@@ -32,7 +32,7 @@ NetCommerce is a **Modular Monolith** built with .NET 11. Each bounded context i
 │    Domain.Shared (Events, Money) · Kernel.Core · Kernel.Adapters        │
 ├──────────────────────────────────────────────────────────────────────────┤
 │                     Infrastructure                                       │
-│    PostgreSQL 17 · Redis 8 · MeiliSearch · Azure Blob · Stripe          │
+│    PostgreSQL 17 · Redis 8 · Azure Blob · Stripe          │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -40,7 +40,7 @@ NetCommerce is a **Modular Monolith** built with .NET 11. Each bounded context i
 
 | Context | Database Schema | Responsibility |
 |---|---|---|
-| **Catalog** | `catalog` | Product lifecycle, categories, pricing, MeiliSearch sync |
+| **Catalog** | `catalog` | Product lifecycle, categories, pricing, search |
 | **Basket** | — (Redis) | Shopping basket with per-user isolation |
 | **Ordering** | `ordering` | Order creation, saga orchestration, grace period |
 | **Inventory** | `inventory` | Stock management, soft reservations, pessimistic locking |
@@ -166,7 +166,6 @@ Each module owns an isolated PostgreSQL schema. No cross-schema joins or foreign
 |---|---|---|---|
 | L1 (in-process) | HybridCache | 5 min | Hot product data |
 | L2 (distributed) | Redis | 60 min | Cross-instance consistency |
-| Search | MeiliSearch | Event-driven | Full-text product search |
 
 Cache invalidation is event-driven: product changes publish domain events that trigger cache eviction handlers.
 
@@ -181,7 +180,6 @@ src/Api/Endpoints/
 ├── Catalog/
 │   ├── ProductEndpoints.cs      # /api/v{version}/products
 │   ├── CategoryEndpoints.cs     # /api/v{version}/categories
-│   └── SearchEndpoints.cs       # /api/v{version}/products/search
 ├── Ordering/
 │   └── OrderEndpoints.cs        # /api/v{version}/orders
 ├── Basket/

@@ -328,7 +328,7 @@ See [OPERATIONS.md](OPERATIONS.md) for DLQ monitoring procedures.
 | `CreateProductHandler` | `CreateProductCommand` | Create product aggregate |
 | `UpdateProductHandler` | `UpdateProductCommand` | Update product details |
 | `ArchiveProductHandler` | `ArchiveProductCommand` | Soft-delete product |
-| `ProductCacheInvalidationHandler` | Domain events | Evict HybridCache + MeiliSearch sync |
+| `ProductCacheInvalidationHandler` | Domain events | Evict HybridCache |
 
 ### Inventory Handlers
 

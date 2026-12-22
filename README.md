@@ -46,7 +46,6 @@ flowchart TB
 
     PG[("PostgreSQL 17<br/>schema per context")]
     Redis[("Redis 8")]
-    Meili[("MeiliSearch")]
     Blob[("Azure Blob / S3")]
     KC["Keycloak 26<br/>OIDC + introspection kill-switch"]
 
@@ -58,7 +57,6 @@ flowchart TB
     Bus --> Hub --> Browser
     Contexts --> PG
     Basket --> Redis
-    Catalog --> Meili
     Media --> Blob
     API --> KC
 ```
@@ -79,7 +77,7 @@ flowchart TB
 | **Inventory** | Soft reservation → payment lock → confirm, pessimistic locking, expiry cleanup job |
 | **Payments** | Stripe webhook-first integration, signature-verified and idempotent; manual payment overrides are audited |
 | **Financial integrity** | T+1 reconciliation engine with ghost-charge detection and a PII access-audit trail |
-| **Search** | MeiliSearch faceted search with typed, server-built filters and a CQRS read-model projection |
+| **Search** | Case-insensitive product search in PostgreSQL |
 | **Realtime** | Per-user authenticated order-status push (SignalR), REST reconciliation as source of truth |
 | **Auth** | Keycloak OIDC, RBAC policies, token introspection kill-switch, BFF-held sessions (no browser tokens) |
 | **Observability** | OpenTelemetry traces/metrics/logs, Serilog structured logging, Seq, health checks |
@@ -96,7 +94,6 @@ flowchart TB
 | ORM | EF Core + Npgsql | 11.0.1 / 11.0.0 |
 | Database | PostgreSQL | 17 |
 | Cache / basket / locks | Redis 8 | 8.x |
-| Search | MeiliSearch | 0.21.0 |
 | Payments | Stripe.net | 53.3.0 |
 | Identity | Keycloak 26 (OIDC + RBAC) | 26.x |
 | Blob storage | Azure Blob / S3-compatible | 12.30.2 |
@@ -118,9 +115,9 @@ dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 
 Aspire prompts for (or reads from user-secrets) the secret parameters
 `PostgresPassword`, `KeycloakAdminUsername`, `KeycloakAdminPassword`,
-`ApiClientSecret`, and `meilisearch-masterkey`, then provisions PostgreSQL 17
+`ApiClientSecret`, then provisions PostgreSQL 17
 (PgAdmin on port 5050, one schema per context), Redis 8, Keycloak with the
-pre-imported `netcommerce` realm, Seq, MeiliSearch, and Azurite, and starts
+pre-imported `netcommerce` realm, Seq, and Azurite, and starts
 the API and web storefront. Use the **Aspire dashboard** for the assigned
 endpoint URLs.
 

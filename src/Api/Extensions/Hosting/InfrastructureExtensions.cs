@@ -3,7 +3,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 namespace NetCommerce.Api.Extensions.Hosting;
 
 /// <summary>
-///     Aspire-managed infrastructure clients: HybridCache, Redis, Azure Blob, Seq, Meilisearch.
+///     Aspire-managed infrastructure clients: HybridCache, Redis, Azure Blob, Seq.
 ///     Extracted verbatim from Program.cs — option values and the optional-Seq guard are unchanged.
 /// </summary>
 public static class InfrastructureExtensions
@@ -48,14 +48,6 @@ public static class InfrastructureExtensions
         if (!string.IsNullOrEmpty(seqServerUrl))
         {
             builder.AddSeqEndpoint("seq");
-        }
-
-        // Meilisearch for product search (read model).
-        // Same guard: without a connection string there is no index to probe,
-        // and the Aspire health check would fail readiness for it.
-        if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("meilisearch")))
-        {
-            builder.AddMeilisearchClient("meilisearch");
         }
 
         return builder;

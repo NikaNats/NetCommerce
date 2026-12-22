@@ -314,40 +314,6 @@ Delete a category.
 
 ---
 
-### Search
-
-Base path: `/api/v1/products/search`
-
-#### GET /api/v1/products/search
-
-Full-text product search via MeiliSearch.
-
-| Parameter | Type | Source | Required | Default |
-|---|---|---|---|---|
-| `query` | `string` | Query | No | — |
-| `filter` | `string` | Query | No | — |
-| `limit` | `int` | Query | No | 20 |
-| `offset` | `int` | Query | No | 0 |
-
-**Response:** `200 OK`
-
-```json
-{
-  "query": "widget",
-  "totalHits": 42,
-  "limit": 20,
-  "offset": 0,
-  "processingTimeMs": 3,
-  "results": [...],
-  "facets": {
-    "categories": { "Electronics": 15, "Tools": 27 },
-    "price": { "0-50": 30, "50-100": 12 }
-  }
-}
-```
-
----
-
 ## Basket Module
 
 Base path: `/api/v1/basket`

@@ -26,10 +26,10 @@ Visual representations of NetCommerce's modular monolith architecture, data flow
         │   (6 schemas) │ │  (cache+basket)│  │  (payments)   │
         └───────────────┘ └────────────────┘  └───────────────┘
                 │
-        ┌───────▼───────┐ ┌────────────────┐  ┌───────────────┐
-        │  MeiliSearch  │ │  Azure Blob    │  │     Seq       │
-        │   (search)    │ │  (media)       │  │   (logs)      │
-        └───────────────┘ └────────────────┘  └───────────────┘
+        ┌───────▼────────┐  ┌───────────────┐
+        │  Azure Blob    │  │     Seq       │
+        │  (media)       │  │   (logs)      │
+        └────────────────┘  └───────────────┘
 ```
 
 ## Module Dependency Graph
@@ -97,7 +97,7 @@ Visual representations of NetCommerce's modular monolith architecture, data flow
     │  └──────────────────────────────────────────┘ │
     │                                               │
     │  EF Core DbContexts, Repositories            │
-    │  External API Clients (Stripe, MeiliSearch)   │
+    │  External API Clients (Stripe)                │
     │  Background Services                          │
     └───────────────────────────────────────────────┘
 ```
@@ -271,22 +271,16 @@ Stripe                     API                        Payments              Orde
 │  │  a schema per│    └──────────────┘    │  fine-grained-authz  │   │
 │  │  module and  │                        └──────────────────────┘   │
 │  │  "wolverine" │    ┌──────────────┐    ┌──────────────────────┐   │
-│  │              │    │ MeiliSearch  │    │     Azurite          │   │
+│  │              │    │     Seq      │    │     Azurite          │   │
 │  │ keycloak     │    │  (persistent)│    │  Blob:10000          │   │
-│  │              │    │              │    │  Queue:10001         │   │
-│  │  PgAdmin:5050│    └──────────────┘    │  Table:10002         │   │
-│  └──────────────┘                        └──────────────────────┘   │
-│                       ┌──────────────┐                               │
-│                       │     Seq      │                               │
-│                       │  (persistent)│                               │
-│                       │  structured  │                               │
-│                       │    logs      │                               │
-│                       └──────────────┘                               │
+│  │              │    │  structured  │    │  Queue:10001         │   │
+│  │  PgAdmin:5050│    │    logs      │    │  Table:10002         │   │
+│  └──────────────┘    └──────────────┘    └──────────────────────┘   │
 │                                                                      │
 │  ┌──────────────────────────────────────────────────────────────┐    │
 │  │                    NetCommerce.Api                            │    │
 │  │  References: netcommerce database,                          │    │
-│  │              redis, blobs, seq, meilisearch, keycloak       │    │
+│  │              redis, blobs, seq, keycloak                    │    │
 │  │  Health: /health/ready                                       │    │
 │  └──────────────────────────────────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────────────────┘

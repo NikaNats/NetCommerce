@@ -28,7 +28,6 @@ echo "=== running: dotnet run -- --migrate-only (Production, CORS satisfied) ===
 out=$(cd src/Api && \
   ConnectionStrings__DefaultConnection="Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!" \
   ConnectionStrings__Redis="127.0.0.1:6379" \
-  ConnectionStrings__meilisearch="http://127.0.0.1:7700" \
   ASPNETCORE_ENVIRONMENT=Production \
   Cors__AllowedOrigins__0="https://shop.example.com" \
   timeout 600 dotnet run -c Debug --no-launch-profile -- --migrate-only 2>&1)

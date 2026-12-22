@@ -31,7 +31,7 @@ The central aggregate for the product catalog. Manages product lifecycle from dr
 - `AddImage(imageKey, displayOrder, isPrimary)` — image management
 
 **Domain Events:**
-- `ProductCreatedEvent` — triggers MeiliSearch index sync
+- `ProductCreatedEvent` — raised when a product is created
 - `ProductPublishedEvent` — triggers cache invalidation
 - `ProductPriceChangedEvent` — triggers dependent updates
 

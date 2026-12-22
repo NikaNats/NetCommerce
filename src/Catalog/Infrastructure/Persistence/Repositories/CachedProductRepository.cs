@@ -134,11 +134,6 @@ public sealed class CachedProductRepository(
         return await innerRepository.ExistsAsync(sku, cancellationToken);
     }
 
-    public async Task<string?> GetCategoryNameAsync(Guid categoryId, CancellationToken cancellationToken = default)
-    {
-        return await innerRepository.GetCategoryNameAsync(categoryId, cancellationToken);
-    }
-
     /// <summary>
     ///     Retrieves all products.
     /// </summary>

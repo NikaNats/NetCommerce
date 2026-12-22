@@ -10,10 +10,10 @@ namespace NetCommerce.Catalog.Infrastructure.Handlers;
 ///     The EF interceptor that used to dispatch domain events on SaveChanges is
 ///     not registered, so product events (price changed, published, archived,
 ///     updated) were raised and then silently dropped: the HybridCache kept serving
-///     the old price and Meilisearch never saw the change. Publishing through
+///     the old price. Publishing through
 ///     <see cref="IMessageBus" /> inside the handler enlists the events in the
 ///     Wolverine outbox of the handler's transaction, so they are delivered only
-///     after the product row commits, and the cache/search handlers run then.
+///     after the product row commits, and the cache handlers run then.
 /// </remarks>
 internal static class CatalogDomainEvents
 {

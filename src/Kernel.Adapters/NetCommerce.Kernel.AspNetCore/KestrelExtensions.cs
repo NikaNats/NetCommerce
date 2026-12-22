@@ -57,7 +57,7 @@ public static class KestrelExtensions
         {
             // A registered-without-policy AddRequestTimeouts is a no-op: every
             // request ran unbounded. The default bound converts a hung
-            // downstream (Stripe, Keycloak, Meili, a wedged query) into a 503
+            // downstream (Stripe, Keycloak, a wedged query) into a 503
             // instead of a held thread. Npgsql commands already bound tighter
             // (15s), HttpClients carry their own timeouts — this is the outer
             // backstop. Long-lived endpoints opt OUT explicitly at the map site

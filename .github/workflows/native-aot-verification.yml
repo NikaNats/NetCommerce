@@ -179,25 +179,11 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-      meilisearch:
-        image: getmeili/meilisearch:v1.12
-        env:
-          MEILI_NO_ANALYTICS: "true"
-          # No MEILI_MASTER_KEY: runs in no-security mode so the Aspire client's
-          # health check can reach it with a plain endpoint URL.
-        ports:
-          - 7700:7700
-        options: >-
-          --health-cmd "wget -qO- http://127.0.0.1:7700/health || exit 1"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
 
     env:
       # Shared by the JIT migration runner and the native container (host networking)
       CONNECTIONSTRINGS__DEFAULTCONNECTION: Host=127.0.0.1;Port=5432;Database=netcommerce;Username=postgres;Password=Password123!
       CONNECTIONSTRINGS__REDIS: 127.0.0.1:6379
-      CONNECTIONSTRINGS__MEILISEARCH: http://127.0.0.1:7700
       # Cors:AllowedOrigins is REQUIRED outside Development/Testing:
       # CorsOptionsValidator (ValidateOnStart) fails startup when it is empty
       # ("Unset means unknown, and unknown must not become
@@ -292,7 +278,6 @@ jobs:
             --network host \
             -e "ConnectionStrings__DefaultConnection=$CONNECTIONSTRINGS__DEFAULTCONNECTION" \
             -e "ConnectionStrings__redis=$CONNECTIONSTRINGS__REDIS" \
-            -e "ConnectionStrings__meilisearch=$CONNECTIONSTRINGS__MEILISEARCH" \
             -e "ConnectionStrings__blobs=$CONNECTIONSTRINGS__BLOBS" \
             -e "Auth__AdminElevated__ApiKey=production-strict-key-minimum-32-chars-long!" \
             -e "Keycloak__AuthServerUrl=http://127.0.0.1:8081" \

@@ -16,12 +16,11 @@
     { "id": "redis", "type": "database", "label": "Redis 8", "sublabel": "sessions + cache", "pos": [660, 140], "size": [140, 60] },
     { "id": "wolverine", "type": "messagebus", "label": "Wolverine 6.41", "sublabel": "outbox + saga", "pos": [660, 460], "size": [140, 60] },
     { "id": "signalr", "type": "messagebus", "label": "SignalR hub", "sublabel": "ReceiveMessage", "pos": [440, 460], "size": [140, 60], "tag": "UseSignalR()" },
-    { "id": "meili", "type": "database", "label": "MeiliSearch", "sublabel": "search read model", "pos": [880, 460], "size": [140, 60] },
     { "id": "storage", "type": "cloud", "label": "Azurite / Blob", "sublabel": "product media", "pos": [880, 140], "size": [140, 60] },
     { "id": "seq", "type": "cloud", "label": "Seq", "sublabel": "log sink", "pos": [1100, 460], "size": [140, 60] }
   ],
   "boundaries": [
-    { "kind": "region", "label": "Aspire application host", "wraps": ["api", "postgres", "redis", "wolverine", "meili", "storage", "seq"] },
+    { "kind": "region", "label": "Aspire application host", "wraps": ["api", "postgres", "redis", "wolverine", "storage", "seq"] },
     { "kind": "security-group", "label": "Trust boundary — API owns every token exchange", "wraps": ["api", "keycloak"] }
   ],
   "connections": [
@@ -33,7 +32,6 @@
     { "id": "api-wolverine", "from": "api", "to": "wolverine", "label": "publish", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "labelDy": 58 },
     { "id": "api-signalr", "from": "api", "to": "signalr", "label": "ToSignalR()", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "labelAt": [640, 430] },
     { "id": "api-storage", "from": "api", "to": "storage", "label": "media", "variant": "dashed", "fromSide": "top", "toSide": "bottom", "labelAt": [790, 214] },
-    { "id": "wolverine-meili", "from": "wolverine", "to": "meili", "label": "project", "variant": "dashed", "labelAt": [790, 536] },
     { "id": "api-seq", "from": "api", "to": "seq", "label": "OTel logs", "variant": "dashed", "fromSide": "bottom", "toSide": "left", "labelAt": [900, 620] }
   ],
   "cards": [
@@ -55,10 +53,9 @@
     },
     {
       "dot": "cyan",
-      "title": "Real-time and search",
+      "title": "Real-time",
       "items": [
-        "UseSignalR() + ToSignalR() deliver order status to the browser (MessagingExtensions.cs:88,94)",
-        "MeiliSearch is a read model projected from Catalog events, never written synchronously"
+        "UseSignalR() + ToSignalR() deliver order status to the browser (MessagingExtensions.cs:88,94)"
       ]
     }
   ]

@@ -5169,7 +5169,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <path data-edge-from="api" data-edge-to="wolverine" data-edge-label="publish" data-edge-key="5" data-edge-id="api-wolverine" data-composition-points="510,360;510,410;730,410;730,460" d="M 510 360 L 510 402 Q 510 410 518 410 L 722 410 Q 730 410 730 418 L 730 460" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="api" data-edge-to="signalr" data-edge-label="ToSignalR()" data-edge-key="6" data-edge-id="api-signalr" data-composition-points="510,360;510,460" d="M 510 360 L 510 460" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="api" data-edge-to="storage" data-edge-label="media" data-edge-key="7" data-edge-id="api-storage" data-composition-points="510,300;510,250;950,250;950,200" d="M 510 300 L 510 258 Q 510 250 518 250 L 942 250 Q 950 250 950 242 L 950 200" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
-        <path data-edge-from="wolverine" data-edge-to="meili" data-edge-label="project" data-edge-key="8" data-edge-id="wolverine-meili" data-composition-points="800,490;880,490" d="M 800 490 L 880 490" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="api" data-edge-to="seq" data-edge-label="OTel logs" data-edge-key="9" data-edge-id="api-seq" data-composition-points="510,360;510,384;1076,384;1076,490;1100,490" d="M 510 360 L 510 376 Q 510 384 518 384 L 1068 384 Q 1076 384 1076 392 L 1076 482 Q 1076 490 1084 490 L 1100 490" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
 
         <!-- Components -->
@@ -5277,18 +5276,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text data-detail="fine" x="510" y="512" class="t-messagebus" font-size="7" text-anchor="middle">UseSignalR()</text>
         </g>
 
-        <g id="node-meili" data-node-id="meili" data-node-label="MeiliSearch" tabindex="0" role="button" aria-label="Focus MeiliSearch, search read model, Aspire application host" aria-pressed="false" data-node-kind="database" data-node-sublabel="search read model" data-node-context="Aspire application host">
-          <title>MeiliSearch · search read model · Aspire application host</title>
-          <rect x="880" y="460" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="880" y="460" width="140" height="60" rx="6" class="c-database" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(886 466) scale(0.6875)">
-            <ellipse cx="8" cy="4" rx="5" ry="2"/>
-            <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="950" y="488" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">MeiliSearch</text>
-        <text data-detail="context" x="950" y="504" class="t-muted" font-size="9" text-anchor="middle">search read model</text>
-        </g>
-
         <g id="node-storage" data-node-id="storage" data-node-label="Azurite / Blob" tabindex="0" role="button" aria-label="Focus Azurite / Blob, product media, Aspire application host" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="product media" data-node-context="Aspire application host">
           <title>Azurite / Blob · product media · Aspire application host</title>
           <rect x="880" y="140" width="140" height="60" rx="6" class="c-mask"/>
@@ -5343,10 +5330,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <g data-detail="context" data-edge-from="api" data-edge-to="storage" data-edge-label="media" data-edge-key="7" data-edge-id="api-storage">
           <rect x="773" y="204" width="34" height="14" rx="3" class="c-mask"/>
           <text x="790" y="214" class="t-messagebus" font-size="8" text-anchor="middle">media</text>
-        </g>
-        <g data-detail="context" data-edge-from="wolverine" data-edge-to="meili" data-edge-label="project" data-edge-key="8" data-edge-id="wolverine-meili">
-          <rect x="768.2" y="526" width="43.6" height="14" rx="3" class="c-mask"/>
-          <text x="790" y="536" class="t-messagebus" font-size="8" text-anchor="middle">project</text>
         </g>
         <g data-detail="context" data-edge-from="api" data-edge-to="seq" data-edge-label="OTel logs" data-edge-key="9" data-edge-id="api-seq">
           <rect x="873.4" y="610" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
@@ -5607,11 +5590,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="card">
         <div class="card-header">
           <div class="card-dot cyan"></div>
-          <h3>Real-time and search</h3>
+          <h3>Real-time</h3>
         </div>
         <ul>
           <li>&bull; UseSignalR() + ToSignalR() deliver order status to the browser (MessagingExtensions.cs:88,94)</li>
-          <li>&bull; MeiliSearch is a read model projected from Catalog events, never written synchronously</li>
         </ul>
       </div>
     </div>

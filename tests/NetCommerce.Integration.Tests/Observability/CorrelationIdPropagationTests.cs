@@ -281,11 +281,6 @@ public class CorrelationIdPropagationTests : IntegrationTestBase
                 Service: "FedEx",
                 HeaderName: "X-Request-ID",
                 AdditionalMetadata: null
-            ),
-            (
-                Service: "Meilisearch",
-                HeaderName: "X-Request-ID",
-                AdditionalMetadata: null
             )
         };
 

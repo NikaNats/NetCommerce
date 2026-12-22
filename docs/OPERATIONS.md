@@ -14,7 +14,6 @@ Operational procedures for monitoring, maintaining, and troubleshooting NetComme
 Readiness checks verify connectivity to:
 - PostgreSQL (all 6 schemas)
 - Redis
-- MeiliSearch
 - Keycloak (optional, degrades gracefully)
 
 ### OpenTelemetry
@@ -359,24 +358,6 @@ redis-cli flushdb
 HybridCache configuration:
 - **L1 (in-process):** 5 minute TTL
 - **L2 (Redis):** 60 minute TTL
-
-## Search Index
-
-### MeiliSearch Sync
-
-Product search indexes are updated via domain event handlers when products are created, updated, or published.
-
-To force a full reindex:
-
-1. Delete the existing index via MeiliSearch API
-2. The sync handler rebuilds the index on the next product change
-3. Alternatively, trigger a full rebuild via the admin panel
-
-### Search Index Health
-
-```http
-GET http://meilisearch:7700/health
-```
 
 ## Incident Response
 

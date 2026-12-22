@@ -48,8 +48,6 @@
     <PackageVersion Include="Aspire.StackExchange.Redis" Version="17.0.2" />
     <PackageVersion Include="Aspire.Azure.Storage.Blobs" Version="17.0.2" />
     <PackageVersion Include="Aspire.Seq" Version="17.0.2" />
-    <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Meilisearch" Version="17.0.0" />
-    <PackageVersion Include="CommunityToolkit.Aspire.Meilisearch" Version="17.0.0" />
     <PackageVersion Include="Keycloak.AuthServices.Aspire.Hosting" Version="0.4.0" />
     <!-- Transitive through Aspire.Hosting: 18.1.0 has GHSA-r5w3-c3gf-w53h -->
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
@@ -88,9 +86,6 @@
   <ItemGroup Label="Redis">
     <PackageVersion Include="StackExchange.Redis" Version="3.6.0" />
     <PackageVersion Include="RedLock.net" Version="2.3.2" />
-  </ItemGroup>
-  <ItemGroup Label="Search">
-    <PackageVersion Include="MeiliSearch" Version="0.20.0" />
   </ItemGroup>
   <ItemGroup Label="Cloud Storage">
     <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
