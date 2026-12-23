@@ -47,7 +47,6 @@ Integration events flow between bounded contexts via the Wolverine transactional
 | `OrderPlacedIntegrationEvent` | Ordering | Notifications | OrderId, OrderNumber, CustomerEmail, CustomerName, TotalAmount |
 | `OrderCancelledIntegrationEvent` | Ordering | Inventory | OrderId, Reason, PreviousStatus |
 | `PaymentCompletedIntegrationEvent` | Payments | Finance | ExternalTransactionId, OrderId, Amount (Money) |
-| `OrderInventoryConfirmationFailedIntegrationEvent` | Inventory | Ordering | OrderId, PaymentTransactionId, Amount, FailureReason, FailureDetails |
 | `StockReservedIntegrationEvent` | Inventory | — | StockId, ProductId, OrderId, Quantity, RemainingAvailable |
 | `StockDeductedIntegrationEvent` | Inventory | — | StockId, ProductId, OrderId, Quantity, NewTotal |
 | `StockReservationReleasedIntegrationEvent` | Inventory | — | StockId, ProductId, OrderId, Quantity, NewAvailable |

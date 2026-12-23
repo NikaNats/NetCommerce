@@ -2,6 +2,21 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — Whole-Shop Tests
+
+**Status:** Complete
+
+### Fixed
+- **The refund of a cancelled paid order could get lost (critical).** One short outage of Stripe was enough: the order was cancelled and the customer told so, but the money never went back and nobody was told. The refund is now retried for about three minutes, and after that, or when Stripe refuses it, the shop gets an email (`Ordering:Alerting:Email`).
+- **A payment that arrived while the cancellation of its order was still queued was ignored**, so the customer could stay charged.
+- The card form answered 500 instead of 503 when Stripe could not be reached.
+
+### Added
+- `Journey/ShopJourneyTests`: the real API over HTTP with PostgreSQL, Redis and a fake Stripe, from the purchase to the delivery, with refunds, disputes, coupons and outages.
+
+### Removed
+- `OrderInventoryConfirmationFailedIntegrationEvent`. Its refund path had no retry; `RefundPaymentCommand` replaces it.
+
 ## Release Hardening — Code Quality
 
 **Status:** Complete

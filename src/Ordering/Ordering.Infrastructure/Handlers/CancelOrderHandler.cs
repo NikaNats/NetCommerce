@@ -73,12 +73,10 @@ public static class CancelOrderHandler
             "Order {OrderId} cancelled after payment with no live saga; issuing ledger refund for {Amount}.",
             order.Id, order.TotalAmount);
 
-        // Payments turns this event into a refund of the captured payment.
-        await messageBus.PublishAsync(new OrderInventoryConfirmationFailedIntegrationEvent(
+        await messageBus.PublishAsync(new RefundPaymentCommand(
             order.Id,
             order.PaymentTransactionId,
             order.TotalAmount,
-            "Order cancelled after payment",
-            reason));
+            $"Order cancelled after payment: {reason}"));
     }
 }

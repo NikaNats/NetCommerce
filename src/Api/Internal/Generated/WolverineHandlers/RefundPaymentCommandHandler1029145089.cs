@@ -50,7 +50,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers");
             
             // The actual message execution
-            var outgoing1 = await NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers.Handle(refundPaymentCommand, paymentGateways, paymentTransactionRepository, _loggerForMessage).ConfigureAwait(false);
+            var outgoing1 = await NetCommerce.Payments.Application.EventHandlers.SagaPaymentHandlers.Handle(refundPaymentCommand, paymentGateways, paymentTransactionRepository, context.Envelope, _loggerForMessage).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message
