@@ -108,6 +108,8 @@ On the server these come from `infra/server/.env`. See [The shop on one server](
 | `Auth__AdminElevated__ApiKey` | Admin API key, 32+ chars (Strict fails closed without it) | (secret) |
 | `Stripe__SecretKey` | Stripe API key (`sk_live_…`; `TestMode` defaults false) | `sk_live_...` |
 | `Stripe__WebhookSecret` | Webhook signing secret | `whsec_...` |
+| `RealtimeHub__SigningKey` | Signs the short-lived tokens for live order updates, 32+ chars. The storefront needs the same value in `REALTIME_HUB_SIGNING_KEY` | (secret) |
+| `STRIPE_PUBLISHABLE_KEY` (storefront) | Stripe publishable key for the card form. Checkout is disabled without it | `pk_live_...` |
 | `Shop__LegalName`, `Shop__IdentificationNumber`, `Shop__Address`, `Shop__Email`, `Shop__Phone` | The seller, as the law obliges the shop to show it | |
 | `Shop__WebsiteUrl` | Address of the storefront, for the links in emails | `https://shop.example.com` |
 | `Storage__CdnBaseUrl` | Public base URL product images are served from | `https://cdn.example.com/netcommerce` |
@@ -118,6 +120,9 @@ On the server these come from `infra/server/.env`. See [The shop on one server](
 |---|---|---|
 | `Ordering__Tax__VatRegistered` | `false` | `true` once the shop is a VAT payer. See the [runbook](PRODUCTION_RUNBOOK.md#vat) |
 | `Shipping__Rates__Countries__0`, … | `GE` | Where the shop delivers |
+| `Shipping__Rates__*` | GEL / GE / 5 / 1.5 / 25 / 200 | Delivery price: `Currency`, `DomesticCountry`, `BaseRate`, `PerKgRate`, `InternationalSurcharge`, `FreeShippingThreshold` |
+| `Auth__IntrospectionEnabled` | `false` | Asks Keycloak whether a token is still active, so a revoked one stops working. See [Security](SECURITY.md#token-introspection-kill-switch) |
+| `Auth__AdminSecondFactor__Required` | On in Production, off in Development | Administrators need a one-time code |
 | `Couriers__ManualShipping` | `false` (`true` in `infra/server/compose.yaml`) | Staff enter the tracking number, no courier API |
 | `Ordering__Retention__Years` | `3` | When personal data on closed orders is erased (3 to 10) |
 | `ReservationCleanup__IntervalMinutes` | `5` | Cleanup job interval |
