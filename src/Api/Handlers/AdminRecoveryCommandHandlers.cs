@@ -187,12 +187,11 @@ public static class AdminRecoveryCommandHandlers
                 }
 
                 await bus.PublishAsync(
-                    new OrderInventoryConfirmationFailedIntegrationEvent(
+                    new RefundPaymentCommand(
                         command.OrderId,
                         paymentTransactionId,
                         order.TotalAmount,
-                        "Admin force cancel after payment",
-                        command.Reason));
+                        $"Admin force cancel after payment: {command.Reason}"));
             }
             else if (!sagaAlive)
             {
