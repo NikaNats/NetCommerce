@@ -179,12 +179,14 @@ public sealed class Product : AggregateRoot<Guid>
 
         var image = new ProductImage(Guid.NewGuid(), imageKey, displayOrder, isPrimary);
         _images.Add(image);
+
+        RaiseDomainEvent(new ProductImagesChangedDomainEvent(Id));
     }
 
     public void RemoveImage(Guid imageId)
     {
-        var image = _images.FirstOrDefault(i => i.Id == imageId);
-        if (image != null) _images.Remove(image);
+        if (_images.RemoveAll(i => i.Id == imageId) > 0)
+            RaiseDomainEvent(new ProductImagesChangedDomainEvent(Id));
     }
 
     public void AddAttribute(string key, string value, string? displayName = null)

@@ -40,7 +40,6 @@ dotnet test NetCommerce.slnx -v detailed --nologo
 
 #### Catalog
 - `ProductTests` — product aggregate creation, publish, archive, price update
-- `CachedProductRepositorySecurityTests` — cache isolation and security
 
 #### Finance
 - `FinancialHardeningTests` — financial flow integrity
@@ -122,9 +121,9 @@ public void Product_Create_WithValidData_SetsProperties()
 **Mocking with NSubstitute:**
 
 ```csharp
-var repository = Substitute.For<IProductRepository>();
-repository.GetByIdAsync(Arg.Any<ProductId>())
-    .Returns(Product.Create("Test", Money.Create(10m)));
+var repository = Substitute.For<IPaymentTransactionRepository>();
+repository.GetByOrderIdAsync(orderId, Arg.Any<CancellationToken>())
+    .Returns(payment);
 ```
 
 **Test Data with Bogus:**

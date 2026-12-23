@@ -17,8 +17,8 @@ public interface IRepository<TAggregate, TId> : IReadOnlyRepository<TAggregate, 
     where TAggregate : class, IAggregateRoot<TId>
     where TId : notnull
 {
-    // GetByIdAsync / GetAllAsync are NOT redeclared here. They are inherited from
-    // IReadOnlyRepository with identical signatures, and redeclaring them is
+    // GetByIdAsync is NOT redeclared here. It is inherited from
+    // IReadOnlyRepository with an identical signature, and redeclaring it is
     // CS0108 (member hides inherited member) — an ERROR, because pr-validation
     // builds with TreatWarningsAsErrors=true.
     //
@@ -39,5 +39,4 @@ public interface IReadOnlyRepository<TAggregate, TId>
     where TId : notnull
 {
     Task<TAggregate?> GetByIdAsync(TId id, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<TAggregate>> GetAllAsync(CancellationToken cancellationToken = default);
 }

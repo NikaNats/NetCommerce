@@ -77,7 +77,7 @@ public class WebhookEventStore : IWebhookEventStore
         var staleClaimCutoff = receivedAt.AddMinutes(-15);
 
         var rowsAffected = await _context.Database.ExecuteSqlRawAsync(
-            sql, [id, stripeEventId, eventType, paymentIntentId ?? (object)DBNull.Value, receivedAt, status, staleClaimCutoff], ct);
+            sql, [id, stripeEventId, eventType, paymentIntentId!, receivedAt, status, staleClaimCutoff], ct);
 
         if (rowsAffected == 0)
         {
@@ -121,19 +121,6 @@ public class WebhookEventStore : IWebhookEventStore
             ct);
 
         _logger.LogWarning("Marked webhook event {EventId} as failed: {Error}", stripeEventId, errorMessage);
-    }
-
-    public async Task<bool> IsEventProcessedAsync(string stripeEventId, CancellationToken ct = default)
-    {
-        return await _context.Set<ProcessedWebhookEvent>()
-            .AnyAsync(e => e.StripeEventId == stripeEventId &&
-                          e.Status == WebhookProcessingStatus.Processed, ct);
-    }
-
-    public async Task<ProcessedWebhookEvent?> GetEventAsync(string stripeEventId, CancellationToken ct = default)
-    {
-        return await _context.Set<ProcessedWebhookEvent>()
-            .FirstOrDefaultAsync(e => e.StripeEventId == stripeEventId, ct);
     }
 
     public async Task<int> PurgeOldEventsAsync(TimeSpan retentionPeriod, CancellationToken ct = default)

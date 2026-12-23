@@ -17,20 +17,11 @@ public interface IShipmentRepository : IRepository<Shipment, Guid>
     Task<Shipment?> GetByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Gets a shipment by tracking number.
+    ///     Ids of every open shipment older than <paramref name="minAge"/>, oldest first. There is
+    ///     no limit: with one, shipments that never get a courier scan would keep newer ones from
+    ///     ever being checked.
     /// </summary>
-    Task<Shipment?> GetByTrackingNumberAsync(string trackingNumber, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    ///     Gets all shipments for a specific courier that are in transit.
-    /// </summary>
-    Task<IReadOnlyList<Shipment>> GetInTransitByCourierAsync(string courierProvider, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    ///     Gets shipments that need status updates (in transit for more than X hours).
-    /// </summary>
-    Task<IReadOnlyList<Shipment>> GetShipmentsNeedingTrackingUpdateAsync(
+    Task<IReadOnlyList<Guid>> GetIdsNeedingTrackingUpdateAsync(
         TimeSpan minAge,
-        int batchSize,
         CancellationToken cancellationToken = default);
 }

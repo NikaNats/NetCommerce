@@ -10,9 +10,6 @@ public interface IPaymentTransactionRepository : IRepository<PaymentTransaction,
     Task<PaymentTransaction?> GetByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default);
     Task<PaymentTransaction?> GetByExternalIdAsync(string externalId, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<PaymentTransaction>> GetByOrderIdHistoryAsync(Guid orderId,
-        CancellationToken cancellationToken = default);
-
     /// <summary>
     ///     One page of open payments (Pending, or with an unknown outcome) created in <c>[notOlderThan, olderThan)</c>,
     ///     newest first. Used by PaymentReconciliationJob to catch missed webhooks.

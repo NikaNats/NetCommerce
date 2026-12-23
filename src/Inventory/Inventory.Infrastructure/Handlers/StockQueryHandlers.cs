@@ -47,15 +47,11 @@ public static class GetLowStockItemsHandler
         IStockMapper mapper,
         CancellationToken cancellationToken)
     {
-        // Low-stock is about AVAILABLE quantity (total minus holding reservations),
-        // which needs the filtered Reservations navigation loaded; filtering in
-        // memory keeps the domain's expiry-aware computation authoritative.
-        var stocks = await db.Stocks
+        var lowStock = await db.Stocks
             .AsNoTracking()
+            .WhereLowStock(DateTime.UtcNow)
             .IncludeOpenReservations()
             .ToListAsync(cancellationToken);
-
-        var lowStock = stocks.Where(s => s.AvailableQuantity <= s.LowStockThreshold).ToList();
 
         return Result.Success(mapper.MapToDto(lowStock));
     }

@@ -47,6 +47,7 @@ public static class FinanceModule
         // T+1 reconciliation: nothing sent CheckDailyReconciliation on a schedule.
         services.Configure<DailyReconciliationOptions>(configuration.GetSection(DailyReconciliationOptions.SectionName));
         services.AddHostedService<DailyReconciliationScheduler>();
+        services.AddHostedService<WebhookEventPurgeJob>();
 
         // ============================================================================
         // Alerting Configuration

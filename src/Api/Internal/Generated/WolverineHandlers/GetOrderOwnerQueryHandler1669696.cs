@@ -21,12 +21,10 @@ namespace Internal.Generated.WolverineHandlers
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
             
             /*
-            * Dependency: Descriptor: ServiceType: NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext Lifetime: Scoped ImplementationType: NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext
-            * 
             * Dependency: Descriptor: ServiceType: Microsoft.EntityFrameworkCore.DbContextOptions"1[NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext] Lifetime: Scoped ImplementationFactory: ?.?
             * The service registration for Microsoft.EntityFrameworkCore.DbContextOptions<NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
-            var orderRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Ordering.Domain.Orders.IOrderRepository>(serviceScope.ServiceProvider);
+            var orderingDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Ordering.Infrastructure.Persistence.OrderingDbContext>(serviceScope.ServiceProvider);
             // The actual message body
             var getOrderOwnerQuery = (NetCommerce.Ordering.Application.Orders.Queries.GetOrderOwnerQuery)context.Envelope.Message;
 
@@ -34,7 +32,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Infrastructure.Handlers.GetOrderOwnerHandler");
             
             // The actual message execution
-            var outgoing1 = await NetCommerce.Ordering.Infrastructure.Handlers.GetOrderOwnerHandler.HandleAsync(getOrderOwnerQuery, orderRepository, cancellation).ConfigureAwait(false);
+            var outgoing1 = await NetCommerce.Ordering.Infrastructure.Handlers.GetOrderOwnerHandler.HandleAsync(getOrderOwnerQuery, orderingDbContext, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

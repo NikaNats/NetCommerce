@@ -133,7 +133,7 @@ public sealed class ShippingService : IShippingService
 
             return ToLabelDto(shipment.Id, adapter, labelResult);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(
                 ex,

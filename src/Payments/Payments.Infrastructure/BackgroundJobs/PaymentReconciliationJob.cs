@@ -64,7 +64,7 @@ public class PaymentReconciliationJob : BackgroundService
             {
                 await ReconcilePendingPaymentsAsync(stoppingToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!IsShutdown(ex, stoppingToken))
             {
                 _logger.LogError(ex, "Error in payment reconciliation job");
             }
@@ -127,28 +127,44 @@ public class PaymentReconciliationJob : BackgroundService
             await ForEachPageAsync(
                 (cursor, ct) => repository.GetFailedPaymentsAsync(cursor, olderThan - FailedRescanWindow, PageSize, ct),
                 olderThan,
-                async (payment, ct) =>
-                {
-                    if (string.IsNullOrEmpty(payment.ExternalTransactionId))
-                        return;
-
-                    var statusResult = await gateways.For(payment.Provider)
-                        .GetPaymentStatusAsync(payment.ExternalTransactionId, ct);
-
-                    if (statusResult.IsSuccess && statusResult.Value.Status == PaymentResultStatus.Succeeded)
-                    {
-                        _logger.LogCritical(
-                            "GHOST CHARGE AFTER FAILURE: Payment {PaymentId} for Order {OrderId} is Failed locally " +
-                            "but Succeeded at the PSP (ExternalId: {ExternalId}). Customer may have been charged " +
-                            "for a failed order — manual intervention required.",
-                            payment.Id, payment.OrderId, payment.ExternalTransactionId);
-                    }
-                },
+                (payment, ct) => ReportGhostChargeAsync(payment, gateways, ct),
                 cancellationToken);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!IsShutdown(ex, cancellationToken))
         {
             _logger.LogError(ex, "Error querying pending payments for reconciliation");
+        }
+    }
+
+    private static bool IsShutdown(Exception exception, CancellationToken stoppingToken) =>
+        exception is OperationCanceledException && stoppingToken.IsCancellationRequested;
+
+    private async Task ReportGhostChargeAsync(
+        PaymentTransaction payment,
+        IPaymentGateways gateways,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(payment.ExternalTransactionId))
+            return;
+
+        try
+        {
+            var statusResult = await gateways.For(payment.Provider)
+                .GetPaymentStatusAsync(payment.ExternalTransactionId, cancellationToken);
+
+            if (statusResult.IsSuccess && statusResult.Value.Status == PaymentResultStatus.Succeeded)
+            {
+                _logger.LogCritical(
+                    "GHOST CHARGE AFTER FAILURE: Payment {PaymentId} for Order {OrderId} is Failed locally " +
+                    "but Succeeded at the PSP (ExternalId: {ExternalId}). Customer may have been charged " +
+                    "for a failed order — manual intervention required.",
+                    payment.Id, payment.OrderId, payment.ExternalTransactionId);
+            }
+        }
+        catch (Exception ex) when (!IsShutdown(ex, cancellationToken))
+        {
+            // One payment that cannot be checked must not hide a ghost charge behind it.
+            _logger.LogError(ex, "Error rescanning failed Payment {PaymentId}", payment.Id);
         }
     }
 
@@ -165,7 +181,7 @@ public class PaymentReconciliationJob : BackgroundService
             {
                 await bus.InvokeAsync(new ResolveRefundOutcomeCommand(refundId), cancellationToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!IsShutdown(ex, cancellationToken))
             {
                 _logger.LogError(ex, "Error resolving refund {RefundId}", refundId);
             }
@@ -238,76 +254,62 @@ public class PaymentReconciliationJob : BackgroundService
                 return;
             }
 
-            PaymentResultStatus currentStatus = statusResult.Value.Status;
+            var ageMinutes = (DateTime.UtcNow - payment.CreatedAt).TotalMinutes;
 
-            // Blocked money still has to be taken, which the outcome handler does.
-            if (currentStatus == PaymentResultStatus.Authorized)
+            switch (statusResult.Value.Status)
             {
-                await bus.InvokeAsync(
-                    new ResolvePaymentOutcomeCommand(payment.OrderId, payment.Amount), cancellationToken);
-                return;
-            }
+                // Blocked money still has to be taken, which the outcome handler does.
+                case PaymentResultStatus.Authorized:
+                    await bus.InvokeAsync(
+                        new ResolvePaymentOutcomeCommand(payment.OrderId, payment.Amount), cancellationToken);
+                    break;
 
-            // If succeeded but webhook never arrived, trigger manual confirmation
-            if (currentStatus == PaymentResultStatus.Succeeded)
-            {
-                _logger.LogWarning(
-                    "Reconciliation: Payment {PaymentId} for Order {OrderId} succeeded but webhook missed. " +
-                    "ExternalTransactionId: {ExternalId}. Processing now. Age: {Age} minutes",
-                    payment.Id,
-                    payment.OrderId,
-                    payment.ExternalTransactionId,
-                    (DateTime.UtcNow - payment.CreatedAt).TotalMinutes);
+                // The provider has decided but its webhook never arrived.
+                case PaymentResultStatus.Succeeded:
+                    await ConfirmMissedWebhookAsync(payment, "Succeeded", bus, cancellationToken);
+                    break;
+                case PaymentResultStatus.Failed:
+                    await ConfirmMissedWebhookAsync(payment, "Failed", bus, cancellationToken);
+                    break;
 
-                await bus.InvokeAsync(new ProcessExternalPaymentConfirmation(
-                    payment.ExternalTransactionId,
-                    "Succeeded",
-                    $"reconciliation_{DateTime.UtcNow.Ticks}"
-                ), cancellationToken);
-            }
-            // If failed, trigger failure confirmation
-            else if (currentStatus == PaymentResultStatus.Failed)
-            {
-                _logger.LogWarning(
-                    "Reconciliation: Payment {PaymentId} for Order {OrderId} failed but webhook missed. " +
-                    "ExternalTransactionId: {ExternalId}. Processing now.",
-                    payment.Id,
-                    payment.OrderId,
-                    payment.ExternalTransactionId);
-
-                await bus.InvokeAsync(new ProcessExternalPaymentConfirmation(
-                    payment.ExternalTransactionId,
-                    "Failed",
-                    $"reconciliation_{DateTime.UtcNow.Ticks}"
-                ), cancellationToken);
-            }
-            // If still pending, log but don't act (wait longer)
-            else if (currentStatus == PaymentResultStatus.Pending)
-            {
-                _logger.LogInformation(
-                    "Reconciliation: Payment {PaymentId} for Order {OrderId} still pending at provider. " +
-                    "Age: {Age} minutes. Will check again in next cycle.",
-                    payment.Id,
-                    payment.OrderId,
-                    (DateTime.UtcNow - payment.CreatedAt).TotalMinutes);
-            }
-            // If requires action (3D Secure), log
-            else if (currentStatus == PaymentResultStatus.RequiresAction)
-            {
-                _logger.LogInformation(
-                    "Reconciliation: Payment {PaymentId} for Order {OrderId} requires customer action (3D Secure). " +
-                    "Age: {Age} minutes.",
-                    payment.Id,
-                    payment.OrderId,
-                    (DateTime.UtcNow - payment.CreatedAt).TotalMinutes);
+                case PaymentResultStatus.Pending:
+                    _logger.LogInformation(
+                        "Reconciliation: Payment {PaymentId} for Order {OrderId} still pending at provider. " +
+                        "Age: {Age} minutes. Will check again in next cycle.",
+                        payment.Id, payment.OrderId, ageMinutes);
+                    break;
+                case PaymentResultStatus.RequiresAction:
+                    _logger.LogInformation(
+                        "Reconciliation: Payment {PaymentId} for Order {OrderId} requires customer action (3D Secure). " +
+                        "Age: {Age} minutes.",
+                        payment.Id, payment.OrderId, ageMinutes);
+                    break;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!IsShutdown(ex, cancellationToken))
         {
             _logger.LogError(ex,
                 "Error reconciling Payment {PaymentId}, ExternalId: {ExternalId}",
                 payment.Id,
                 payment.ExternalTransactionId);
         }
+    }
+
+    private async Task ConfirmMissedWebhookAsync(
+        PaymentTransaction payment,
+        string status,
+        IMessageBus bus,
+        CancellationToken cancellationToken)
+    {
+        _logger.LogWarning(
+            "Reconciliation: Payment {PaymentId} for Order {OrderId} is {Status} at the provider but the webhook was missed. " +
+            "ExternalTransactionId: {ExternalId}. Processing now. Age: {Age} minutes",
+            payment.Id, payment.OrderId, status, payment.ExternalTransactionId,
+            (DateTime.UtcNow - payment.CreatedAt).TotalMinutes);
+
+        await bus.InvokeAsync(
+            new ProcessExternalPaymentConfirmation(
+                payment.ExternalTransactionId!, status, $"reconciliation_{DateTime.UtcNow.Ticks}"),
+            cancellationToken);
     }
 }

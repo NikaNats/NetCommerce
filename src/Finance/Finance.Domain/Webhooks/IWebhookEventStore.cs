@@ -32,16 +32,6 @@ public interface IWebhookEventStore
     Task MarkFailedAsync(string stripeEventId, string errorMessage, CancellationToken ct = default);
 
     /// <summary>
-    ///     Check if an event has already been processed.
-    /// </summary>
-    Task<bool> IsEventProcessedAsync(string stripeEventId, CancellationToken ct = default);
-
-    /// <summary>
-    ///     Get processing status for debugging/audit.
-    /// </summary>
-    Task<ProcessedWebhookEvent?> GetEventAsync(string stripeEventId, CancellationToken ct = default);
-
-    /// <summary>
     ///     Purge old events (retention policy enforcement).
     /// </summary>
     Task<int> PurgeOldEventsAsync(TimeSpan retentionPeriod, CancellationToken ct = default);
