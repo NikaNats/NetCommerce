@@ -69,7 +69,6 @@
   <ItemGroup>
     <!-- Authentication -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer"/>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect"/>
     <!-- Data Protection key ring (shared across replicas via Redis) -->
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.StackExchangeRedis"/>
 
@@ -92,11 +91,7 @@
     <PackageReference Include="WolverineFx.EntityFrameworkCore"/>
     <PackageReference Include="WolverineFx.Postgresql"/>
     <PackageReference Include="WolverineFx.FluentValidation"/>
-    <PackageReference Include="WolverineFx.Http"/>
 
-    <!-- Problem Details -->
-    <PackageReference Include="Hellang.Middleware.ProblemDetails"/>
-    <PackageReference Include="Asp.Versioning.Mvc"/>
     <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer"/>
   </ItemGroup>
 

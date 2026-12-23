@@ -1,5 +1,6 @@
 #nullable enable
 using Asp.Versioning.Builder; // Required for ApiVersionSet
+using NetCommerce.Api.Endpoints.Common;
 using NetCommerce.Api.Extensions;
 using NetCommerce.Basket.Application;
 
@@ -97,7 +98,7 @@ public class BasketEndpoints : IEndpointGroup
         {
             // 404 rather than 400: an unpublished product must not be
             // distinguishable from a nonexistent one by a storefront crawler.
-            return Results.NotFound();
+            return ApiResults.NotFound("The product is not for sale.");
         }
 
         basket.AddItem(item);
@@ -116,7 +117,7 @@ public class BasketEndpoints : IEndpointGroup
         var basket = await basketRepository.GetBasketAsync(customerId, cancellationToken);
 
         if (basket == null)
-            return Results.NotFound("Basket not found");
+            return ApiResults.NotFound("The basket is empty.");
 
         basket.UpdateItemQuantity(productId, request.Quantity);
 
@@ -152,7 +153,7 @@ public class BasketEndpoints : IEndpointGroup
         var basket = await basketRepository.GetBasketAsync(customerId, cancellationToken);
 
         if (basket == null)
-            return Results.NotFound("Basket not found");
+            return ApiResults.NotFound("The basket is empty.");
 
         basket.RemoveItem(productId);
         return await SaveAndRespondAsync(basket, basketRepository, cancellationToken);
@@ -164,8 +165,9 @@ public class BasketEndpoints : IEndpointGroup
         CancellationToken cancellationToken)
     {
         var customerId = GetCustomerId(context);
-        var success = await basketRepository.DeleteBasketAsync(customerId, cancellationToken);
-        return success ? Results.NoContent() : Results.BadRequest("Failed to clear basket");
+        // An empty basket is the wanted end state, so clearing it twice is not an error.
+        await basketRepository.DeleteBasketAsync(customerId, cancellationToken);
+        return Results.NoContent();
     }
 
     /// <summary>

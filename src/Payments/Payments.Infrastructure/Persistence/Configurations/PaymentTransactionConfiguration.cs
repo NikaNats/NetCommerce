@@ -93,5 +93,12 @@ public class PaymentTransactionConfiguration : IEntityTypeConfiguration<PaymentT
 
         builder.Property(pt => pt.CompletedAt)
             .HasColumnName("completed_at");
+
+        // PaymentReconciliationJob reads open and failed payments by age every few minutes.
+        builder.HasIndex(pt => new { pt.Status, pt.CreatedAt });
+
+        // The daily ledger comparison reads one day of completed payments.
+        builder.HasIndex(pt => pt.CompletedAt)
+            .HasFilter("completed_at IS NOT NULL");
     }
 }

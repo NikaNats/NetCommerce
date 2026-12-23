@@ -187,8 +187,7 @@ public static class ProcessExternalPaymentConfirmationHandler
         // Drain domain events into Wolverine's transactional outbox so the
         // saga continuation (PaymentCompletedDomainEvent -> PaymentSucceeded)
         // is published atomically with the state change. Without this, the
-        // events raised by MarkAsCompleted/MarkAsFailed are silently lost
-        // because DomainEventDispatchInterceptor is not registered.
+        // events raised by MarkAsCompleted/MarkAsFailed are silently lost.
         var published = await PublishDomainEventsAsync(payment, bus);
 
         logger.LogInformation(

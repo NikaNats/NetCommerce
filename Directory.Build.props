@@ -56,9 +56,9 @@
          NETSDK1210 (Artifacts output notification),
          NU1608 ONLY for the design-time Roslyn constraint mismatch: WolverineFx.EFCore ->
          EF Design -> CodeAnalysis.Workspaces exact-pins older Roslyn (5.0.0/5.9.0) while
-         the whole graph is centrally pinned to the SDK's Roslyn 5.12. Workspaces is
-         design-time only (migrations/codegen tooling, loaded from the SDK-consistent
-         5.12 assemblies); no production runtime path depends on the exact-pinned older
+         the whole graph is centrally pinned to Roslyn 5.13. Workspaces is
+         design-time only (migrations/codegen tooling, loaded from the consistently pinned
+         5.13 assemblies); no production runtime path depends on the exact-pinned older
          assemblies.
          All OTHER NuGet restore diagnostics (NU1107/NU1605 conflicts/downgrades, NU190x
          audit findings) are deliberately NOT suppressed: with transitive pinning enabled
@@ -162,8 +162,8 @@
       SECTION 8: ORGANIZATIONAL METADATA
       Generic info for NuGet and Assembly metadata.
     -->
-    <Authors>Your Organization Name</Authors>
-    <Company>Your Company</Company>
+    <Authors>NikaNats</Authors>
+    <Company>NikaNats</Company>
     <Copyright>Copyright © $([System.DateTime]::UtcNow.ToString('yyyy')) $(Company)</Copyright>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>

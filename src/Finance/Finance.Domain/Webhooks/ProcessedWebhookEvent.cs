@@ -12,7 +12,7 @@ namespace NetCommerce.Finance.Domain.Webhooks;
 ///     - Store event ID before processing begins (claim the slot)
 ///     - If event ID already exists, skip processing and return 200 OK
 ///     - Stripe retries on 4xx/5xx for up to 72 hours
-///     - We retain records for 7 days (configurable) then purge
+///     - Records are deleted after 90 days (WebhookEventPurgeJob)
 ///     </para>
 ///
 ///     <para>
@@ -53,24 +53,11 @@ public sealed class ProcessedWebhookEvent : Entity<Guid>
         };
     }
 
-    public void MarkAsProcessed()
-    {
-        Status = WebhookProcessingStatus.Processed;
-        ProcessedAt = DateTime.UtcNow;
-    }
-
     public void MarkAsFailed(string errorMessage)
     {
         Status = WebhookProcessingStatus.Failed;
         ProcessedAt = DateTime.UtcNow;
         ErrorMessage = errorMessage;
-    }
-
-    public void MarkAsSkipped(string reason)
-    {
-        Status = WebhookProcessingStatus.Skipped;
-        ProcessedAt = DateTime.UtcNow;
-        ErrorMessage = reason;
     }
 }
 

@@ -148,24 +148,6 @@
           "OpenTelemetry": "[1.22.0, 2.0.0)"
         }
       },
-      "Polly": {
-        "type": "Direct",
-        "requested": "[8.9.1, )",
-        "resolved": "8.9.1",
-        "contentHash": "2a+6qssytViSYiLuvUb7KeFXRcJQyTf0dWLpvtZLNBohF28oXKVExeKdU2aXXVZlVO0swuEtkhhuCK3gFaJmrw==",
-        "dependencies": {
-          "Polly.Core": "8.9.1"
-        }
-      },
-      "Polly.Extensions": {
-        "type": "Direct",
-        "requested": "[8.9.1, )",
-        "resolved": "8.9.1",
-        "contentHash": "nOYbFNl+2h34AW9WGkaO2USpgmywD5F+bFHLY//SeJjU1mwtrOOL5V55wMlv9SHbkezt03J9QZsVgyK39DmU0Q==",
-        "dependencies": {
-          "Polly.Core": "8.9.1"
-        }
-      },
       "Microsoft.EntityFrameworkCore.Abstractions": {
         "type": "Transitive",
         "resolved": "11.0.1",
@@ -315,6 +297,15 @@
         "requested": "[11.0.0, )",
         "resolved": "11.0.0",
         "contentHash": "ozQ8GJcEAiW6XSKz2RUpdJDvM4l380BdHx/MRB7QJHL2cTH/0js7f/cisCaYMrZvVUj4/HIW80UjXxI+ikQQzQ=="
+      },
+      "Polly.Extensions": {
+        "type": "CentralTransitive",
+        "requested": "[8.9.1, )",
+        "resolved": "8.9.1",
+        "contentHash": "nOYbFNl+2h34AW9WGkaO2USpgmywD5F+bFHLY//SeJjU1mwtrOOL5V55wMlv9SHbkezt03J9QZsVgyK39DmU0Q==",
+        "dependencies": {
+          "Polly.Core": "8.9.1"
+        }
       },
       "StackExchange.Redis": {
         "type": "CentralTransitive",

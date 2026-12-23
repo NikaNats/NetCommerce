@@ -356,8 +356,8 @@ public class ChaosEngineeringTests : IntegrationTestBase
 
         // With proper idempotency, duplicate commands should not create duplicates
         // (exact behavior depends on implementation - may return same ID or error)
-        customerOrders.Count.ShouldBeLessThanOrEqualTo(2,
-            "Idempotent commands should not create many duplicates");
+        customerOrders.Count.ShouldBe(1,
+            "The same request must not create a second order");
     }
 
     /// <summary>

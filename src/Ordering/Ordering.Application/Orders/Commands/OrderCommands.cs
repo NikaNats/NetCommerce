@@ -30,17 +30,6 @@ public record CreateOrderCommand(
     string? Language = null) : ICommand<Guid>, IIdempotentCommand;
 
 /// <summary>
-///     Command to add an item to an existing order.
-/// </summary>
-public record AddOrderItemCommand(
-    Guid OrderId,
-    Guid ProductId,
-    string ProductName,
-    int Quantity,
-    decimal UnitPrice,
-    string Currency) : ICommand;
-
-/// <summary>
 ///     Command to cancel an order.
 ///     2025 Elite: Implements IAuditableCommand for immutable business event logging.
 ///     This ensures every cancellation is recorded with WHO, WHEN, WHY for legal compliance.
@@ -56,16 +45,7 @@ public record CancelOrderCommand(
 }
 
 /// <summary>
-///     Command to confirm an order (after payment).
-/// </summary>
-public record ConfirmOrderCommand(Guid OrderId, string PaymentTransactionId) : ICommand;
-
-/// <summary>
-///     Command to confirm grace-period expiry for an order. Published by
-///     GracePeriodManagerService for each Submitted order past the grace window;
-///     handled transactionally (status transition + integration event in one
-///     Wolverine outbox transaction), which starts the fulfilment saga. Idempotent:
-///     redelivery after a successful confirm is a no-op.
+///     Ends the free-cancellation window of an order. Published by GracePeriodManagerService.
 /// </summary>
 public record ConfirmGracePeriodCommand(Guid OrderId) : ICommand;
 

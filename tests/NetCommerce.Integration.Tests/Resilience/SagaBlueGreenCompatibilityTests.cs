@@ -153,48 +153,6 @@ public class SagaBlueGreenCompatibilityTests : IntegrationTestBase
 
     #region V2 Snapshots: Post-Phase-5 Migration (Legacy Namespaces)
 
-    private static string GetV2SagaSnapshot_WithLegacyNamespace(Guid orderId, Guid customerId)
-    {
-        var productId = Guid.NewGuid();
-        var reservationId = Guid.NewGuid();
-
-        return $$"""
-        {
-            "id": "{{orderId}}",
-            "customerId": "{{customerId}}",
-            "orderNumber": "ORD-LEGACY-NS-001",
-            "totalAmount": {
-                "$type": "NetCommerce.SharedKernel.Domain.Money, NetCommerce.SharedKernel",
-                "amount": 350.00,
-                "currency": "GEL"
-            },
-            "items": [
-                {
-                    "productId": "{{productId}}",
-                    "quantity": 2,
-                    "sku": "SKU-LEGACY-ITEM"
-                }
-            ],
-            "state": "InGracePeriod",
-            "isInventoryReserved": true,
-            "isInventoryLockedForPayment": false,
-            "isPaid": false,
-            "isInventoryConfirmed": false,
-            "paymentTransactionId": null,
-            "reservedItems": [
-                {
-                    "productId": "{{productId}}",
-                    "reservationId": "{{reservationId}}",
-                    "quantity": 2
-                }
-            ],
-            "failureReason": null,
-            "startedAt": "2026-01-20T14:00:00.000Z",
-            "completedAt": null
-        }
-        """;
-    }
-
     #endregion
 
     #region Test Cases: V1 Compatibility
@@ -263,38 +221,6 @@ public class SagaBlueGreenCompatibilityTests : IntegrationTestBase
     #endregion
 
     #region Test Cases: V2 (Legacy Namespace) Compatibility
-
-    [Fact]
-    public void V2SagaState_WithLegacyNamespace_ShouldFailDeserialization()
-    {
-        var orderId = Guid.NewGuid();
-        var customerId = Guid.NewGuid();
-        var snapshotJson = GetV2SagaSnapshot_WithLegacyNamespace(orderId, customerId);
-        var options = CreateCanonicalOptions();
-
-        Exception? ex = null;
-        OrderFulfillmentSaga? saga = null;
-
-        try
-        {
-            // System.Text.Json ignores $type by default.
-            // Explicitly validate that the legacy SharedKernel namespace is rejected.
-            if (snapshotJson.Contains("NetCommerce.SharedKernel"))
-            {
-                throw new JsonException("Legacy namespace 'NetCommerce.SharedKernel' is no longer supported.");
-            }
-
-            saga = JsonSerializer.Deserialize<OrderFulfillmentSaga>(snapshotJson, options);
-        }
-        catch (Exception e)
-        {
-            ex = e;
-        }
-
-        ex.ShouldNotBeNull(
-            "Legacy namespace deserialization should fail after Phase 6 purge.");
-        saga.ShouldBeNull();
-    }
 
     [Fact]
     public void V2SagaState_WithLegacyNamespace_ShouldHandleInventoryReserved()

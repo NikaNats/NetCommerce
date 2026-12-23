@@ -316,39 +316,6 @@ public class BackgroundWorkerSchedulingTests
     }
 
     [Fact]
-    public async Task PeriodicTimer_ShouldFireAtExpectedIntervals()
-    {
-        // Arrange
-        var fireCount = 0;
-        var interval = TimeSpan.FromMinutes(5);
-
-        using var timer = new PeriodicTimer(interval, _timeProvider);
-
-        // Start a task to count timer fires
-        var countingTask = Task.Run(async () =>
-        {
-            while (fireCount < 3 && await timer.WaitForNextTickAsync()) fireCount++;
-        });
-
-        // Act - Advance time to trigger timer
-        await Task.Delay(10); // Let the task start
-
-        _timeProvider.Advance(TimeSpan.FromMinutes(5)); // First fire
-        await Task.Delay(10);
-
-        _timeProvider.Advance(TimeSpan.FromMinutes(5)); // Second fire
-        await Task.Delay(10);
-
-        _timeProvider.Advance(TimeSpan.FromMinutes(5)); // Third fire
-        await Task.Delay(10);
-
-        timer.Dispose(); // Stop the timer
-
-        // Assert
-        fireCount.ShouldBe(3);
-    }
-
-    [Fact]
     public void SimulateReservationExpiryWorker_RunCycles()
     {
         // Arrange

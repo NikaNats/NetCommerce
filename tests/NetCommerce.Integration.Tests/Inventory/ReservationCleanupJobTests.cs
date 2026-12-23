@@ -8,7 +8,6 @@ using NetCommerce.Inventory.Infrastructure.BackgroundJobs;
 using NetCommerce.Inventory.Infrastructure.Persistence;
 using NetCommerce.Kernel.Application;
 using NetCommerce.Kernel.EfCore;
-using NetCommerce.Kernel.Security;
 using NSubstitute;
 using Shouldly;
 using Wolverine;
@@ -81,8 +80,8 @@ public class ReservationCleanupJobTests : IntegrationTestBase
         var services = new ServiceCollection();
 
         // 1. Register Kernel Contexts
-        services.AddSingleton<ITenantContext>(new NetCommerce.Kernel.Security.SystemTenantContext("test-tenant"));
-        services.AddSingleton<IUserContext>(new NetCommerce.Kernel.Security.SystemUserContext());
+        services.AddSingleton<ITenantContext>(Substitute.For<ITenantContext>());
+        services.AddSingleton<IUserContext>(Substitute.For<IUserContext>());
 
         // 2. Add mock message bus for domain event interceptor
         services.AddScoped<IMessageBus>(_ => Substitute.For<IMessageBus>());

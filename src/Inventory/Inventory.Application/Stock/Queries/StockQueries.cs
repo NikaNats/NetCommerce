@@ -27,6 +27,9 @@ public record GetStockByProductIdQuery(Guid ProductId) : IQuery<StockDto>;
 public record GetLowStockItemsQuery : IQuery<IReadOnlyList<StockDto>>;
 
 /// <summary>
-///     Query to get stock by SKU.
+///     Query for the product a stock record belongs to.
 /// </summary>
-public record GetStockBySkuQuery(string Sku) : IQuery<StockDto>;
+public record GetStockProductQuery(Guid StockId) : IQuery<StockProduct>;
+
+/// <summary>The product a stock record belongs to.</summary>
+public record StockProduct(Guid ProductId);

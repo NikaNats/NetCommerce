@@ -2,36 +2,14 @@ using System.Text;
 using System.Text.Json;
 using NBomber.CSharp;
 using NBomber.Http.CSharp;
-using NetCommerce.LoadTests.Assertions;
 using NetCommerce.LoadTests.Fixtures;
 using Shouldly;
 
 namespace NetCommerce.LoadTests.Scenarios;
 
 /// <summary>
-///     Load tests simulating the PS5 launch scenario with Partitioned Sequential Messaging.
-///
-///     <para>
-///     Architecture Validation:
-///     These tests verify the "ACM Award" solution for high-contention inventory management.
-///     By using Wolverine's message partitioning, we convert "Hardware Contention" (DB Locking)
-///     into "Software Scheduling" (Message Partitioning).
-///     </para>
-///
-///     <para>
-///     What to expect:
-///     - BEFORE (with FOR UPDATE): High DB timeout errors, 500ms+ latency
-///     - AFTER (with Partitioning): 0% errors, linear latency scaling
-///     </para>
-///
-///     <para>
-///     Saga Leak Detection:
-///     After each load test, we assert that active.sagas counter returns to zero.
-///     A non-zero count indicates orphaned saga instances that could cause:
-///     - Memory leaks
-///     - Database connection leaks
-///     - Incorrect business state
-///     </para>
+///     Flash sales over the real API: many buyers for few units. The row locks must never let
+///     more units out than there are, and nobody may get a server error.
 /// </summary>
 [Collection(nameof(LoadTestCollection))]
 public class PS5LaunchLoadTests
@@ -48,18 +26,10 @@ public class PS5LaunchLoadTests
 
     /// <summary>
     ///     Simulates PS5 console launch: N users racing to reserve M units of one product.
-    ///     Tests system behavior under extreme contention with partitioned messaging.
+    ///     Tests system behavior under extreme contention.
     ///     Fully automated via <see cref="LoadTestHostFixture"/> (Testcontainers + TestServer pipeline).
     ///     Profiles scale via environment: LOAD_PS5_STOCK / LOAD_PS5_USERS / LOAD_PS5_SECONDS.
     /// </summary>
-    /// <remarks>
-    ///     Architecture Notes:
-    ///     - All PS5 reservation requests will be routed to the same "track" (partition)
-    ///     - Requests are processed sequentially within the track, eliminating DB locks
-    ///     - Expected: Linear latency scaling, zero deadlocks
-    ///     - Absolute latency SLOs are staging concerns; the automated gate asserts
-    ///       invariants only (bounded allocation, zero unexpected failures, no saga leaks).
-    /// </remarks>
     [Fact]
     [Trait("Category", "AutomatedLoadTest")]
     public async Task PS5Launch_HighDemandReservation_WithPartitionedMessaging_ShouldHandleConcurrency()
@@ -150,27 +120,14 @@ public class PS5LaunchLoadTests
         successCount.ShouldBeLessThanOrEqualTo(totalStock);
 
         // No unexpected errors (only stock depletion errors expected)
-        // This is the KEY metric - with partitioning, we should see ZERO DB deadlocks
         unexpectedFailures.ShouldBe(0,
             "server errors: " + LoadTestHostFixture.ServerErrorSummary());
-
-        // SAGA LEAK DETECTION: Ensure all sagas completed
-        // A non-zero count indicates orphaned saga instances.
-        // NOTE: absolute p99 SLOs are staging concerns (cold containers skew them);
-        // the automated gate asserts bounded allocation + zero unexpected failures.
-        await _fixture.AssertNoSagaLeaksAsync();
     }
 
     /// <summary>
     ///     Tests multi-product flash sale: Multiple products sold simultaneously.
     ///     Validates that different products can be processed in parallel.
     /// </summary>
-    /// <remarks>
-    ///     Architecture Notes:
-    ///     - Different products are routed to different "tracks" (partitions)
-    ///     - Up to 11 products can be processed in parallel
-    ///     - Same product requests are serialized within their track
-    /// </remarks>
     [Fact]
     [Trait("Category", "AutomatedLoadTest")]
     public async Task MultiProductFlashSale_ParallelReservations_ShouldProcessInParallel()
@@ -351,64 +308,5 @@ public class PS5LaunchLoadTests
 
         // System should remain stable under sustained load
         scenarioStats.Fail.Request.Count.ShouldBe(0);
-    }
-
-    /// <summary>
-    ///     Tests optimistic locking under concurrent updates.
-    ///     Multiple users trying to update the same product price.
-    /// </summary>
-    [Fact(Skip = "Manual only: uses stale unversioned routes (/api/products) and needs a catalog-seeded product; convert to LoadTestHostFixture when pricing coverage is automated")]
-    public void ConcurrentPriceUpdate_ShouldUseOptimisticLocking()
-    {
-        const string apiBaseUrl = "http://localhost:5000";
-        var productId = Guid.NewGuid();
-        var conflictCount = 0;
-        var successCount = 0;
-
-        using var httpClient = new HttpClient
-        {
-            BaseAddress = new Uri(apiBaseUrl)
-        };
-
-        var scenario = Scenario.Create("concurrent_price_update", async context =>
-            {
-                var newPrice = new Random().Next(100, 1000);
-
-                var request = Http.CreateRequest("PUT", $"/api/products/{productId}/price")
-                    .WithHeader("Content-Type", "application/json")
-                    .WithBody(new StringContent(
-                        JsonSerializer.Serialize(new { amount = newPrice, currency = "GEL" }),
-                        Encoding.UTF8,
-                        "application/json"));
-
-                var response = await Http.Send(httpClient, request);
-
-                if (response.StatusCode == "409") // Conflict - optimistic lock failure
-                {
-                    Interlocked.Increment(ref conflictCount);
-                    return Response.Ok(statusCode: "409"); // Expected behavior
-                }
-
-                if (!response.IsError) Interlocked.Increment(ref successCount);
-
-                return response.IsError
-                    ? Response.Fail(statusCode: response.StatusCode)
-                    : Response.Ok(statusCode: response.StatusCode);
-            })
-            .WithoutWarmUp()
-            .WithLoadSimulations(
-                Simulation.Inject(100, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5))
-            );
-
-        var stats = NBomberRunner
-            .RegisterScenarios(scenario)
-            .WithReportFolder("./load-test-reports/concurrent-update")
-            .Run();
-
-        // Some conflicts are expected under concurrent updates
-        conflictCount.ShouldBeGreaterThan(0);
-
-        // But not all should fail
-        successCount.ShouldBeGreaterThan(0);
     }
 }

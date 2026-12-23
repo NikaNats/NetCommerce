@@ -63,12 +63,14 @@ public sealed class StripePaymentSetupService : IPaymentSetupService
 
             return Result.Success(new PaymentSetupResult(setupIntent.Id, setupIntent.ClientSecret));
         }
-        catch (StripeException ex)
+        // An open circuit or a lost connection is not a StripeException.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Could not create a card setup for customer {CustomerId}", customerId);
-            return Result.Failure<PaymentSetupResult>(Error.Failure(
+            return Result.Failure<PaymentSetupResult>(new Error(
                 "Payment.SetupFailed",
-                "Card payments are temporarily unavailable. Please try again in a moment."));
+                "Card payments are temporarily unavailable. Please try again in a moment.",
+                StatusCode: 503));
         }
     }
 

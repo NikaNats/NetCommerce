@@ -55,6 +55,7 @@ public class OrderFulfillmentSagaBusinessGuardTests
         // refund an order that is being fulfilled.
         var order = Order.Create(Guid.NewGuid(), ShippingAddressFaker.Generate(), Guid.NewGuid().ToString());
         order.ConfirmGracePeriod();
+        order.MarkAsPaid("pi_dup");
         var orders = Substitute.For<IOrderRepository>();
         orders.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
 
@@ -62,6 +63,25 @@ public class OrderFulfillmentSagaBusinessGuardTests
             new PaymentSucceeded(order.Id, "pi_dup", Money.Create(80m, "GEL")), orders, _logger, CancellationToken.None);
 
         refund.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task PaymentSucceeded_WhileTheFailureOfTheOrderIsStillQueued_ShouldWaitAndThenRefund()
+    {
+        // The fulfilment gave up and ended, but the order is not cancelled yet. Dropping the
+        // message here kept the money of an order that was cancelled a moment later.
+        var order = Order.Create(Guid.NewGuid(), ShippingAddressFaker.Generate(), Guid.NewGuid().ToString());
+        order.ConfirmGracePeriod();
+        var orders = Substitute.For<IOrderRepository>();
+        orders.GetByIdAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
+        var payment = new PaymentSucceeded(order.Id, "pi_race", Money.Create(80m, "GEL"));
+
+        await Should.ThrowAsync<OrderOutcomePendingException>(
+            OrderFulfillmentSaga.NotFound(payment, orders, _logger, CancellationToken.None));
+
+        order.Cancel("Payment did not arrive");
+        var refund = await OrderFulfillmentSaga.NotFound(payment, orders, _logger, CancellationToken.None);
+        refund.ShouldNotBeNull().PaymentTransactionId.ShouldBe("pi_race");
     }
 
     [Fact]

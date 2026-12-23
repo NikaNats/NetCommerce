@@ -43,9 +43,9 @@ public sealed class PriceBreakdown : ValueObject
         if (quantity <= 0)
             throw new ArgumentException("Quantity must be positive", nameof(quantity));
 
-        BasePrice = Math.Round(basePrice, 2);
-        DiscountAmount = Math.Round(discountAmount, 2);
-        TaxAmount = Math.Round(taxAmount, 2);
+        BasePrice = MoneyRounding.Round(basePrice);
+        DiscountAmount = MoneyRounding.Round(discountAmount);
+        TaxAmount = MoneyRounding.Round(taxAmount);
 
         // A discount larger than the price it discounts makes FinalPrice /
         // LineTotal negative (Money.Create then throws a misleading "amount
@@ -56,8 +56,8 @@ public sealed class PriceBreakdown : ValueObject
             throw new ArgumentException(
                 "Discount amount cannot exceed base price.", nameof(discountAmount));
 
-        var resolvedLineDiscount = Math.Round(lineDiscountTotal ?? discountAmount * quantity, 2);
-        if (resolvedLineDiscount > Math.Round(BasePrice * quantity, 2))
+        var resolvedLineDiscount = MoneyRounding.Round(lineDiscountTotal ?? discountAmount * quantity);
+        if (resolvedLineDiscount > MoneyRounding.Round(BasePrice * quantity))
             throw new ArgumentException(
                 "Line discount total cannot exceed the line base total.", nameof(lineDiscountTotal));
         TaxRate = Math.Round(taxRate, 4);
@@ -66,8 +66,8 @@ public sealed class PriceBreakdown : ValueObject
         Quantity = quantity;
         TaxIncluded = taxIncluded;
 
-        LineDiscountTotal = Math.Round(lineDiscountTotal ?? discountAmount * quantity, 2);
-        LineTaxTotal = Math.Round(lineTaxTotal ?? taxAmount * quantity, 2);
+        LineDiscountTotal = resolvedLineDiscount;
+        LineTaxTotal = MoneyRounding.Round(lineTaxTotal ?? taxAmount * quantity);
     }
 
     public decimal BasePrice { get; }
@@ -87,10 +87,10 @@ public sealed class PriceBreakdown : ValueObject
     /// </summary>
     public bool TaxIncluded { get; }
 
-    public decimal LineSubTotal => Math.Round(BasePrice * Quantity - LineDiscountTotal, 2);
-    public decimal LineTotal => Math.Round(LineSubTotal + (TaxIncluded ? 0 : LineTaxTotal), 2);
-    public decimal FinalPrice => Math.Round(BasePrice - DiscountAmount + (TaxIncluded ? 0 : TaxAmount), 2);
-    public decimal SubTotal => Math.Round(BasePrice - DiscountAmount, 2);
+    public decimal LineSubTotal => MoneyRounding.Round(BasePrice * Quantity - LineDiscountTotal);
+    public decimal LineTotal => MoneyRounding.Round(LineSubTotal + (TaxIncluded ? 0 : LineTaxTotal));
+    public decimal FinalPrice => MoneyRounding.Round(BasePrice - DiscountAmount + (TaxIncluded ? 0 : TaxAmount));
+    public decimal SubTotal => MoneyRounding.Round(BasePrice - DiscountAmount);
 
     public static PriceBreakdown Create(
         decimal basePrice,

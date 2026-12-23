@@ -53,26 +53,3 @@ public record AddProductImageCommand(
     int DisplayOrder,
     bool IsPrimary) : ICommand;
 
-/// <summary>
-///     Command to remove an image from a product.
-/// </summary>
-public record RemoveProductImageCommand(
-    Guid ProductId,
-    Guid ImageId) : ICommand;
-
-/// <summary>
-///     Command to add/update a product attribute.
-/// </summary>
-public record SetProductAttributeCommand(
-    Guid ProductId,
-    string Key,
-    string Value,
-    string? DisplayName) : ICommand;
-
-/// <summary>
-///     Command to update product SEO data.
-/// </summary>
-public record UpdateProductSeoCommand(
-    Guid ProductId,
-    string? SeoTitle,
-    string? SeoDescription) : ICommand;

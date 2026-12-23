@@ -97,7 +97,6 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(AddProductImageResponse))]
 [JsonSerializable(typeof(CancelOrderResponse))]
 [JsonSerializable(typeof(WebhookEventResponse))]
-[JsonSerializable(typeof(DlqNotFoundResponse))]
 [JsonSerializable(typeof(MarkReplayableResponse))]
 [JsonSerializable(typeof(ReconciliationStartedResponse))]
 [JsonSerializable(typeof(DiscrepancyResolutionResponse))]
@@ -165,7 +164,6 @@ namespace NetCommerce.Api.Serialization;
 // Media (Direct Upload & Presigned)
 [JsonSerializable(typeof(PresignedUploadUrl))]
 [JsonSerializable(typeof(UploadMediaResponse))]
-[JsonSerializable(typeof(MediaUploadError))]
 [JsonSerializable(typeof(PublicUrlResponse))]
 
 // Payments
@@ -216,9 +214,6 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(TokenResponse))]
 [JsonSerializable(typeof(SessionInfoResponse))]
 [JsonSerializable(typeof(AuthErrorResponse))]
-
-// Rate Limiting
-[JsonSerializable(typeof(RateLimitResponse))]
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

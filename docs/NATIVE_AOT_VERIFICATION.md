@@ -1,10 +1,14 @@
 # Native AOT Verification
 
-Five-checkpoint verification protocol to validate Native AOT builds are production-ready.
+How to check whether the API can run as a Native AOT binary. It cannot yet, so production runs the normal .NET runtime.
 
 ## Overview
 
-NetCommerce supports Native AOT (Ahead-of-Time) compilation for production deployments. AOT eliminates the JIT compiler at runtime, producing a single native binary with faster startup, lower memory usage, and a smaller attack surface.
+The code is kept ready for Native AOT (ahead-of-time) compilation: JSON and message handlers are generated at build time,
+and the analyzers report code that AOT cannot run. What is missing are EF Core compiled models for the six modules that
+use the database. Until then `src/Api/Dockerfile` builds with `PublishAot=false`.
+
+AOT eliminates the JIT compiler at runtime, producing a single native binary with faster startup, lower memory usage, and a smaller attack surface.
 
 The verification protocol validates five critical aspects of an AOT build before deployment.
 
@@ -200,7 +204,8 @@ opts.CodeGeneration.TypeLoadMode = TypeLoadMode.Static;
 
 ### EF Core AOT Support
 
-EF Core 10 provides improved AOT support. Query compilation is handled by the Npgsql provider's built-in AOT compatibility.
+EF Core needs a compiled model to run in a Native AOT binary, and the API does not have one yet. Releases therefore ship
+the JIT image.
 
 ### Build Configuration
 
@@ -211,16 +216,6 @@ From `Directory.Build.props`:
 <EnableAotAnalyzer>true</EnableAotAnalyzer>
 <TrimmerDefaultAction>link</TrimmerDefaultAction>
 ```
-
-## Performance Comparison
-
-| Metric | JIT | Native AOT |
-|---|---|---|
-| Startup time | ~800 ms | < 100 ms |
-| Image size | ~220 MB | < 80 MB |
-| Memory (idle) | ~120 MB | ~45 MB |
-| First request latency | ~200 ms | < 5 ms |
-| Throughput (steady state) | Baseline | ~Same |
 
 ## Verification Summary
 
@@ -246,4 +241,4 @@ If any checkpoint fails, the script exits with code 1 and directs to this docume
 - [Deployment](DEPLOYMENT.md) — Docker builds and AOT deployment
 - [Architecture](ARCHITECTURE.md) — AOT design decisions
 - [Troubleshooting](TROUBLESHOOTING.md) — common AOT issues
-- [Contributing](../CONTRIBUTING.md) — JSON source generation requirements
+- [Contributing](CONTRIBUTING.md) — JSON source generation requirements

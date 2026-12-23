@@ -110,7 +110,6 @@ public sealed class StuckSagaAlertService : BackgroundService
                 db,
                 OrderFulfillmentState.ManualInterventionRequired,
                 cancellationToken: ct))
-            .OrderBy(s => s.StartedAt)
             .Select(s => new StuckSagaInfo(
                 s.OrderId,
                 s.OrderNumber,

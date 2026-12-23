@@ -122,10 +122,10 @@ public class OrderShipmentSafetyHandlerTests : IDisposable
             _db, _bus, Substitute.For<ILogger<CancelOrderCommand>>(), CancellationToken.None);
 
         // Either the live saga compensates (and refunds) or, when the saga has
-        // already been purged, the ledger refund event is raised. Never neither.
+        // already been purged, the refund is requested directly. Never neither.
         var refundRequested = _bus.ReceivedCalls().Any(c =>
             c.GetMethodInfo().Name == nameof(IMessageBus.PublishAsync)
-            && c.GetArguments()[0] is CancelOrderFulfillmentCommand or OrderInventoryConfirmationFailedIntegrationEvent);
+            && c.GetArguments()[0] is CancelOrderFulfillmentCommand or RefundPaymentCommand);
         refundRequested.ShouldBeTrue();
     }
 
@@ -141,7 +141,7 @@ public class OrderShipmentSafetyHandlerTests : IDisposable
         result.IsSuccess.ShouldBeTrue();
         await _bus.DidNotReceive().PublishAsync(Arg.Any<CancelShipmentCommand>(), Arg.Any<DeliveryOptions?>());
         await _bus.DidNotReceive().PublishAsync(
-            Arg.Any<OrderInventoryConfirmationFailedIntegrationEvent>(), Arg.Any<DeliveryOptions?>());
+            Arg.Any<RefundPaymentCommand>(), Arg.Any<DeliveryOptions?>());
     }
 
     [Fact]

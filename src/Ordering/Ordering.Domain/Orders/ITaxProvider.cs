@@ -32,9 +32,6 @@ public sealed record TaxCalculationResult(
     string Type,
     string ProviderName)
 {
-    /// <summary>
-    ///     Creates a no-tax result for tax-exempt scenarios.
-    /// </summary>
     /// <summary>Type marker for a destination the tax table has no rate for.</summary>
     public const string UnsupportedType = "UNSUPPORTED";
 
@@ -51,24 +48,11 @@ public sealed record TaxCalculationResult(
         return new TaxCalculationResult(0, 0, UnsupportedType, providerName);
     }
 
+    /// <summary>
+    ///     Creates a no-tax result for tax-exempt scenarios.
+    /// </summary>
     public static TaxCalculationResult NoTax(string providerName = "NoTaxProvider")
     {
         return new TaxCalculationResult(0, 0, "NONE", providerName);
-    }
-
-    /// <summary>
-    ///     Creates a VAT tax result.
-    /// </summary>
-    public static TaxCalculationResult Vat(decimal amount, decimal rate, string providerName)
-    {
-        return new TaxCalculationResult(amount, rate, "VAT", providerName);
-    }
-
-    /// <summary>
-    ///     Creates a sales tax result.
-    /// </summary>
-    public static TaxCalculationResult SalesTax(decimal amount, decimal rate, string providerName)
-    {
-        return new TaxCalculationResult(amount, rate, "SALES_TAX", providerName);
     }
 }

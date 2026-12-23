@@ -16,8 +16,6 @@ namespace NetCommerce.Shipping.Infrastructure.BackgroundJobs;
 /// </summary>
 public sealed class ShipmentTrackingJob : BackgroundService
 {
-    private const int BatchSize = 200;
-
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly CourierOptions _options;
     private readonly ILogger<ShipmentTrackingJob> _logger;
@@ -66,13 +64,13 @@ public sealed class ShipmentTrackingJob : BackgroundService
         var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
 
         // Labels younger than 30 minutes cannot have a courier scan yet.
-        var shipments = await repository.GetShipmentsNeedingTrackingUpdateAsync(
-            TimeSpan.FromMinutes(30), BatchSize, cancellationToken);
+        var shipmentIds = await repository.GetIdsNeedingTrackingUpdateAsync(
+            TimeSpan.FromMinutes(30), cancellationToken);
 
-        foreach (var shipment in shipments)
-            await bus.PublishAsync(new RefreshShipmentTrackingCommand(shipment.Id));
+        foreach (var shipmentId in shipmentIds)
+            await bus.PublishAsync(new RefreshShipmentTrackingCommand(shipmentId));
 
-        if (shipments.Count > 0)
-            _logger.LogInformation("Queued tracking refresh for {Count} shipments.", shipments.Count);
+        if (shipmentIds.Count > 0)
+            _logger.LogInformation("Queued tracking refresh for {Count} shipments.", shipmentIds.Count);
     }
 }

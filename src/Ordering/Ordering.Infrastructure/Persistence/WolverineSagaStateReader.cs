@@ -1,6 +1,5 @@
 #nullable enable
-using System.Data;
-using System.Data.Common;
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -39,10 +38,10 @@ public sealed record SagaStateRow(
 public static class WolverineSagaStateReader
 {
     /// <summary>
-    ///     Lists live sagas, optionally filtered by state.
-    ///     Only live sagas are stored (completed ones are deleted), so the
-    ///     result set is small; filtering happens in memory after tolerant
-    ///     JSON parsing (unparseable rows are skipped, never fatal).
+    ///     Lists live sagas, oldest first, optionally filtered by state and limited to the
+    ///     <paramref name="maxRows"/> oldest. Only live sagas are stored (completed ones are
+    ///     deleted), so the table stays small and is filtered in memory after tolerant JSON
+    ///     parsing (unparseable rows are skipped, never fatal).
     /// </summary>
     public static async Task<IReadOnlyList<SagaStateRow>> QuerySagasAsync(
         DbContext db,
@@ -50,35 +49,17 @@ public static class WolverineSagaStateReader
         int? maxRows = null,
         CancellationToken cancellationToken = default)
     {
-        var connection = await OpenConnectionAsync(db, cancellationToken);
+        var stored = await db.Database
+            .SqlQuery<StoredSaga>($"""SELECT id AS "Id", body::text AS "Body" FROM wolverine.orderfulfillmentsaga_saga""")
+            .ToListAsync(cancellationToken);
 
-        // Constant SQL (CA2100-clean): the live-saga table stays small because
-        // completed sagas are deleted, so LIMIT/OFFSET and state filtering
-        // happen in memory below after tolerant parsing.
-        const string sql = "SELECT id, body FROM wolverine.orderfulfillmentsaga_saga";
-
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-
-        var rows = new List<SagaStateRow>();
-
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            var row = TryParseRow(reader.GetGuid(0), reader.GetString(1));
-            if (row is null)
-                continue;
-
-            if (state.HasValue && row.State != state.Value)
-                continue;
-
-            rows.Add(row);
-
-            if (maxRows.HasValue && rows.Count >= maxRows.Value)
-                break;
-        }
-
-        return rows;
+        return stored
+            .Select(saga => TryParseRow(saga.Id, saga.Body))
+            .OfType<SagaStateRow>()
+            .Where(row => state is null || row.State == state)
+            .OrderBy(row => row.StartedAt)
+            .Take(maxRows ?? int.MaxValue)
+            .ToList();
     }
 
     /// <summary>
@@ -94,8 +75,10 @@ public static class WolverineSagaStateReader
 #pragma warning disable CA1031 // Any failure to read the saga state means "assume alive"
         try
         {
-            var liveSagas = await QuerySagasAsync(db, cancellationToken: cancellationToken);
-            return liveSagas.Any(s => s.OrderId == orderId);
+            return await db.Database
+                .SqlQuery<bool>(
+                    $"""SELECT EXISTS (SELECT 1 FROM wolverine.orderfulfillmentsaga_saga WHERE id = {orderId}) AS "Value" """)
+                .SingleAsync(cancellationToken);
         }
         catch (Exception ex)
         {
@@ -110,32 +93,15 @@ public static class WolverineSagaStateReader
     ///     saga are handled by the saga's NotFound handlers by design.
     ///     Returns the number of rows deleted (0 when already gone).
     /// </summary>
-    public static async Task<int> DeleteSagaAsync(
+    public static Task<int> DeleteSagaAsync(
         DbContext db,
         Guid orderId,
-        CancellationToken cancellationToken = default)
-    {
-        var connection = await OpenConnectionAsync(db, cancellationToken);
+        CancellationToken cancellationToken = default) =>
+        db.Database.ExecuteSqlAsync(
+            $"DELETE FROM wolverine.orderfulfillmentsaga_saga WHERE id = {orderId}", cancellationToken);
 
-        using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM wolverine.orderfulfillmentsaga_saga WHERE id = @id";
-
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = "id";
-        parameter.Value = orderId;
-        command.Parameters.Add(parameter);
-
-        return await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    /// <summary>Not closed by callers: the owning DbContext scope disposes the connection.</summary>
-    private static async Task<DbConnection> OpenConnectionAsync(DbContext db, CancellationToken cancellationToken)
-    {
-        var connection = db.Database.GetDbConnection();
-        if (connection.State is not ConnectionState.Open)
-            await connection.OpenAsync(cancellationToken);
-        return connection;
-    }
+    /// <summary>A saga row as Wolverine stores it.</summary>
+    private sealed record StoredSaga(Guid Id, string Body);
 
     private static SagaStateRow? TryParseRow(Guid id, string body)
     {
@@ -203,8 +169,12 @@ public static class WolverineSagaStateReader
     private static DateTime? GetDateTime(JsonElement? element)
     {
         if (element is { ValueKind: JsonValueKind.String } e
-            && DateTime.TryParse(e.GetString(), out var parsed))
-            return DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            && DateTime.TryParse(
+                e.GetString(),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var parsed))
+            return parsed;
 
         return null;
     }
@@ -229,7 +199,8 @@ public static class WolverineSagaStateReader
         return e.ValueKind switch
         {
             JsonValueKind.Number when e.TryGetDecimal(out var d) => d,
-            JsonValueKind.String when decimal.TryParse(e.GetString(), out var parsed) => parsed,
+            JsonValueKind.String when decimal.TryParse(
+                e.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) => parsed,
             _ => null
         };
     }

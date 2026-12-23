@@ -45,16 +45,6 @@ public sealed class Category : AggregateRoot<Guid>
         DisplayOrder = displayOrder;
     }
 
-    public void SetParent(Guid? parentCategoryId)
-    {
-        ParentCategoryId = parentCategoryId;
-    }
-
-    public void SetImage(string? imageKey)
-    {
-        ImageKey = imageKey;
-    }
-
     public void Activate()
     {
         IsActive = true;

@@ -21,7 +21,7 @@ public static class ImageInspector
     public const long MaxSizeBytes = 10 * 1024 * 1024; // 10MB
     private const int HeaderBytes = 12;
 
-    // C# 13 / .NET 10: ReadOnlySpan properties store data directly in assembly RVA memory
+    // ReadOnlySpan properties store data directly in assembly RVA memory
     private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
     private static ReadOnlySpan<byte> JpegSignature => [0xFF, 0xD8, 0xFF];
     private static ReadOnlySpan<byte> Gif87aSignature => [0x47, 0x49, 0x46, 0x38, 0x37, 0x61];

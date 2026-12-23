@@ -119,6 +119,7 @@ public static class UpdateStockQuantityHandler
     public static async Task<Result> HandleAsync(
         UpdateStockQuantityCommand command,
         InventoryDbContext db,
+        ILogger<UpdateStockQuantityCommand> logger,
         CancellationToken cancellationToken)
     {
         if (command.QuantityDelta == 0 || command.QuantityDelta == int.MinValue)
@@ -138,15 +139,19 @@ public static class UpdateStockQuantityHandler
         try
         {
             if (command.QuantityDelta > 0)
-                stock.AddStock(command.QuantityDelta, command.Reason);
+                stock.AddStock(command.QuantityDelta);
             else
-                stock.RemoveStock(Math.Abs(command.QuantityDelta), command.Reason);
+                stock.RemoveStock(Math.Abs(command.QuantityDelta));
         }
         catch (InvalidOperationException ex)
         {
             // E.g. removing more than available: a conflict, not a 500.
             return Result.Failure(Error.Conflict(ex.Message));
         }
+
+        logger.LogInformation(
+            "Stock of product {ProductId} changed by {Delta} to {Quantity}. Reason: {Reason}",
+            stock.ProductId, command.QuantityDelta, stock.Quantity, command.Reason);
 
         return Result.Success();
     }

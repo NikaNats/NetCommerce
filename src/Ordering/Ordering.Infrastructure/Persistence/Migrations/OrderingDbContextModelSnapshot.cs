@@ -16,7 +16,7 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222202242_AddShippingTax";
+    public override string LastMigrationId => "20261223102907_IndexOrdersByDate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -256,13 +256,18 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("CustomerId");
+                b.HasIndex("CreatedAt");
 
                 b.HasIndex("OrderNumber")
                     .IsUnique();
 
+                b.HasIndex("PaidAt")
+                    .HasFilter("paid_at IS NOT NULL");
+
                 b.HasIndex("TenantId")
                     .HasDatabaseName("IX_Orders_TenantId");
+
+                b.HasIndex("CustomerId", "CreatedAt");
 
                 b.HasIndex("IdempotencyKey", "CustomerId")
                     .IsUnique()

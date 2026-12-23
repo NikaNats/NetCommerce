@@ -163,7 +163,6 @@ public sealed class ShopOrderWorkTests(IntegrationTestFixture fixture) : Integra
         order.SetCustomerContact("customer@example.com", customerName);
         order.ConfirmGracePeriod();
         order.MarkAsPaid(paymentId);
-        ((IHasDomainEvents)order).ClearDomainEvents();
 
         var payment = PaymentTransaction.Create(order.Id, order.TotalAmount, PaymentProvider.Stripe, $"key-{order.Id:N}");
         payment.MarkAsCompleted(paymentId);

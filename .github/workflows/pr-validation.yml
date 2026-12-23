@@ -6,6 +6,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   build-verify:
     name: Build & Test Verify
@@ -52,7 +55,7 @@ jobs:
       Stripe__AllowTestModeInProduction: "true"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Runs BEFORE anything else. A workflow with invalid Actions expression
       # syntax cannot run at all — GitHub rejects it at parse time, so every other
@@ -60,18 +63,18 @@ jobs:
       # (bash parameter expansion, which Actions has no equivalent for) and was
       # dead on arrival until a human noticed the red X on the commit.
       - name: Workflow syntax gate
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Validate all workflow files
         run: |
           npm install js-yaml --no-save --silent
           node scripts/validate-workflows.mjs
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '11.0.x'
-      - run: dotnet restore --force-evaluate
+      - run: dotnet restore NetCommerce.slnx --locked-mode
       - name: Strict Compiler & Analyzer Validation (Zero-Error Policy)
         run: |
           # NO /p:TreatWarningsAsErrors here, deliberately.

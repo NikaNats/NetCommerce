@@ -20,6 +20,12 @@ public static class SagaPaymentHandlers
     private const string StripeTestToken = "tok_visa";
 
     /// <summary>
+    ///     How often a refund without an answer is tried: the first attempt and every retry of
+    ///     MessageRetryPolicy, about three minutes in all.
+    /// </summary>
+    public const int RefundAttempts = 4;
+
+    /// <summary>
     ///     Starts the charge. A positive answer of the provider is never treated as final: the saga
     ///     gets <see cref="PaymentInitiated"/> and continues only when the webhook confirms the money.
     ///     Otherwise a crash right after the charge would leave a customer charged with no order.
@@ -145,8 +151,9 @@ public static class SagaPaymentHandlers
 
     /// <summary>
     ///     Refunds an order and records it in the ledger in the same transaction as the outcome
-    ///     event. Every failure except cancellation is reported as <see cref="RefundFailed"/>,
-    ///     so the saga escalates to manual intervention instead of waiting forever.
+    ///     event. A refusal of the provider is reported as <see cref="RefundFailed"/> at once, so
+    ///     the saga escalates to manual intervention. A missing answer (outage, timeout) is tried
+    ///     again first: the refund key makes the repeats safe.
     /// </summary>
     // Lightweight: do not hold a database transaction open during the provider call.
     [Transactional(Mode = TransactionMiddlewareMode.Lightweight)]
@@ -154,6 +161,7 @@ public static class SagaPaymentHandlers
         RefundPaymentCommand command,
         IPaymentGateways gateways,
         IPaymentTransactionRepository repository,
+        Envelope envelope,
         ILogger<RefundPaymentCommand> logger)
     {
         logger.LogWarning(
@@ -173,7 +181,7 @@ public static class SagaPaymentHandlers
             return await RefundAsync(command, gateways, repository, logger);
         }
 #pragma warning disable CA1031 // The saga must learn about every unconfirmed refund (see summary)
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException && envelope.Attempts >= RefundAttempts)
         {
             logger.LogCritical(ex,
                 "CRITICAL: Refund failed for Order {OrderId}. " +
@@ -224,10 +232,12 @@ public static class SagaPaymentHandlers
             Reason: command.Reason ?? "Order compensation",
             IdempotencyKey: IdempotencyKeys.ForOrderRefund(command.OrderId)));
 
-        if (result.IsFailure || !result.Value.Success)
+        if (result.IsFailure)
+            throw new RefundUnansweredException(result.Error.Description);
+
+        if (!result.Value.Success)
         {
-            var error = (result.IsSuccess ? result.Value.ErrorMessage : result.Error?.Description)
-                ?? "Refund processing failed";
+            var error = result.Value.ErrorMessage ?? "Refund processing failed";
             logger.LogCritical(
                 "CRITICAL: Refund failed for Order {OrderId}. " +
                 "Customer may have been charged without service. Manual intervention required! Reason: {Reason}",
@@ -310,3 +320,6 @@ public static class SagaPaymentHandlers
             || string.Equals(environment, "Staging", StringComparison.OrdinalIgnoreCase);
     }
 }
+
+/// <summary>The provider did not say whether it returned the money.</summary>
+public sealed class RefundUnansweredException(string message) : Exception(message);

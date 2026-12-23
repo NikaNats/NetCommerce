@@ -2,6 +2,68 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — Audit Against the Production Checklist
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Run `--migrate-only`:** Finance has a new migration. It drops the empty table `finance.pii_vault_entries`.
+- **A vendor can change only the stock of their own products.** Manual reservations, the low-stock list and deleting photos need the `admin` role.
+- **`X-Tenant-ID` is ignored.** The tenant comes only from the token.
+- Clearing the basket and other commands without a result answer `204`. Every error is problem details, `429` included, with `Retry-After`.
+
+### Fixed
+- **Two products with the same name, or with a Georgian name, could end up with the same or an empty address.** Georgian letters are now romanized, and the SKU is part of the address. Existing products keep their address until they are edited.
+- **Prices were rounded in different ways in different places.** Half a tetri now always rounds up, everywhere.
+- **Who changed the stock and why was not recorded anywhere.** It is now logged.
+- A broken server could look healthy for 30 seconds, because health answers were cached.
+
+### Added
+- CodeQL, a vulnerability scan of the image, an SBOM and build provenance. GitHub Actions are pinned to exact versions.
+- Tests for rights and error formats (`Journey/ApiRulesTests`), and for overselling through the real message pipeline.
+- [Decision records](adr/README.md).
+
+### Removed
+- Encryption of personal data columns and token exchange. They were documented, but nothing used them.
+- Events, commands, packages and settings that nothing used, and tests that could not fail.
+
+## Release Hardening — Whole-Shop Tests
+
+**Status:** Complete
+
+### Fixed
+- **The refund of a cancelled paid order could get lost (critical).** One short outage of Stripe was enough: the order was cancelled and the customer told so, but the money never went back and nobody was told. The refund is now retried for about three minutes, and after that, or when Stripe refuses it, the shop gets an email (`Ordering:Alerting:Email`).
+- **A payment that arrived while the cancellation of its order was still queued was ignored**, so the customer could stay charged.
+- The card form answered 500 instead of 503 when Stripe could not be reached.
+
+### Added
+- `Journey/ShopJourneyTests`: the real API over HTTP with PostgreSQL, Redis and a fake Stripe, from the purchase to the delivery, with refunds, disputes, coupons and outages.
+
+### Removed
+- `OrderInventoryConfirmationFailedIntegrationEvent`. Its refund path had no retry; `RefundPaymentCommand` replaces it.
+
+## Release Hardening — Code Quality
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Run `--migrate-only`:** Payments and Ordering each have a new migration. They only add and replace indexes.
+
+### Fixed
+- **Every refund and dispute notification from Stripe failed (critical).** They carry no payment id of their own, and the duplicate check could not store that. Only payment notifications got through.
+- **A cancelled order could be refunded twice.** When the stored state of its fulfilment could not be read, the cancel path took it for finished and asked for a refund next to the one the fulfilment asks for.
+- **The bulk retry of stuck orders took any N of them**, not the oldest N.
+- **A new product photo could stay missing in baskets for up to an hour**, because nothing cleared the cached product.
+- **Tracking stopped at the 200 oldest open shipments.** Parcels that never get a courier scan could keep newer ones from ever being marked as delivered.
+- **One payment that could not be checked ended the search for charges on failed orders.**
+- The webhook duplicate check grew forever. Rows older than 90 days are now deleted once a day.
+
+### Changed
+- Order lists, turnover, payment checks and the daily comparison with the payment provider use indexes. Low stock is worked out in PostgreSQL, not from every product in memory.
+
+### Removed
+- Repositories and queries that nothing called.
+
 ## Release Hardening — One Server
 
 **Status:** Complete

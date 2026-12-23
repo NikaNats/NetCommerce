@@ -162,8 +162,6 @@ public sealed class PaymentTransaction : AggregateRoot<Guid>
         RefundedAmount = Amount.Amount;
         // The column is jsonb: plain text here would fail the save after the money has gone back.
         Metadata = new JsonObject { ["refundId"] = externalRefundId }.ToJsonString();
-
-        RaiseDomainEvent(new PaymentRefundedDomainEvent(Id, OrderId, Amount));
     }
 
     /// <summary>

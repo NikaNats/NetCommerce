@@ -51,13 +51,6 @@ public sealed class ZeroTrustAuthOptionsValidator : IValidateOptions<ZeroTrustAu
                 "A client secret is required when token introspection is enabled.");
         }
 
-        if (options.TokenExchangeEnabled && string.IsNullOrWhiteSpace(options.ClientSecret))
-        {
-            _logger.LogWarning(
-                "Token exchange is enabled but no client secret is configured. " +
-                "Downstream token exchange calls will fail at runtime.");
-        }
-
         _logger.LogInformation(
             "Zero-trust auth validated: RealmUrl={RealmUrl}, Introspection={Introspection}, RequireHttpsMetadata={RequireHttps}",
             options.RealmUrl,

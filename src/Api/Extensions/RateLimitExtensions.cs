@@ -20,11 +20,8 @@ public static class RateLimitExtensions
     {
         // 1. Prefer authenticated User ID (immune to IP spoofing). Available because the
         // rate limiter runs after authentication.
-        var userId = context.User.FindFirst("sub")?.Value;
+        var userId = context.User.TryGetSubjectId();
         if (!string.IsNullOrEmpty(userId)) return $"user:{userId}";
-
-        var nameId = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        if (!string.IsNullOrEmpty(nameId)) return $"user:{nameId}";
 
         // 2. Fallback to RemoteIpAddress (populated correctly by ForwardedHeaders middleware)
         var ip = context.Connection.RemoteIpAddress;

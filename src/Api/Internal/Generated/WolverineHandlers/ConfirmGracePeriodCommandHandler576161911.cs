@@ -48,11 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Ordering.Infrastructure.Handlers.GracePeriodConfirmationHandler");
                 
                 // The actual message execution
-                var outgoing1 = await NetCommerce.Ordering.Infrastructure.Handlers.GracePeriodConfirmationHandler.Handle(confirmGracePeriodCommand, orderingDbContext, _loggerForMessage, cancellation).ConfigureAwait(false);
-
-                
-                // Outgoing, cascaded message
-                await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+                await NetCommerce.Ordering.Infrastructure.Handlers.GracePeriodConfirmationHandler.Handle(confirmGracePeriodCommand, orderingDbContext, _loggerForMessage, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware
