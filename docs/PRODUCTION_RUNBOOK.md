@@ -1,5 +1,5 @@
 # Production-Readiness Runbook: NetCommerce on Your PC
-I reviewed the codebase as a Principal Engineer would. Here's the exact path to (1) run it locally, (2) run it **exactly like production** (Native AOT container), and (3) **test it like production**.
+How to (1) run the shop locally, (2) run it **exactly like production** in the release container, and (3) **test it like production**.
 
 ---
 
@@ -8,7 +8,7 @@ I reviewed the codebase as a Principal Engineer would. Here's the exact path to 
 | Requirement | Version | Why |
 |---|---|---|
 | .NET SDK | **11.0.100** (`global.json` pins it, `rollForward: latestFeature`) | Runtime + build |
-| Docker Desktop | 4.30+ **running** | Aspire containers + Testcontainers + AOT build |
+| Docker Desktop | 4.30+ **running** | Aspire containers + Testcontainers + image build |
 | PowerShell 7+ | any | Verification scripts |
 | Git | 2.40+ | clone |
 
@@ -48,7 +48,6 @@ dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 | Redis 8 | basket + cache + locks | RedisInsight (link in Aspire dashboard) |
 | Keycloak 26 | Identity provider, realm `netcommerce` pre-imported | Admin console: credentials from the `KeycloakAdminUsername`/`KeycloakAdminPassword` Aspire parameters (user-secrets) |
 | Seq | Structured logs | link in Aspire dashboard |
-| MeiliSearch | Product search engine | link in Aspire dashboard |
 | Azurite | Blob storage (ports 10000–10002) | — |
 | **netcommerce-api** | The API itself (JIT dev mode) | `https://localhost:5001` |
 
@@ -75,7 +74,7 @@ dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 ### First smoke checks
 
 ```powershell
-curl https://localhost:5001/health/ready     # → Healthy (DB, Redis, MeiliSearch up)
+curl https://localhost:5001/health/ready     # → Healthy (DB, Redis up)
 curl https://localhost:5001/health/alive     # → alive (also available as /health/live for compat)
 ```
 
@@ -99,12 +98,12 @@ runbook advertised AOT startup/memory numbers; treat those as aspirational.
 
 Leave the Aspire AppHost up (it owns the Postgres/Redis/Keycloak containers with persistent volumes). Keep the Aspire dashboard open — you'll copy connection strings from it.
 
-> ⚠️ Important: the AOT container runs in **Production** environment, so it does **not** auto-run EF migrations (by design — `MigrationExtensions` is marked `[RequiresDynamicCode]`). The dev run in Level 1 already created the schemas. For a real prod deploy you'd apply migration bundles separately.
+> ⚠️ Important: the container runs in **Production** environment, so it does **not** auto-run EF migrations (by design — `MigrationExtensions` is marked `[RequiresDynamicCode]`). The dev run in Level 1 already created the schemas. For a real prod deploy you'd apply migration bundles separately.
 
 ### Step 2 — Build the production image (first time: 5–7 min, then ~30 s cached)
 
 ```powershell
-docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
+docker build -t netcommerce-api -f src/Api/Dockerfile .
 ```
 
 This does: restore → `dotnet run -- codegen write` (pre-generates Wolverine handlers — required for `TypeLoadMode.Static`) → `dotnet publish -c Release --self-contained -r linux-x64 /p:PublishAot=false` (JIT; see the AOT note above) → copies the output into `runtime-deps:11.0-resolute-chiseled-extra` (includes ICU for `InvariantGlobalization=false` / GEL currency). `appsettings.Development.json` is deleted from the publish output so dev credentials never ship in the image.
@@ -119,7 +118,6 @@ docker run -d --name netcommerce-prod `
   -e "ConnectionStrings__DefaultConnection=Host=host.docker.internal;Port=<pg-port>;Database=netcommerce;Username=postgres;Password=<pwd>" `
   -e "ConnectionStrings__redis=host.docker.internal:<redis-port>" `
   -e "ConnectionStrings__blobs=DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=<azurite-key>;BlobEndpoint=http://host.docker.internal:10000/devstoreaccount1;" `
-  -e "ConnectionStrings__meilisearch=http://host.docker.internal:<meili-port>" `
   -e "Cors__AllowedOrigins__0=https://localhost:3000" `
   -e "Keycloak__AuthServerUrl=http://host.docker.internal:<keycloak-port>" `
   -e "Keycloak__Realm=netcommerce" `
@@ -131,7 +129,12 @@ docker run -d --name netcommerce-prod `
   -e "Auth__AdminElevated__SecurityMode=Strict" `
   -e "Stripe__SecretKey=sk_test_YOUR_KEY" `
   -e "Stripe__WebhookSecret=whsec_YOUR_SECRET" `
-  netcommerce-api-aot
+  -e "Couriers__ManualShipping=true" `
+  -e "Ordering__Email__AllowInMemoryInProduction=true" `
+  -e "Shop__LegalName=Test Shop" -e "Shop__IdentificationNumber=000000000" `
+  -e "Shop__Address=1 Test St, Tbilisi" -e "Shop__Email=shop@example.com" `
+  -e "Shop__Phone=+995000000000" -e "Shop__WebsiteUrl=https://localhost:3000" `
+  netcommerce-api
 ```
 
 All modules share the one database in `ConnectionStrings__DefaultConnection`; the
@@ -147,15 +150,14 @@ Development/Testing.
 ### Step 4 — Verify it behaves like prod
 
 ```powershell
-docker logs netcommerce-prod     # "Now listening on: http://+:8080" in ~80ms
+docker logs netcommerce-prod     # "Now listening on: http://+:8080"
 curl http://localhost:8080/health/ready
 curl http://localhost:8080/health/alive
-docker run --rm netcommerce-api-aot /bin/sh    # should FAIL — no shell (chiseled) ✓ (binary will throw IndexOutOfRangeException due to AOT stripped runtime, confirming native binary)
-docker run --rm netcommerce-api-aot id         # shows non-root (or throws same AOT exception, also confirming native) ✓
-docker images netcommerce-api-aot --format '{{.Size}}'        # ~468MB with extra ICU ✓
+docker run --rm netcommerce-api /bin/sh    # must fail: the image has no shell
+docker image inspect netcommerce-api --format '{{.Config.User}}'   # 1654, not root
 ```
 
-That's your production artifact: no shell, non-root, zero JIT (cold start ~80ms when run on Linux host; Windows Docker Desktop adds virt overhead).
+That's your production artifact: no shell, no root rights. It runs on the normal .NET runtime; see [Native AOT Verification](NATIVE_AOT_VERIFICATION.md) for why.
 
 ---
 
@@ -169,19 +171,13 @@ dotnet build NetCommerce.slnx -c Release
 
 `TreatWarningsAsErrors=true` in Release/CI. If this fails, prod fails.
 
-### 4.2 Full test suite (608 tests, 5 projects)
+### 4.2 Full test suite
 
 ```powershell
 dotnet test NetCommerce.slnx -v minimal --nologo
 ```
 
-| Project | What it proves | Needs |
-|---|---|---|
-| `NetCommerce.Domain.Tests` (~536) | Domain invariants, saga state machine, pricing, PII | nothing |
-| `NetCommerce.Architecture.Tests` (~36) | Clean Architecture boundaries (NetArchTest) | nothing |
-| `NetCommerce.Integration.Tests` (~36) | **Real Postgres + Redis via Testcontainers**, saga E2E, webhook races, chaos, tenant isolation | **Docker** |
-| `NetCommerce.LoadTests` | NBomber flash-sale/PS5 contention, partition skew | Docker + running API |
-| `NetCommerce.AppHost.Tests` | Aspire topology | Docker |
+[Testing](TESTING.md) says what each project proves. Docker must be running.
 
 Run integration alone (this is the closest to prod behavior — real databases, real Wolverine outbox):
 
@@ -189,7 +185,7 @@ Run integration alone (this is the closest to prod behavior — real databases, 
 dotnet test tests/NetCommerce.Integration.Tests --nologo
 ```
 
-Notable suites already in there: `OrderFulfillmentSagaE2ETests`, `WebhookRaceConditionTests`, `RedisKillSwitchFailClosedTests`, `CrossTenantDataLeakageAuditTests`, `ConcurrentInventoryStressTests`, `GhostChargeRecoveryTests`.
+Start with `ShopJourneyTests`: it buys, pays, ships and refunds over HTTP.
 
 ### 4.3 The official production verification — 5 checkpoints
 
@@ -281,7 +277,7 @@ Admin endpoints need `AdminElevated` = admin role + `X-Admin-Api-Key: <your key>
 When it's running "like prod", these are the properties I'd sign off on:
 
 - ✅ Cold start ~80 ms (Linux), container ~468MB with ICU, non-root, no shell (chiseled-extra)
-- ✅ `/health/ready` gates K8s readiness with PostgreSQL and Redis; a Keycloak outage only reports `Degraded`, so the shop stays open; `/health/live` stays dependency-free (also `/health/alive` alias for compat)
+- ✅ `/health/ready` gates readiness with PostgreSQL and Redis; a Keycloak outage only reports `Degraded`, so the shop stays open; `/health/live` stays dependency-free (also `/health/alive` alias for compat)
 - ✅ All inter-module traffic through Wolverine **transactional outbox** (at-least-once, idempotent handlers)
 - ✅ Payments are **webhook-first** — API never trusts synchronous charge responses (prevents ghost charges)
 - ✅ T+1 reconciliation engine detects `MissingInternal` (ghost charge) / `AmountMismatch` / `MissingExternal`, publishes `CriticalFinancialAlert`
@@ -289,51 +285,23 @@ When it's running "like prod", these are the properties I'd sign off on:
 - ✅ Rate limiting: Global 100/min, `AuthStrict` 20/min, `AuthSession` 60/min, `AdminStrict` 10/min, `PerUser` token bucket (now with `ForwardedHeaders` + `GetRateLimitPartitionKey` for ALB/IPv6)
 - ✅ Inventory: `SELECT ... FOR UPDATE` pessimistic locking, deterministic ordering, no overselling under concurrency, plus `ReservationCleanupJob` circuit breaker → `CleanupJobHealthCheck` → `Degraded`
 - ✅ Right to erasure: `POST /api/admin/customers/{id}/erase-personal-data` scrubs closed orders, shipments and basket (see §7)
-- ✅ Fail-closed on missing infra (Redis down → no un-locked reservations) and `NpgsqlPoolingExtensions` strict pools (90/pod, see [DEPLOYMENT.md](DEPLOYMENT.md#connections))
+- ✅ Fail-closed on missing infra (Redis down → no un-locked reservations) and `NpgsqlPoolingExtensions` strict pools (37 connections, see [DEPLOYMENT.md](DEPLOYMENT.md#connections))
 
 ---
 
-## 7. Release to Kubernetes (the real prod path)
+## 7. Release to the server
 
-Local `docker run` above proves the artifact; this is how it ships:
+1. **Tag and push.** Push a `v*` tag. `.github/workflows/release.yml` builds both images, checks the
+   production realm and refuses any test/mock bypass flag. Images land in GHCR, never `:latest`.
+2. **Update the server.** `./shop update v1.2.0`. See [The shop on one server](SERVER.md) for the first
+   install, updates, backups, alerts and recovery.
 
-1. **Tag and push.** Push a `v*` tag — `.github/workflows/release.yml` builds both
-   images (API + web with production build args baked in), runs the prod-realm
-   build as a gate, and refuses any test/mock bypass flag in the release path.
-   Images land in GHCR, never `:latest`.
-2. **Secrets.** Copy `infra/kubernetes/secrets.example.yaml` to your secret
-   manager (External Secrets preferred — never commit values). The
-   database, Redis, blobs-or-S3, Meili (+master key), Keycloak, Stripe,
-   mailer, PagerDuty. The API fails closed naming the missing value.
-3. **Prod realm.** `SHOP_ORIGIN=https://shop.example.com node
-   tools/keycloak/build-prod-realm.mjs` derives the import from the dev realm
-   (no users, no dev clients, secrets marked). Replace the markers, import once,
-   rotate the bootstrap admin. Shoppers register themselves and must confirm
-   their email address, so **sign-up and password reset do not work until
-   `smtpServer` points to a real mail server**. Give shop staff the `admin`
-   realm role by hand.
-4. **Migrate, then roll.** `kubectl apply -k infra/kubernetes` (namespace,
-   config, secrets), run the migrate Job to completion (`--migrate-only`
-   fails the JOB on leftover pending migrations — the deploy stops there),
-   then roll the API and web Deployments. Readiness (`/health/ready`, now
-   backed by the PostgreSQL and Redis checks) gates traffic; liveness stays
-   dependency-free.
-5. **Recover search after a Meili loss.** `POST /api/admin/search/rebuild`
-   (AdminElevated + AdminStrict, 10-min timeout) reprojects every product from
-   PostgreSQL — the per-event projection cannot heal a wiped volume.
-6. **Cluster requirements the manifests assume.** Kubernetes **1.30+** (the
-   API's `preStop` uses the native `sleep` action because the chiseled image
-   has no shell), a CNI that enforces `NetworkPolicy` (otherwise
-   `network-policy.yaml` is silently ignored), metrics-server for the HPAs,
-   and the ingress controller in the `ingress-nginx` namespace (edit the
-   namespace label in `network-policy.yaml` if not). Rollouts are
-   `maxUnavailable: 0`; PodDisruptionBudgets keep 2 API / 1 web pod through
-   node drains.
-7. **Telemetry.** Set `OTEL_EXPORTER_OTLP_ENDPOINT` in the ConfigMap to your
-   collector; without it nothing is exported (stdout JSON logs only).
-   `OpenTelemetry__TraceSamplingRatio` (default 1.0 in code, 0.2 in the
-   ConfigMap) bounds trace volume. `/health/*` bodies carry only per-check
-   status outside Development; the cause of a failing check is in the logs.
+Shoppers register themselves and must confirm their email address, so sign-up and password reset
+do not work until SendGrid does. Give shop staff the `admin` realm role by hand. See
+[Administrators sign in with a code](#administrators-sign-in-with-a-code).
+
+Logs stay on the server (`./shop logs api`). To send logs, metrics and traces elsewhere, set
+`OTEL_EXPORTER_OTLP_ENDPOINT` in `.env`.
 
 ### Daily shop work
 
@@ -341,14 +309,57 @@ An account with the `admin` role sees "Manage the shop" on the *My orders* page
 (`/admin/orders`):
 
 - **Orders:** find an order, mark it shipped with a courier and tracking number,
-  mark it delivered, refund a return in full. Cancel an order you cannot send; a
+  mark it delivered, refund a return in full or some of its items. Cancel an order you cannot send; a
   payment already taken is refunded.
 - **Products:** create a draft, set stock, price and images, publish, archive.
 - **Categories:** add one. A product needs a category.
 
-Before launch, fill in the `SHOP_*` settings and have a lawyer read the pages under
-`/legal`. The returns page follows articles 13 to 15 of the
+Before launch, fill in the seller in `.env` and have a lawyer read the pages under
+`/legal` and the order email. They follow articles 5, 10 and 12 to 15 of the
 [Georgian consumer law](https://matsne.gov.ge/en/document/view/5420598).
+
+### Administrators sign in with a code
+
+The `admin` role works only when the token says that a one-time code was used (`amr` contains
+`otp`). The production realm asks for the code by itself:
+
+- **First sign-in:** Keycloak shows a QR code. Scan it with an authenticator app.
+- **Lost phone:** in Keycloak open the user, **Credentials**, delete the OTP entry. The next
+  sign-in shows a new QR code. Check who is asking first.
+- **An administrator sees "A one-time code is needed":** they signed in before they had the role.
+  The button on that page asks for the password and the code again.
+
+A realm that was imported earlier needs the `admin second factor` flows and the `amr` and
+`auth_time` mappers from `infra/server/keycloak/netcommerce-realm.json`.
+
+### VAT
+
+Until the shop is registered as a VAT payer, prices, receipts and emails do not mention VAT.
+`/admin/orders` shows what customers paid in the last 12 months and warns from 80,000 GEL. Over
+100,000 GEL in any 12 months in a row, the shop must register within two working days
+(Tax Code of Georgia, article 165). The figure covers this shop only. Income from
+elsewhere counts too, so the accountant has the last word.
+
+On the day of registration, set both in `.env` and run `./shop update` with the version that is running:
+
+```
+VAT_REGISTERED=true
+VAT_RATES_CHECKED=true   # the accountant has checked the rates
+```
+
+New orders then carry the VAT that is inside the price and the delivery fee. Prices and earlier
+orders do not change.
+
+### Selling to another country
+
+Add `Shipping__Rates__Countries__1` and so on to `api.env`. Before that, check the delivery price
+(`InternationalSurcharge`), the tax rules of that country (`Ordering__Tax__Rates__<country>`) and
+the legal texts.
+
+### Personal data on old orders
+
+Every day the API erases the name, address, phone and email from closed orders older than
+`RETENTION_YEARS` full calendar years (3 by default). Amounts and items stay.
 
 ### Personal data erasure (right to erasure requests)
 
@@ -386,11 +397,8 @@ A customer asks to have their data deleted:
 | Port 5050 conflict | Stop whatever owns PgAdmin port |
 | `relation "..." does not exist` | Schema drift → delete the Postgres volume and re-run AppHost |
 | Keycloak realm missing / 401 everywhere | First-boot realm import still running → wait, then retry |
-| MeiliSearch empty results | No products yet → create one via API (vendor token); after a volume loss → `POST /api/admin/search/rebuild` |
-| AOT container can't reach DB | Use `host.docker.internal` + the **mapped** port from Aspire dashboard |
+| The container can't reach DB | Use `host.docker.internal` + the **mapped** port from Aspire dashboard |
 | Elevated admin 403 | `Auth__AdminElevated__ApiKey` not set or < 32 chars (Strict mode fails closed) |
-| AOT build slow first time | Normal — ILC compile takes 3–5 min; layer cache makes rebuilds ~30 s |
-| AOT `IndexOutOfRangeException` at startup | Chiseled AOT binary's stripped `id`/`sh` throw that — confirms native binary, not an error of the API itself |
 | `dotnet test` VSTest error on .NET 11 | `IsTestingPlatformApplication=false` + `UseMicrosoftTestingPlatformRunner=false` keeps VSTest; for MTP use `dotnet run --project tests/...` |
 
 ---
@@ -399,9 +407,9 @@ A customer asks to have their data deleted:
 
 ```powershell
 dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj   # 1. full local system
-docker build -t netcommerce-api-aot -f src/Api/Dockerfile .                # 2. prod artifact (11.0-resolute, chiseled-extra)
+docker build -t netcommerce-api -f src/Api/Dockerfile .                # 2. prod artifact (11.0-resolute, chiseled-extra)
 powershell -ExecutionPolicy Bypass -File .\scripts\Verify-NativeAOT.ps1    # 3. prod verification (use Bypass on Windows)
-dotnet test NetCommerce.slnx -v minimal --nologo                           # 4. full test battery (534 Domain + 37 Arch green)
+dotnet test NetCommerce.slnx -v minimal --nologo                           # 4. all tests
 ```
 
 Run those four and you've built, deployed, verified, and tested the exact production artifact on your own machine.

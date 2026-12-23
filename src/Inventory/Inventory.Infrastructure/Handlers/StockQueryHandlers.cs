@@ -47,42 +47,36 @@ public static class GetLowStockItemsHandler
         IStockMapper mapper,
         CancellationToken cancellationToken)
     {
-        // Low-stock is about AVAILABLE quantity (total minus holding reservations),
-        // which needs the filtered Reservations navigation loaded; filtering in
-        // memory keeps the domain's expiry-aware computation authoritative.
-        var stocks = await db.Stocks
+        var lowStock = await db.Stocks
             .AsNoTracking()
+            .WhereLowStock(DateTime.UtcNow)
             .IncludeOpenReservations()
             .ToListAsync(cancellationToken);
-
-        var lowStock = stocks.Where(s => s.AvailableQuantity <= s.LowStockThreshold).ToList();
 
         return Result.Success(mapper.MapToDto(lowStock));
     }
 }
 
 /// <summary>
-///     Wolverine handler for GetStockBySkuQuery.
+///     Wolverine handler for GetStockProductQuery.
 /// </summary>
 [WolverineHandler]
 [NonTransactional]
-public static class GetStockBySkuHandler
+public static class GetStockProductHandler
 {
-    public static async Task<Result<StockDto>> HandleAsync(
-        GetStockBySkuQuery query,
+    public static async Task<Result<StockProduct>> HandleAsync(
+        GetStockProductQuery query,
         InventoryDbContext db,
-        IStockMapper mapper,
         CancellationToken cancellationToken)
     {
-        var stock = await db.Stocks
+        var product = await db.Stocks
             .AsNoTracking()
-            .IncludeOpenReservations()
-            .FirstOrDefaultAsync(s => s.Sku == query.Sku, cancellationToken);
+            .Where(s => s.Id == query.StockId)
+            .Select(s => new StockProduct(s.ProductId))
+            .FirstOrDefaultAsync(cancellationToken);
 
-        if (stock is null)
-            return Result.Failure<StockDto>(
-                Error.NotFound("Stock", $"sku:{query.Sku}"));
-
-        return mapper.MapToDto(stock);
+        return product is null
+            ? Result.Failure<StockProduct>(Error.NotFound("Stock", query.StockId))
+            : Result.Success(product);
     }
 }

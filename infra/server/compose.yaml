@@ -1,0 +1,244 @@
+# The whole shop on one server. Run it with ./shop, not with docker compose directly:
+# the script knows the version to run and keeps the previous one for a rollback.
+#
+# Outside this file: PostgreSQL (a managed service) and the photo bucket (any S3 service).
+# Values come from .env; a required one that is empty stops the start and names itself.
+name: netcommerce
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: '5'}
+
+x-api: &api
+  <<: *defaults
+  image: ${IMAGE_REPOSITORY:-ghcr.io/nikanats}/netcommerce-api:${VERSION:?run ./shop}
+  read_only: true
+  tmpfs: [/tmp]
+  networks: [edge, data]
+  env_file:
+    # Anything not listed below, such as coupons. Optional.
+    - path: api.env
+      required: false
+  environment:
+    AllowedHosts: ${API_HOST:?};api
+    Cors__AllowedOrigins__0: https://${SHOP_HOST:?}
+    # Only Caddy can reach the API, from Docker's own address range.
+    ForwardedHeaders__KnownNetworks__0: 172.16.0.0/12
+    ForwardedHeaders__KnownNetworks__1: 192.168.0.0/16
+    ForwardedHeaders__ForwardLimit: '1'
+    ConnectionStrings__DefaultConnection: Host=${DB_HOST:?};Port=${DB_PORT:-5432};Database=${DB_NAME:-netcommerce};Username=${DB_USER:?};Password=${DB_PASSWORD:?};SSL Mode=${DB_SSL_MODE:-require}
+    ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?}
+    Storage__Endpoint: ${STORAGE_ENDPOINT:?}
+    Storage__AccessKey: ${STORAGE_ACCESS_KEY:?}
+    Storage__SecretKey: ${STORAGE_SECRET_KEY:?}
+    Storage__BucketName: ${STORAGE_BUCKET:?}
+    Storage__CdnBaseUrl: ${STORAGE_PUBLIC_URL:?}
+    # Keycloak's public address works inside too: see the network aliases of caddy.
+    Keycloak__AuthServerUrl: https://${AUTH_HOST:?}
+    Keycloak__Realm: netcommerce
+    Auth__Audience: netcommerce-api
+    Auth__ApiScope: netcommerce.api
+    Auth__ClientId: netcommerce-api
+    Auth__ClientSecret: ${API_CLIENT_SECRET:?}
+    Auth__AdminElevated__ApiKey: ${ADMIN_API_KEY:?}
+    RealtimeHub__SigningKey: ${REALTIME_HUB_SIGNING_KEY:?}
+    Stripe__SecretKey: ${STRIPE_SECRET_KEY:?}
+    Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:?}
+    Finance__Reconciliation__Enabled: 'true'
+    Finance__Reconciliation__RunAtUtcHour: '3'
+    Finance__Alerting__FinanceAlertEmail: ${ALERT_EMAIL:?}
+    Ordering__Alerting__Email: ${ALERT_EMAIL:?}
+    Ordering__Email__Provider: SendGrid
+    Ordering__Email__SendGridApiKey: ${SENDGRID_API_KEY:?}
+    Ordering__Email__FromEmail: ${MAIL_FROM:?}
+    Ordering__Email__FromName: ${MAIL_FROM_NAME:?}
+    # The seller, as the law obliges the shop to show it.
+    Shop__LegalName: ${SHOP_LEGAL_NAME:?}
+    Shop__IdentificationNumber: ${SHOP_IDENTIFICATION_NUMBER:?}
+    Shop__Address: ${SHOP_ADDRESS:?}
+    Shop__Email: ${SHOP_EMAIL:?}
+    Shop__Phone: ${SHOP_PHONE:?}
+    Shop__WebsiteUrl: https://${SHOP_HOST:?}
+    # See docs/PRODUCTION_RUNBOOK.md, "VAT", before changing these two.
+    Ordering__Tax__VatRegistered: ${VAT_REGISTERED:-false}
+    Ordering__Tax__AcknowledgedInProduction: ${VAT_RATES_CHECKED:-false}
+    Ordering__Retention__Years: ${RETENTION_YEARS:-3}
+    Shipping__Rates__Countries__0: GE
+    Couriers__ManualShipping: 'true'
+    Couriers__UseMockMode: 'false'
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
+services:
+  caddy:
+    <<: *defaults
+    image: caddy:2.11-alpine
+    cap_add: [NET_BIND_SERVICE]
+    ports: ['80:80', '443:443', '443:443/udp']
+    environment:
+      SHOP_HOST: ${SHOP_HOST:?}
+      API_HOST: ${API_HOST:?}
+      AUTH_HOST: ${AUTH_HOST:?}
+      ACME_EMAIL: ${ALERT_EMAIL:?}
+      CADDY_OPTIONS: ${CADDY_OPTIONS:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      edge:
+        # The site and the API call Keycloak by its public name, the one written in the tokens.
+        # Here that name leads to Caddy directly, not out to the internet and back.
+        aliases: ['${SHOP_HOST:?}', '${API_HOST:?}', '${AUTH_HOST:?}']
+
+  web:
+    <<: *defaults
+    image: ${IMAGE_REPOSITORY:-ghcr.io/nikanats}/netcommerce-web:${VERSION:?run ./shop}
+    read_only: true
+    tmpfs: ['/tmp', '/app/.next/cache:uid=1000,gid=1000']
+    networks: [edge, data]
+    environment:
+      API_BASE_URL: http://api:8080
+      PUBLIC_API_ORIGIN: https://${API_HOST:?}
+      PUBLIC_ORIGIN: https://${SHOP_HOST:?}
+      STORAGE_ORIGIN: ${STORAGE_PUBLIC_URL:?}
+      TRUSTED_PROXY_HOPS: '1'
+      KEYCLOAK_BASE_URL: https://${AUTH_HOST:?}
+      KEYCLOAK_REALM: netcommerce
+      KEYCLOAK_CLIENT_ID: netcommerce-web
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+      REALTIME_HUB_SIGNING_KEY: ${REALTIME_HUB_SIGNING_KEY:?}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:?}
+    depends_on:
+      redis: {condition: service_healthy}
+
+  api:
+    <<: *api
+    stop_grace_period: 45s
+    depends_on:
+      redis: {condition: service_healthy}
+
+  # Runs once in every update, before the new version starts.
+  migrate:
+    <<: *api
+    profiles: [tools]
+    restart: 'no'
+    command: ['--migrate-only']
+    depends_on:
+      redis: {condition: service_healthy}
+
+  keycloak:
+    <<: *defaults
+    image: quay.io/keycloak/keycloak:26.7.4
+    # The realm is imported only when it does not exist yet.
+    command: [start, --import-realm]
+    # The admin console is not on the internet. Reach it through an SSH tunnel (see the runbook).
+    ports: ['127.0.0.1:8081:8080']
+    networks: [edge]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://${DB_HOST:?}:${DB_PORT:-5432}/${KEYCLOAK_DB_NAME:-keycloak}?sslmode=${DB_SSL_MODE:-require}
+      KC_DB_USERNAME: ${DB_USER:?}
+      KC_DB_PASSWORD: ${DB_PASSWORD:?}
+      KC_DB_POOL_INITIAL_SIZE: '1'
+      KC_DB_POOL_MIN_SIZE: '1'
+      KC_DB_POOL_MAX_SIZE: '8'
+      KC_CACHE: local
+      KC_HTTP_ENABLED: 'true'
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME: https://${AUTH_HOST:?}
+      KC_HOSTNAME_ADMIN: http://localhost:8081
+      KC_HEALTH_ENABLED: 'true'
+      # Put into the realm on its first import.
+      SHOP_ORIGIN: https://${SHOP_HOST:?}
+      API_CLIENT_SECRET: ${API_CLIENT_SECRET:?}
+      SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:?}
+      SMTP_HOST: smtp.sendgrid.net
+      SMTP_USER: apikey
+      SMTP_PASSWORD: ${SENDGRID_API_KEY:?}
+      MAIL_FROM: ${MAIL_FROM:?}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:?}
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # The image has no curl.
+      test: ['CMD-SHELL', 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3 && grep -q "200 OK" <&3']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # Baskets, sign-in sessions and the keys that protect them.
+  redis:
+    <<: *defaults
+    image: redis:8-alpine
+    user: redis
+    command: [redis-server, --appendonly, 'yes', --maxmemory-policy, noeviction, --requirepass, '${REDIS_PASSWORD:?}']
+    environment: {REDISCLI_AUTH: '${REDIS_PASSWORD:?}'}
+    networks: [data]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ['CMD', redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # The two below are tools for backup and restore. Nothing runs between them.
+  postgres-tools:
+    <<: *defaults
+    profiles: [tools]
+    restart: 'no'
+    image: postgres:18-alpine
+    entrypoint: []
+    environment:
+      PGHOST: ${DB_HOST:?}
+      PGPORT: ${DB_PORT:-5432}
+      PGUSER: ${DB_USER:?}
+      PGPASSWORD: ${DB_PASSWORD:?}
+      PGSSLMODE: ${DB_SSL_MODE:-require}
+    networks: [edge]
+    volumes: [backup-staging:/backup]
+
+  rclone:
+    <<: *defaults
+    profiles: [tools]
+    restart: 'no'
+    image: rclone/rclone:1
+    environment:
+      RCLONE_CONFIG: ''
+      RCLONE_CONFIG_PHOTOS_TYPE: s3
+      RCLONE_CONFIG_PHOTOS_PROVIDER: Other
+      RCLONE_CONFIG_PHOTOS_ENDPOINT: ${STORAGE_ENDPOINT:?}
+      RCLONE_CONFIG_PHOTOS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:?}
+      RCLONE_CONFIG_PHOTOS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?}
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: Other
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${BACKUP_ENDPOINT:?}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY:?}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${BACKUP_SECRET_KEY:?}
+      RCLONE_S3_NO_CHECK_BUCKET: 'true'
+      # Everything sent off the server is encrypted with BACKUP_PASSWORD.
+      RCLONE_CONFIG_BACKUP_TYPE: crypt
+      RCLONE_CONFIG_BACKUP_REMOTE: offsite:${BACKUP_BUCKET:?}
+      RCLONE_CONFIG_BACKUP_PASSWORD: ${BACKUP_PASSWORD:?}
+      RCLONE_CONFIG_BACKUP_FILENAME_ENCRYPTION: 'off'
+      RCLONE_CONFIG_BACKUP_DIRECTORY_NAME_ENCRYPTION: 'false'
+    networks: [edge]
+    volumes: [backup-staging:/backup]
+
+networks:
+  # Containers that take requests from Caddy or call the internet.
+  edge:
+  # Redis: no way in or out except for the site and the API.
+  data:
+    internal: true
+
+volumes:
+  caddy-data:
+  caddy-config:
+  redis-data:
+  backup-staging:

@@ -72,11 +72,33 @@ public class PaymentTransactionConfiguration : IEntityTypeConfiguration<PaymentT
             .HasColumnName("metadata")
             .HasColumnType("jsonb");
 
+        builder.Property(pt => pt.RedirectUrl)
+            .HasColumnName("redirect_url")
+            .HasMaxLength(2048);
+
+        builder.Property(pt => pt.RefundedAmount)
+            .HasColumnName("refunded_amount")
+            .HasPrecision(18, 2)
+            .HasDefaultValue(0m)
+            .IsRequired();
+
+        builder.HasMany(pt => pt.Refunds)
+            .WithOne()
+            .HasForeignKey(r => r.PaymentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.Property(pt => pt.CreatedAt)
             .HasColumnName("created_at")
             .IsRequired();
 
         builder.Property(pt => pt.CompletedAt)
             .HasColumnName("completed_at");
+
+        // PaymentReconciliationJob reads open and failed payments by age every few minutes.
+        builder.HasIndex(pt => new { pt.Status, pt.CreatedAt });
+
+        // The daily ledger comparison reads one day of completed payments.
+        builder.HasIndex(pt => pt.CompletedAt)
+            .HasFilter("completed_at IS NOT NULL");
     }
 }

@@ -131,6 +131,11 @@ public class PaymentWebhookTests : IntegrationTestBase
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT count(*) FROM wolverine.wolverine_incoming_envelopes WHERE message_type LIKE '%PaymentSucceeded'";
+
+        // The endpoint answers before the message that follows from the completed payment is stored.
+        for (var attempt = 0; attempt < 50 && await command.ExecuteScalarAsync() is 0L; attempt++)
+            await Task.Delay(200);
+
         (await command.ExecuteScalarAsync()).ShouldBe(1L);
     }
 

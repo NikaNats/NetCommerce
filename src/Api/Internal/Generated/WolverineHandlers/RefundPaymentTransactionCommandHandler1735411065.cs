@@ -23,7 +23,7 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
             var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
-            var paymentGateway = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Payments.Application.Gateways.IPaymentGateway>(serviceScope.ServiceProvider);
+            var paymentGateways = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<NetCommerce.Payments.Application.Gateways.IPaymentGateways>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: Microsoft.EntityFrameworkCore.DbContextOptions"1[NetCommerce.Payments.Infrastructure.Persistence.PaymentsDbContext] Lifetime: Scoped ImplementationFactory: ?.?
@@ -42,7 +42,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "NetCommerce.Payments.Infrastructure.Handlers.RefundPaymentTransactionHandler");
             
             // The actual message execution
-            var outgoing1 = await NetCommerce.Payments.Infrastructure.Handlers.RefundPaymentTransactionHandler.HandleAsync(refundPaymentTransactionCommand, paymentsDbContext, paymentGateway, _loggerForMessage, cancellation).ConfigureAwait(false);
+            var outgoing1 = await NetCommerce.Payments.Infrastructure.Handlers.RefundPaymentTransactionHandler.HandleAsync(refundPaymentTransactionCommand, paymentsDbContext, paymentGateways, _loggerForMessage, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

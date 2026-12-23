@@ -38,10 +38,6 @@ Two Aspire parameters have no code default and must be seeded once per machine
 ```powershell
 # PostgreSQL password (required every fresh clone)
 dotnet user-secrets set "Parameters:PostgresPassword" "<strong-password>" --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
-
-# MeiliSearch master key — without this the meilisearch resource stays in
-# "waiting for input", and the API (which WaitFors it) never starts.
-dotnet user-secrets set "Parameters:meilisearch-masterkey" "<strong-password>" --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj
 ```
 
 ## Launch with Aspire
@@ -58,7 +54,6 @@ Aspire provisions the following infrastructure automatically:
 | Redis 8 | `redis` | RedisInsight available via Aspire dashboard |
 | Keycloak | `keycloak` | Admin console via Aspire dashboard link |
 | Seq | `seq` | Log viewer via Aspire dashboard link |
-| MeiliSearch | `meilisearch` | Search UI via Aspire dashboard link |
 | Azurite | `storage` | Blob `:10000`, Queue `:10001`, Table `:10002` |
 
 ### Database Schemas
@@ -211,7 +206,6 @@ Install the C# Dev Kit extension. The solution is pre-configured with:
 | Port conflicts on 5050 | PgAdmin port in use | Stop other services using port 5050 |
 | Migration errors | Schema drift | Delete the PostgreSQL volume: `docker volume rm netcommerce_postgres-data` |
 | Keycloak realm not found | First startup delay | Wait for Keycloak container to complete realm import |
-| MeiliSearch index empty | No products created yet | Create products via the API, search index syncs automatically |
 
 For additional troubleshooting, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 

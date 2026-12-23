@@ -2,6 +2,130 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — Audit Against the Production Checklist
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Run `--migrate-only`:** Finance has a new migration. It drops the empty table `finance.pii_vault_entries`.
+- **A vendor can change only the stock of their own products.** Manual reservations, the low-stock list and deleting photos need the `admin` role.
+- **`X-Tenant-ID` is ignored.** The tenant comes only from the token.
+- Clearing the basket and other commands without a result answer `204`. Every error is problem details, `429` included, with `Retry-After`.
+
+### Fixed
+- **Two products with the same name, or with a Georgian name, could end up with the same or an empty address.** Georgian letters are now romanized, and the SKU is part of the address. Existing products keep their address until they are edited.
+- **Prices were rounded in different ways in different places.** Half a tetri now always rounds up, everywhere.
+- **Who changed the stock and why was not recorded anywhere.** It is now logged.
+- A broken server could look healthy for 30 seconds, because health answers were cached.
+
+### Added
+- CodeQL, a vulnerability scan of the image, an SBOM and build provenance. GitHub Actions are pinned to exact versions.
+- Tests for rights and error formats (`Journey/ApiRulesTests`), and for overselling through the real message pipeline.
+- [Decision records](adr/README.md).
+
+### Removed
+- Encryption of personal data columns and token exchange. They were documented, but nothing used them.
+- Events, commands, packages and settings that nothing used, and tests that could not fail.
+
+## Release Hardening — Whole-Shop Tests
+
+**Status:** Complete
+
+### Fixed
+- **The refund of a cancelled paid order could get lost (critical).** One short outage of Stripe was enough: the order was cancelled and the customer told so, but the money never went back and nobody was told. The refund is now retried for about three minutes, and after that, or when Stripe refuses it, the shop gets an email (`Ordering:Alerting:Email`).
+- **A payment that arrived while the cancellation of its order was still queued was ignored**, so the customer could stay charged.
+- The card form answered 500 instead of 503 when Stripe could not be reached.
+
+### Added
+- `Journey/ShopJourneyTests`: the real API over HTTP with PostgreSQL, Redis and a fake Stripe, from the purchase to the delivery, with refunds, disputes, coupons and outages.
+
+### Removed
+- `OrderInventoryConfirmationFailedIntegrationEvent`. Its refund path had no retry; `RefundPaymentCommand` replaces it.
+
+## Release Hardening — Code Quality
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Run `--migrate-only`:** Payments and Ordering each have a new migration. They only add and replace indexes.
+
+### Fixed
+- **Every refund and dispute notification from Stripe failed (critical).** They carry no payment id of their own, and the duplicate check could not store that. Only payment notifications got through.
+- **A cancelled order could be refunded twice.** When the stored state of its fulfilment could not be read, the cancel path took it for finished and asked for a refund next to the one the fulfilment asks for.
+- **The bulk retry of stuck orders took any N of them**, not the oldest N.
+- **A new product photo could stay missing in baskets for up to an hour**, because nothing cleared the cached product.
+- **Tracking stopped at the 200 oldest open shipments.** Parcels that never get a courier scan could keep newer ones from ever being marked as delivered.
+- **One payment that could not be checked ended the search for charges on failed orders.**
+- The webhook duplicate check grew forever. Rows older than 90 days are now deleted once a day.
+
+### Changed
+- Order lists, turnover, payment checks and the daily comparison with the payment provider use indexes. Low stock is worked out in PostgreSQL, not from every product in memory.
+
+### Removed
+- Repositories and queries that nothing called.
+
+## Release Hardening — One Server
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **The shop runs on one server with `./shop`**, in `infra/server`. The Kubernetes files are gone. See `SERVER.md`.
+- **The API opens at most 37 database connections instead of 90.** `max_connections` can be lowered to 50.
+- **Set `ALERT_EMAIL`** (`Ordering__Alerting__Email` and `Finance__Alerting__FinanceAlertEmail`). Paid orders that need a person used to reach only PagerDuty or the log.
+- The production realm is now in the repository, without secrets: `infra/server/keycloak/netcommerce-realm.json`. Keycloak fills the secrets in from its environment.
+
+### Removed
+- **Meilisearch.** The shop never used it: catalog and admin search run in PostgreSQL. `GET /api/v1/products/search` and `POST /api/admin/search/rebuild` are gone. Remove `ConnectionStrings__meilisearch` and `MEILI_MASTER_KEY` from the settings.
+
+### Added
+- Update with a backup first, and a return to the old version when the new one does not answer.
+- An encrypted nightly backup of both databases and the photos at another company, and a restore into an empty server.
+- A check every 5 minutes that reports to an outside service, so somebody learns even when the whole server is down.
+- A drill on GitHub that installs, updates, breaks, loses and restores the shop.
+
+## Release Hardening — Georgian Market
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Set `Shop__LegalName`, `Shop__IdentificationNumber`, `Shop__Address`, `Shop__Email`, `Shop__Phone` and `Shop__WebsiteUrl` on the API.** Without them it does not start in Production. They replace `SHOP_LEGAL_NAME`, `SHOP_ADDRESS`, `SHOP_EMAIL` and `SHOP_PHONE` of the web app.
+- **No VAT until you say so.** A shop that is a registered VAT payer must set `Ordering__Tax__VatRegistered` to `"true"`, or new orders carry no VAT. See `PRODUCTION_RUNBOOK.md` → VAT.
+- **Delivery only in Georgia by default.** For other countries add `Shipping__Rates__Countries__0`, `__1` and so on.
+- **`configmap.yaml` sends parcels by hand.** Set `Couriers__ManualShipping` to `"false"` to keep the courier APIs.
+- **Administrators need a one-time code.** A realm imported earlier needs the new flows and mappers first, or nobody can manage the shop. See `PRODUCTION_RUNBOOK.md` → Administrators sign in with a code.
+- **Personal data on closed orders is erased after 3 full calendar years.** Change `Ordering__Retention__Years` before upgrading if you must keep it longer.
+- **Run `--migrate-only`:** Ordering has a new migration.
+
+### Added
+- What customers paid in the last 12 months, on `/admin/orders`, with a warning before the VAT registration limit.
+- The order email is the full contract: items, delivery, total, seller, right of withdrawal and its form.
+- Legal pages have the identification number, a withdrawal form, how to complain and how long data is kept.
+- `GET /api/v1/shop`: the seller, the delivery countries and whether the shop is a VAT payer.
+
+### Fixed
+- **`AdminElevated` endpoints refused everyone**, because the realm never put `auth_time` in the token.
+- VAT inside the delivery fee was not counted.
+- The menu had no sign-in link. Form errors are now linked to their fields, and each product page names one canonical address.
+
+## Release Hardening — Payment Module
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Run `--migrate-only`:** Payments, Ordering and Inventory each have a new migration.
+- **Subscribe the Stripe webhook to `refund.updated` and `refund.failed`.** Without them a refund that Stripe settles later is noticed only by the job that checks open refunds.
+
+### Added
+- **Partial refunds.** Staff choose units, the delivery fee, or both on the order page. The buyer gets back what they paid for those units, discount included, and an email with the amount. The items go back in stock only when staff say so.
+- **One set of rules for every payment provider** (`IPaymentGateway`): start, block, capture, void, refund, look up. `Payments:Provider` chooses who takes new payments; an existing payment always goes back to the provider that took it. Providers that send the buyer to their own page fit the same rules. See `ARCHITECTURE.md` → Payment Providers.
+- **Shared provider tests.** Stripe and a test bank with its own payment page run the same tests, lost answers and repeated notifications included.
+
+### Fixed
+- **A lost answer from Stripe was treated as a declined card**, so an order could be cancelled although its money had been taken. Such a payment now waits as `OutcomeUnknown` until Stripe says what happened.
+- **The payment timeout cancelled the order without asking the provider.** It now asks first, and closes an unfinished payment at the provider before it cancels.
+- **A webhook for a payment whose answer was lost found no payment.** It now finds it by the order id that Stripe keeps with the payment.
+- A full refund or a cancellation after earlier refunds returns only what is left.
+
 ## Release Hardening — Audit Fixes
 
 **Status:** Complete

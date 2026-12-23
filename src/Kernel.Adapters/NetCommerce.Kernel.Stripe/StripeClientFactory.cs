@@ -92,48 +92,9 @@ public sealed partial class StripeClientFactory : IDisposable
     public RefundService CreateRefundService() => new(_stripeClient);
 
     /// <summary>
-    ///     Get BalanceTransactionService for reconciliation.
-    /// </summary>
-    public BalanceTransactionService CreateBalanceTransactionService() => new(_stripeClient);
-
-    /// <summary>
-    ///     Get PayoutService for reconciliation.
-    /// </summary>
-    public PayoutService CreatePayoutService() => new(_stripeClient);
-
-    /// <summary>
     ///     Get ChargeService for charge lookups.
     /// </summary>
     public ChargeService CreateChargeService() => new(_stripeClient);
-
-    /// <summary>
-    ///     Verifies a webhook signature and returns the parsed event.
-    /// </summary>
-    /// <param name="json">Raw JSON body from webhook request.</param>
-    /// <param name="signature">Stripe-Signature header value.</param>
-    /// <returns>Parsed Stripe Event if signature is valid.</returns>
-    /// <exception cref="StripeException">Thrown if signature verification fails.</exception>
-    /// <exception cref="InvalidOperationException">
-    ///     Thrown when no webhook secret is configured. The previous code parsed
-    ///     without verifying in that case, so any future caller silently accepted
-    ///     forged webhooks — a fail-open helper one refactor away from production.
-    /// </exception>
-    public Event VerifyWebhookSignature(string json, string signature)
-    {
-        if (string.IsNullOrEmpty(_options.WebhookSecret))
-        {
-            Log.WebhookSecretNotConfigured(_logger);
-            throw new InvalidOperationException(
-                "Stripe:WebhookSecret is not configured. Refusing to accept an unverifiable webhook.");
-        }
-
-        return EventUtility.ConstructEvent(json, signature, _options.WebhookSecret);
-    }
-
-    /// <summary>
-    ///     Check if running in test mode.
-    /// </summary>
-    public bool IsTestMode => _options.TestMode || _options.SecretKey.StartsWith("sk_test_", StringComparison.Ordinal);
 
     public void Dispose()
     {
@@ -166,9 +127,7 @@ public static class StripeErrorCodes
     public const string ExpiredCard = "expired_card";
     public const string IncorrectCvc = "incorrect_cvc";
     public const string ProcessingError = "processing_error";
-    public const string InvalidAmount = "invalid_amount";
     public const string RateLimitExceeded = "rate_limit";
-    public const string IdempotencyError = "idempotency_error";
 
     /// <summary>
     ///     Returned for an off-session charge the issuer wants the cardholder
@@ -193,6 +152,18 @@ public static class StripeExceptionExtensions
                ex.HttpStatusCode == System.Net.HttpStatusCode.TooManyRequests ||
                ex.HttpStatusCode == System.Net.HttpStatusCode.GatewayTimeout;
     }
+
+    /// <summary>
+    ///     True when Stripe refused the request, so it certainly did not carry it out. Anything else
+    ///     (server error, timeout, conflict with a running request, rate limit after a retry) says
+    ///     nothing about whether the money moved.
+    /// </summary>
+    public static bool IsFinalAnswer(this StripeException ex) =>
+        ex.StripeError is { Type: not "idempotency_error" }
+        && ex.HttpStatusCode is >= System.Net.HttpStatusCode.BadRequest and < System.Net.HttpStatusCode.InternalServerError
+            and not System.Net.HttpStatusCode.RequestTimeout
+            and not System.Net.HttpStatusCode.Conflict
+            and not System.Net.HttpStatusCode.TooManyRequests;
 
     /// <summary>
     ///     Determine if the error is a card decline.

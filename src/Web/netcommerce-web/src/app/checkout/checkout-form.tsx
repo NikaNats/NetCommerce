@@ -41,10 +41,17 @@ export interface CheckoutLine {
   currency?: string | null;
 }
 
-function FieldError({ message }: { message?: string }) {
+const errorId = (field: string) => `${field}-error`;
+
+/** Ties a field to its message, so that a screen reader reads both together. */
+function errorProps(field: string, message?: string) {
+  return message ? { 'aria-invalid': true, 'aria-describedby': errorId(field) } : {};
+}
+
+function FieldError({ field, message }: { field: string; message?: string }) {
   if (!message) return null;
   return (
-    <p className="field-error" role="alert" style={{ margin: 0 }}>
+    <p id={errorId(field)} className="field-error" role="alert" style={{ margin: 0 }}>
       {message}
     </p>
   );
@@ -74,8 +81,9 @@ export function CheckoutForm({
   totalPrice: number;
   currency?: string | null;
   defaults: CheckoutDefaults;
-  /** From the server: browsers spell some names differently, which breaks hydration. */
-  countries: CountryOption[];
+  /** Named by the server: browsers spell some names differently, which breaks hydration. */
+  deliveryCountries: CountryOption[];
+  billingCountries: CountryOption[];
   stripePublishableKey: string | null;
 }) {
   const { locale, t } = useI18n();
@@ -108,13 +116,15 @@ function CheckoutFormInner({
   totalPrice,
   currency,
   defaults,
-  countries,
+  deliveryCountries,
+  billingCountries,
 }: {
   lines: CheckoutLine[];
   totalPrice: number;
   currency?: string | null;
   defaults: CheckoutDefaults;
-  countries: CountryOption[];
+  deliveryCountries: CountryOption[];
+  billingCountries: CountryOption[];
 }) {
   const { t, money } = useI18n();
   const [state, action, pending] = useActionState(placeOrderAction, INITIAL);
@@ -152,6 +162,12 @@ function CheckoutFormInner({
   useEffect(() => {
     void refreshQuote();
   }, [refreshQuote]);
+
+  // Take the shopper to the first field the server refused.
+  useEffect(() => {
+    if (Object.keys(state.errors).length > 0)
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [state]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -225,13 +241,14 @@ function CheckoutFormInner({
           </label>
           <input
             id="checkout-name"
+            {...errorProps('checkout-name', errors.customerName)}
             name="customerName"
             type="text"
             defaultValue={defaults.customerName}
             required
             autoComplete="name"
           />
-          <FieldError message={errors.customerName} />
+          <FieldError field="checkout-name" message={errors.customerName} />
         </div>
         <div className="field">
           <label className="field-label" htmlFor="checkout-email">
@@ -239,19 +256,20 @@ function CheckoutFormInner({
           </label>
           <input
             id="checkout-email"
+            {...errorProps('checkout-email', errors.customerEmail)}
             name="customerEmail"
             type="email"
             defaultValue={defaults.customerEmail}
             required
             autoComplete="email"
           />
-          <FieldError message={errors.customerEmail} />
+          <FieldError field="checkout-email" message={errors.customerEmail} />
         </div>
       </fieldset>
 
       <fieldset className="panel stack" disabled={busy}>
         <legend className="heading-minor">{t.checkout.shippingAddress}</legend>
-        <AddressFields prefix="shipping" countries={countries} errors={errors} />
+        <AddressFields prefix="shipping" countries={deliveryCountries} errors={errors} />
       </fieldset>
 
       <fieldset className="panel stack" disabled={busy}>
@@ -265,7 +283,9 @@ function CheckoutFormInner({
           />
           <span>{t.checkout.sameAsShipping}</span>
         </label>
-        {sameAsBilling ? null : <AddressFields prefix="billing" countries={countries} errors={errors} />}
+        {sameAsBilling ? null : (
+          <AddressFields prefix="billing" countries={billingCountries} errors={errors} />
+        )}
       </fieldset>
 
       <fieldset className="panel stack" disabled={busy}>
@@ -276,12 +296,13 @@ function CheckoutFormInner({
           </label>
           <input
             id="checkout-coupon"
+            {...errorProps('checkout-coupon', errors.couponCode)}
             name="couponCode"
             type="text"
             autoComplete="off"
             onBlur={() => void refreshQuote()}
           />
-          <FieldError message={errors.couponCode} />
+          <FieldError field="checkout-coupon" message={errors.couponCode} />
         </div>
       </fieldset>
 
@@ -291,10 +312,10 @@ function CheckoutFormInner({
           <label className="field-label" htmlFor="checkout-card">
             {t.checkout.card}
           </label>
-          <div id="checkout-card" className="input" style={{ padding: '0.75rem' }}>
+          <div id="checkout-card" className="input" {...errorProps('checkout-card', cardError ?? undefined)} style={{ padding: '0.75rem' }}>
             <CardElement options={{ hidePostalCode: true, disabled: busy }} />
           </div>
-          <FieldError message={cardError ?? undefined} />
+          <FieldError field="checkout-card" message={cardError ?? undefined} />
           <p className="field-label" style={{ margin: 0 }}>
             {t.checkout.chargeNote}
           </p>
@@ -388,7 +409,7 @@ function AddressFields({
 }: {
   prefix: 'shipping' | 'billing';
   countries: CountryOption[];
-    errors: CheckoutErrors;
+  errors: CheckoutErrors;
 }) {
   const { t } = useI18n();
   const at = (name: 'recipientName' | 'street' | 'city' | 'state' | 'postalCode' | 'country' | 'phone') =>
@@ -402,12 +423,13 @@ function AddressFields({
         </label>
         <input
           id={`${prefix}-recipient`}
+          {...errorProps(`${prefix}-recipient`, at('recipientName'))}
           name={`${prefix}.recipientName`}
           type="text"
           required
           autoComplete={prefix === 'shipping' ? 'shipping name' : 'billing name'}
         />
-        <FieldError message={at('recipientName')} />
+        <FieldError field={`${prefix}-recipient`} message={at('recipientName')} />
       </div>
       <div className="field">
         <label className="field-label" htmlFor={`${prefix}-street`}>
@@ -415,27 +437,28 @@ function AddressFields({
         </label>
         <input
           id={`${prefix}-street`}
+          {...errorProps(`${prefix}-street`, at('street'))}
           name={`${prefix}.street`}
           type="text"
           required
           autoComplete="street-address"
         />
-        <FieldError message={at('street')} />
+        <FieldError field={`${prefix}-street`} message={at('street')} />
       </div>
       <div className="row" style={{ gap: '1rem' }}>
         <div className="field">
           <label className="field-label" htmlFor={`${prefix}-city`}>
             {t.checkout.city}
           </label>
-          <input id={`${prefix}-city`} name={`${prefix}.city`} type="text" required />
-          <FieldError message={at('city')} />
+          <input {...errorProps(`${prefix}-city`, at('city'))} id={`${prefix}-city`} name={`${prefix}.city`} type="text" required />
+          <FieldError field={`${prefix}-city`} message={at('city')} />
         </div>
         <div className="field">
           <label className="field-label" htmlFor={`${prefix}-postal`}>
             {t.checkout.postalCode}
           </label>
-          <input id={`${prefix}-postal`} name={`${prefix}.postalCode`} type="text" />
-          <FieldError message={at('postalCode')} />
+          <input {...errorProps(`${prefix}-postal`, at('postalCode'))} id={`${prefix}-postal`} name={`${prefix}.postalCode`} type="text" />
+          <FieldError field={`${prefix}-postal`} message={at('postalCode')} />
         </div>
       </div>
       <div className="row" style={{ gap: '1rem' }}>
@@ -443,8 +466,8 @@ function AddressFields({
           <label className="field-label" htmlFor={`${prefix}-state`}>
             {t.checkout.state}
           </label>
-          <input id={`${prefix}-state`} name={`${prefix}.state`} type="text" />
-          <FieldError message={at('state')} />
+          <input {...errorProps(`${prefix}-state`, at('state'))} id={`${prefix}-state`} name={`${prefix}.state`} type="text" />
+          <FieldError field={`${prefix}-state`} message={at('state')} />
         </div>
         <div className="field">
           <label className="field-label" htmlFor={`${prefix}-country`}>
@@ -452,9 +475,14 @@ function AddressFields({
           </label>
           <select
             id={`${prefix}-country`}
+            {...errorProps(`${prefix}-country`, at('country'))}
             name={`${prefix}.country`}
             required
-            defaultValue={DEFAULT_COUNTRY}
+            defaultValue={
+              countries.some((country) => country.code === DEFAULT_COUNTRY)
+                ? DEFAULT_COUNTRY
+                : countries[0]?.code
+            }
             autoComplete={prefix === 'shipping' ? 'shipping country' : 'billing country'}
           >
             {countries.map((country) => (
@@ -463,7 +491,7 @@ function AddressFields({
               </option>
             ))}
           </select>
-          <FieldError message={at('country')} />
+          <FieldError field={`${prefix}-country`} message={at('country')} />
         </div>
       </div>
       {prefix === 'shipping' ? (
@@ -471,8 +499,8 @@ function AddressFields({
           <label className="field-label" htmlFor="shipping-phone">
             {t.checkout.phone}
           </label>
-          <input id="shipping-phone" name="shipping.phone" type="tel" autoComplete="tel" />
-          <FieldError message={at('phone')} />
+          <input {...errorProps('shipping-phone', at('phone'))} id="shipping-phone" name="shipping.phone" type="tel" autoComplete="tel" />
+          <FieldError field="shipping-phone" message={at('phone')} />
         </div>
       ) : null}
     </>

@@ -4,7 +4,6 @@ using NetCommerce.Api.Middleware;
 using NetCommerce.Kernel.AspNetCore;
 using NetCommerce.Kernel.Security.Authentication;
 using Microsoft.AspNetCore.Http.Timeouts;
-using Wolverine.Http;
 using Wolverine.SignalR;
 
 namespace NetCommerce.Api.Extensions.Hosting;
@@ -97,6 +96,8 @@ public static class PipelineExtensions
 
         app.UseHttpsRedirection();
         app.UseCors("AllowConfigured");
+        // After CORS: a stored answer must not carry the CORS headers of another origin.
+        app.UseOutputCache();
         app.UseAuthentication();
         // After authentication, so that a signed-in user is limited by user id and not by an
         // address shared with others. Checking a token is local work (no network call), and a
@@ -117,8 +118,8 @@ public static class PipelineExtensions
     }
 
     /// <summary>
-    ///     Endpoint maps: Aspire health checks, versioned Minimal APIs, SignalR hub,
-    ///     and Wolverine.Http attribute endpoints. Map order is irrelevant (registration only).
+    ///     Endpoint maps: Aspire health checks, versioned Minimal APIs and the
+    ///     SignalR hub. Map order is irrelevant (registration only).
     /// </summary>
     public static WebApplication MapEnterpriseEndpoints(this WebApplication app)
     {
@@ -144,12 +145,6 @@ public static class PipelineExtensions
         app.MapHub<NetCommerce.Kernel.AspNetCore.RealTime.OrderNotificationHub>("/api/messages")
             .RequireAuthorization(NetCommerce.Kernel.Security.Authentication.RealtimeHubOptions.PolicyName)
             .DisableRequestTimeout();
-
-        // Wolverine.Http Endpoints (Zero-Ceremony, Attribute-Based).
-        // Maps endpoints decorated with [WolverineGet], [WolverinePost], etc.
-        // These endpoints benefit from Wolverine's compound handler pattern,
-        // automatic cascading messages, and transactional outbox integration.
-        app.MapWolverineEndpoints();
 
         return app;
     }

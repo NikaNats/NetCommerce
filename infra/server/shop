@@ -1,0 +1,247 @@
+#!/usr/bin/env bash
+# Runs the shop on one server. See docs/SERVER.md.
+#
+#   ./shop init               create .env with fresh secrets
+#   ./shop update v1.2.0      back up, migrate the database, start that version
+#   ./shop rollback           start the previous version again
+#   ./shop backup             copy both databases and the photos off the server
+#   ./shop restore [name]     fill empty databases from a backup (the newest one by default)
+#   ./shop check              look for problems and tell the heartbeat service
+#   ./shop schedule           run backup and check by themselves (cron)
+#   ./shop status | logs [service]
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+
+say() { printf '%s  %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+compose() { VERSION="${VERSION:-$(cat .version 2>/dev/null || true)}" docker compose "$@"; }
+tool() { compose --progress quiet run --rm --quiet-pull -T "$@"; }
+setting() { grep -E "^$1=" .env | tail -n1 | cut -d= -f2- || true; }
+
+need_env() { [ -f .env ] || die "there is no .env yet. Run ./shop init"; }
+
+# Two of these at once would step on each other: cron starts a backup during an update.
+lock() {
+  [ -n "${SHOP_LOCKED:-}" ] && return
+  exec 9>/tmp/netcommerce-shop.lock
+  flock -w "${1:-900}" 9 || die "another ./shop command is still running"
+  export SHOP_LOCKED=1
+}
+
+cmd_init() {
+  [ ! -e .env ] || die ".env exists. Edit it by hand"
+  umask 077
+  local line name secret
+  while IFS= read -r line; do
+    if [[ $line == *=GENERATE ]]; then
+      name=${line%%=*}
+      secret=$(openssl rand -hex 32)
+      # rclone wants its password in its own encoding.
+      [ "$name" != BACKUP_PASSWORD ] || secret=$(docker run --rm rclone/rclone:1 obscure "$secret")
+      line="$name=$secret"
+    fi
+    printf '%s\n' "$line"
+  done < .env.example > .env.new
+  mv .env.new .env
+  say ".env is ready. Fill in the empty values, then save a copy in a password manager."
+}
+
+# Asks from inside the network, so the answer does not depend on DNS or certificates.
+get() { compose exec -T caddy wget -qO- -T 10 "$1" 2>/dev/null; }
+
+# Names the first part that does not answer.
+unhealthy() {
+  if ! compose exec -T caddy true 2>/dev/null; then echo caddy
+  elif ! get http://keycloak:8080/realms/netcommerce/.well-known/openid-configuration >/dev/null; then echo keycloak
+  elif ! get http://api:8080/health/ready >/dev/null; then echo api
+  elif ! get http://web:3000/api/health/ready >/dev/null; then echo web
+  fi
+}
+
+wait_healthy() {
+  local deadline=$((SECONDS + 240)) part
+  while part=$(unhealthy); [ -n "$part" ]; do
+    if [ $SECONDS -ge $deadline ]; then
+      say "No answer from $part. Its last lines:"
+      compose logs --no-log-prefix --tail 30 "$part" >&2 || true
+      return 1
+    fi
+    sleep 3
+  done
+}
+
+start() {
+  compose --progress quiet up -d --remove-orphans --quiet-pull
+  # A changed Caddyfile does not restart the container by itself.
+  compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
+  wait_healthy
+}
+
+cmd_update() {
+  local version=${1:-}
+  [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]] || die "name a release, such as ./shop update v1.2.0"
+  need_env; lock
+  # The tag brings the compose file, the Caddyfile and this script of the same version.
+  git fetch --quiet --tags origin
+  git rev-parse -q --verify "refs/tags/$version" >/dev/null || die "there is no release $version"
+  [ ! -f .version ] || cmd_backup
+  git checkout --quiet "$version"
+  exec ./shop _install "${version#v}"
+}
+
+migrate_database() {
+  say "Updating the database"
+  tool migrate > .migrate.log 2>&1 || { tail -n 40 .migrate.log >&2; return 1; }
+}
+
+cmd__install() {
+  local version=$1 current
+  current=$(cat .version 2>/dev/null || true)
+  export VERSION=$version
+  say "Fetching version $version"
+  if ! compose --progress quiet --profile tools pull --quiet --policy missing || ! migrate_database; then
+    # The old version is still running.
+    [ -z "$current" ] || git checkout --quiet "v$current"
+    die "version $version was not started. The shop still runs ${current:-nothing}"
+  fi
+  echo "$version" > .version
+  say "Starting version $version"
+  if start; then
+    [ -z "$current" ] || [ "$current" = "$version" ] || echo "$current" > .version.previous
+    say "The shop runs version $version"
+    return
+  fi
+  [ -n "$current" ] && [ "$current" != "$version" ] || die "version $version does not answer"
+  go_back_to "$current"
+  die "version $version does not work and was not kept"
+}
+
+# Database changes stay: a release only adds to the database, so the version before it still works.
+go_back_to() {
+  say "Going back to version $1"
+  git checkout --quiet "v$1"
+  echo "$1" > .version
+  export VERSION=$1
+  start || die "version $1 does not answer either. See ./shop logs"
+  say "The shop runs version $1 again"
+}
+
+cmd_rollback() {
+  need_env; lock
+  local previous
+  previous=$(cat .version.previous 2>/dev/null) || die "there is no previous version"
+  go_back_to "$previous"
+  rm .version.previous
+}
+
+cmd_backup() {
+  need_env; lock
+  local name db
+  name=$(date -u +%Y-%m-%dT%H%M%SZ)
+  say "Backup $name"
+  tool postgres-tools sh -c 'rm -rf /backup/*'
+  for db in "$(shop_db)" "$(keycloak_db)"; do
+    # Reading the list back proves that the file is complete.
+    tool postgres-tools sh -ec "pg_dump -Fc --no-owner --no-privileges -f /backup/$db.dump $db && pg_restore --list /backup/$db.dump >/dev/null"
+  done
+  tool rclone copy /backup "backup:$name"
+  tool rclone check /backup "backup:$name" --download --one-way 2>/dev/null || die "the copy off the server is damaged"
+  # Photos removed from the shop stay in the backup.
+  tool rclone copy "photos:$(setting STORAGE_BUCKET)" backup:photos
+  tool rclone delete backup: --exclude 'photos/**' --min-age "$(keep_days)d"
+  tool postgres-tools sh -c 'rm -rf /backup/*'
+  date +%s > .last-backup
+  say "Backup $name is off the server"
+}
+
+shop_db() { local v; v=$(setting DB_NAME); echo "${v:-netcommerce}"; }
+keycloak_db() { local v; v=$(setting KEYCLOAK_DB_NAME); echo "${v:-keycloak}"; }
+keep_days() { local v; v=$(setting BACKUP_KEEP_DAYS); echo "${v:-30}"; }
+
+cmd_restore() {
+  need_env; lock
+  local name=${1:-} db tables began=$SECONDS
+  [ -f .version ] || die "name the version first: echo 1.2.0 > .version (the one the backup was made with)"
+  [ -n "$name" ] || name=$(tool rclone lsf backup: --dirs-only | tr -d '/\r' | grep -E '^20' | sort | tail -n1)
+  [ -n "$name" ] || die "there are no backups"
+
+  # Never over a living shop.
+  for db in "$(shop_db)" "$(keycloak_db)"; do
+    tables=$(tool postgres-tools psql -XAtd "$db" -c "select count(*) from pg_tables where schemaname not in ('pg_catalog', 'information_schema')" | tr -d '\r')
+    [ "$tables" = 0 ] || die "database $db is not empty. Restore only into new, empty databases"
+  done
+
+  say "Restoring $name"
+  tool postgres-tools sh -c 'rm -rf /backup/*'
+  tool rclone copy "backup:$name" /backup
+  for db in "$(shop_db)" "$(keycloak_db)"; do
+    tool postgres-tools pg_restore --no-owner --no-privileges --exit-on-error -d "$db" "/backup/$db.dump"
+  done
+  tool postgres-tools sh -c 'rm -rf /backup/*'
+  # Only photos that are missing are copied.
+  tool rclone copy backup:photos "photos:$(setting STORAGE_BUCKET)" --ignore-existing
+  start || die "the shop does not answer. See ./shop logs"
+  say "The shop is back after $((SECONDS - began)) seconds"
+  echo "$(date -u +%FT%TZ) $name $((SECONDS - began))s" >> restore.log
+}
+
+cmd_check() {
+  need_env
+  local problems=() body used age url
+  for service in caddy web api keycloak redis; do
+    [ -n "$(compose ps -q --status running "$service" 2>/dev/null)" ] || problems+=("$service is not running")
+  done
+  # "Degraded" still answers 200: messages that failed for good, or no connection to Keycloak.
+  if ! body=$(get http://api:8080/health/ready); then
+    problems+=("the API does not answer")
+  elif ! grep -q '^{"status":"Healthy"' <<<"$body"; then
+    problems+=("the API is not well: $body")
+  fi
+  for url in "https://$(setting SHOP_HOST)/api/health/ready" "https://$(setting API_HOST)/health/live" \
+             "https://$(setting AUTH_HOST)/realms/netcommerce/.well-known/openid-configuration"; do
+    curl -fsS -m 15 -o /dev/null ${SHOP_CURL_OPTIONS:-} "$url" 2>/dev/null || problems+=("$url does not answer")
+  done
+  used=$(df --output=pcent . | tr -dc '0-9')
+  [ "$used" -lt 85 ] || problems+=("the disk is $used% full")
+  age=$(( ($(date +%s) - $(cat .last-backup 2>/dev/null || echo 0)) / 3600 ))
+  [ "$age" -lt 26 ] || problems+=("no backup in the last 26 hours")
+
+  local heartbeat; heartbeat=$(setting HEARTBEAT_URL)
+  if [ ${#problems[@]} -eq 0 ]; then
+    [ -z "$heartbeat" ] || curl -fsS -m 10 --retry 3 -o /dev/null "$heartbeat"
+    say "All is well"
+    return
+  fi
+  printf '%s\n' "${problems[@]}"
+  [ -z "$heartbeat" ] || printf '%s\n' "${problems[@]}" | curl -fsS -m 10 --retry 3 -o /dev/null --data-binary @- "$heartbeat/fail"
+  return 1
+}
+
+cmd_schedule() {
+  need_env
+  [ "$(id -u)" = 0 ] || die "run this one with sudo"
+  [ -n "$(setting HEARTBEAT_URL)" ] || die "set HEARTBEAT_URL in .env first, or nobody learns that the server is down"
+  cat > /etc/cron.d/netcommerce <<CRON
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 1 * * * root $PWD/shop backup 2>&1 | logger -t netcommerce-backup
+*/5 * * * * root $PWD/shop check 2>&1 | logger -t netcommerce-check
+CRON
+  say "A backup runs every night at 01:30 and a check every 5 minutes, server time"
+}
+
+cmd_status() { need_env; echo "Version: $(cat .version 2>/dev/null || echo none)"; compose ps; }
+cmd_logs() { need_env; compose logs --tail 200 -f "$@"; }
+
+# Bash reads a script as it runs it, and an update replaces this file: read all of it first.
+main() {
+  local command=${1:-help}
+  shift || true
+  if declare -F "cmd_$command" >/dev/null; then
+    "cmd_$command" "$@"
+  else
+    sed -n '2,13p' "$0" | cut -c3-
+    [ "$command" = help ] || exit 1
+  fi
+}
+main "$@"; exit

@@ -1,4 +1,3 @@
-using Asp.Versioning;
 using Asp.Versioning.Builder; // Required for ApiVersionSet
 using Microsoft.AspNetCore.Mvc;
 using NetCommerce.Api.Endpoints.Common;
@@ -27,6 +26,7 @@ public class CategoryEndpoints : IEndpointGroup
         // GET /api/v{version:apiVersion}/categories - List all categories
         group.MapGet("/", GetAll)
             .WithName("GetAllCategories")
+            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Get all categories")
             .WithDescription("Retrieves a hierarchical list of all product categories.")
             .AllowAnonymous();
@@ -34,6 +34,7 @@ public class CategoryEndpoints : IEndpointGroup
         // GET /api/v{version:apiVersion}/categories/{id} - Get category by ID
         group.MapGet("/{id:guid}", GetById)
             .WithName("GetCategoryById")
+            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Get a category by ID")
             .WithDescription("Retrieves a single category resource by its unique identifier.")
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
@@ -42,6 +43,7 @@ public class CategoryEndpoints : IEndpointGroup
         // GET /api/v{version:apiVersion}/categories/slug/{slug} - Get category by slug
         group.MapGet("/slug/{slug}", GetBySlug)
             .WithName("GetCategoryBySlug")
+            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Get a category by slug")
             .WithDescription("Retrieves a single category resource using its SEO-friendly slug identifier.")
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
@@ -50,6 +52,7 @@ public class CategoryEndpoints : IEndpointGroup
         // GET /api/v{version:apiVersion}/categories/{id}/children - Get child categories
         group.MapGet("/{id:guid}/children", GetChildren)
             .WithName("GetChildCategories")
+            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Get child categories")
             .WithDescription("Retrieves all child categories of the specified parent category.")
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
@@ -139,9 +142,7 @@ public class CategoryEndpoints : IEndpointGroup
 
         if (!result.IsSuccess) return result.ToApiResult();
 
-        var version = httpContext.Features.Get<Asp.Versioning.IApiVersioningFeature>()?.RequestedApiVersion ?? new ApiVersion(1, 0);
-        var location = $"/api/v{version.MajorVersion}/categories/{result.Value}";
-        return Results.Created(location, new CreatedResponse(result.Value));
+        return ApiResults.CreatedAt(httpContext, "categories", result.Value);
     }
 
     private static async Task<IResult> Update(
@@ -151,11 +152,7 @@ public class CategoryEndpoints : IEndpointGroup
         CancellationToken cancellationToken)
     {
         if (id != command.CategoryId)
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Bad Request",
-                detail: "Category ID in URL does not match the request body.",
-                type: "https://tools.ietf.org/html/rfc7231#section-6.5.1");
+            return ApiResults.BadRequest("Category ID in URL does not match the request body.");
 
         var result = await bus.InvokeAsync<Result>(command, cancellationToken);
         return result.ToApiResult();

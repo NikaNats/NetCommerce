@@ -10,6 +10,9 @@ namespace NetCommerce.Ordering.Application.Sagas;
 /// </summary>
 public sealed partial class OrderFulfillmentSaga
 {
+    /// <summary>A payment without a result for this long needs a person to look at the provider.</summary>
+    private static readonly TimeSpan PaymentOutcomeAlertAfter = TimeSpan.FromHours(2);
+
     /// <summary>
     ///     Handles grace period timeout (5 minutes elapsed).
     ///     If user hasn't cancelled, proceed to lock inventory and process payment.
@@ -93,13 +96,15 @@ public sealed partial class OrderFulfillmentSaga
     }
 
     /// <summary>
-    ///     Handles payment timeout.
-    ///     If payment wasn't processed in time, release inventory and cancel.
+    ///     The payment has been open for too long. The order is not cancelled here: silence does not
+    ///     mean that the money was not taken. Payments asks the provider and closes the payment
+    ///     there, and only the final answer (<see cref="PaymentSucceeded"/> or
+    ///     <see cref="PaymentFailed"/>) moves the order on. The timer runs again in case the
+    ///     provider cannot be reached now.
     /// </summary>
     public (
-        ReleaseInventoryReservationCommand? ReleaseCommand,
-        FailOrderCommand FailCommand,
-        OrderStatusChanged Notification
+        ResolvePaymentOutcomeCommand Resolve,
+        PaymentTimeoutMessage AskAgain
         )? Handle(
         PaymentTimeoutMessage timeout,
         ILogger<OrderFulfillmentSaga> logger)
@@ -115,17 +120,16 @@ public sealed partial class OrderFulfillmentSaga
             return null;
         }
 
-        logger.LogWarning(
-            "Payment timeout for Order {OrderId}. Payment service did not respond in time.",
-            Id);
-
-        const string reason = "Payment processing timed out";
-        Fail(reason);
+        logger.Log(
+            DateTime.UtcNow - StartedAt > PaymentOutcomeAlertAfter ? LogLevel.Critical : LogLevel.Warning,
+            "The payment of Order {OrderId} has no final result yet (order started {StartedAt:u}). " +
+            "Asking the payment provider.",
+            Id,
+            StartedAt);
 
         return (
-            IsInventoryReserved ? new ReleaseInventoryReservationCommand(Id, reason) : null,
-            new FailOrderCommand(Id, reason),
-            ErrorNotification("Payment processing timed out. Please try again."));
+            new ResolvePaymentOutcomeCommand(Id, TotalAmount, GiveUp: true),
+            new PaymentTimeoutMessage { Id = Id });
     }
 
     /// <summary>

@@ -36,10 +36,3 @@ public record SearchProductsQuery(
     int PageSize = 20,
     bool IncludeUnpublished = false) : IQuery<PagedResult<ProductListItemDto>>;
 
-/// <summary>
-///     Query to get products by category.
-/// </summary>
-public record GetProductsByCategoryQuery(
-    Guid CategoryId,
-    int PageNumber = 1,
-    int PageSize = 20) : IQuery<PagedResult<ProductListItemDto>>;

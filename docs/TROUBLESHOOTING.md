@@ -26,7 +26,6 @@ Common issues, error patterns, and resolution steps for NetCommerce development 
 | 5432 | PostgreSQL | Stop local PostgreSQL or change Aspire port |
 | 6379 | Redis | Stop local Redis |
 | 8080 | Keycloak / API | Change in `launchSettings.json` |
-| 7700 | MeiliSearch | Stop local MeiliSearch |
 | 5341 | Seq | Stop local Seq |
 
 ### Database Migration Issues
@@ -53,16 +52,6 @@ psql -h localhost -U postgres -d netcommerce -c "\dn"
 3. Verify client configuration matches `Auth:ClientId` / `Auth:Audience`
 4. Check role mappings (admin, vendor, customer)
 5. Verify realm URL matches `Auth:Authority` config
-
-### MeiliSearch Sync
-
-**Problem:** Product search returns no results despite existing products.
-
-**Resolution:**
-1. Verify MeiliSearch is running: `GET http://localhost:7700/health`
-2. Check search index: `GET http://localhost:7700/indexes`
-3. Trigger index rebuild by updating a product
-4. Check Seq logs for search sync errors
 
 ## Build Issues
 
@@ -144,7 +133,6 @@ Verify project references: `dotnet list reference` on the failing project.
    SELECT COUNT(*) FROM wolverine.wolverine_incoming_envelopes WHERE status <> 'Handled';
    ```
 2. Use `[Obsolete]` types as migration bridge (already in place for Phase 5)
-3. See [Phase 5 Serialization Migration](PHASE_5_SERIALIZATION_MIGRATION.md)
 
 ### Outbox Message Backlog
 
@@ -221,12 +209,11 @@ See [Operations](OPERATIONS.md) for recovery procedures.
 2. Verify database indexes exist on frequently queried columns
 3. Check Redis cache hit rates
 4. Monitor connection pool utilization
-5. Check if MeiliSearch is healthy (search endpoints)
 
 ### High Memory Usage
 
 **Resolution:**
-1. Verify using AOT build (lower baseline memory)
+1. Compare with a fresh start of the same version
 2. Check for growing in-process caches
 3. Monitor Redis memory independently
 4. Review HybridCache TTL settings (L1: 5 min, L2: 60 min)

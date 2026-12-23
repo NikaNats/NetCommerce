@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import { getSession } from '@/lib/auth/server-session';
 import { siteOrigin } from '@/lib/config';
 import { setLocaleAction } from '@/lib/i18n/actions';
 import { LocaleProvider } from '@/lib/i18n/client';
@@ -30,6 +31,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { locale, t } = await getI18n();
+  // The menu must render even when the session store is down.
+  const signedIn = Boolean(await getSession().catch(() => undefined));
   const other: Locale = locale === 'ka' ? 'en' : 'ka';
 
   return (
@@ -58,7 +61,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <nav className="masthead__nav" aria-label={t.nav.primary}>
               <a href="/catalog">{t.nav.catalog}</a>
               <a href="/basket">{t.nav.basket}</a>
-              <a href="/orders">{t.nav.orders}</a>
+              {signedIn ? (
+                <a href="/orders">{t.nav.orders}</a>
+              ) : (
+                <a href="/login?returnTo=%2Forders" rel="nofollow">
+                  {t.common.signIn}
+                </a>
+              )}
               {/* A form, so that it also works without JavaScript. */}
               <form action={setLocaleAction}>
                 <input type="hidden" name="locale" value={other} />

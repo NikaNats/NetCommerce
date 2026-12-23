@@ -63,7 +63,6 @@ Cross-module dependencies are forbidden. Shared concepts live exclusively in `Ne
 | Database | PostgreSQL (per module schema) |
 | Cache | Redis (HybridCache, introspection cache) |
 | Auth | Keycloak 26 (OIDC, OAuth 2.1, PKCE) |
-| Search | Meilisearch |
 | Logging | Serilog → Seq |
 | Testing | xUnit 2.9 · Shouldly 4.3 · NSubstitute 5.3 · Bogus · Testcontainers · NetArchTest |
 | CI | GitHub Actions — `dotnet test NetCommerce.slnx -v minimal --nologo` |

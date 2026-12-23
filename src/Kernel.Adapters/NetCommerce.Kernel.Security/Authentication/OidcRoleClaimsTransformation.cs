@@ -2,6 +2,8 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Options;
+using NetCommerce.Kernel.Security.Authorization;
 
 namespace NetCommerce.Kernel.Security.Authentication;
 
@@ -12,6 +14,8 @@ namespace NetCommerce.Kernel.Security.Authentication;
 ///     - realm_access.roles: Global realm roles
 ///     - resource_access.{clientId}.roles: Client-specific roles (direct permissions for API client,
 ///       prefixed for other clients)
+///     An administrator who signed in without the required second factor does not get the admin
+///     role at all, so no policy or role check can forget to ask for it.
 /// </summary>
 public sealed class OidcRoleClaimsTransformation : IClaimsTransformation
 {
@@ -21,12 +25,24 @@ public sealed class OidcRoleClaimsTransformation : IClaimsTransformation
     private const string RolesClaim = "roles";
     private const string PermissionsClaim = "permissions";
     private const string DefaultApiClientId = "netcommerce-api";
+    private const string AdminRole = "admin";
+    private const string AuthenticationMethodsClaim = "amr";
+
+    /// <summary>Set on an administrator whose admin role was withheld for want of a second factor.</summary>
+    public const string SecondFactorMissingClaim = "netcommerce:second_factor_missing";
 
     private readonly string _apiClientId;
+    private readonly AdminSecondFactorOptions _secondFactor;
 
     public OidcRoleClaimsTransformation(string? apiClientId = null)
+        : this(Options.Create(new AdminSecondFactorOptions()), apiClientId)
+    {
+    }
+
+    public OidcRoleClaimsTransformation(IOptions<AdminSecondFactorOptions> secondFactor, string? apiClientId = null)
     {
         _apiClientId = apiClientId ?? DefaultApiClientId;
+        _secondFactor = secondFactor.Value;
     }
 
     public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
@@ -37,7 +53,30 @@ public sealed class OidcRoleClaimsTransformation : IClaimsTransformation
         ExtractRealmRoles(principal, identity);
         ExtractClientRoles(principal, identity);
 
+        if (_secondFactor.Required is true && !UsedSecondFactor(principal))
+            WithholdAdminRole(principal);
+
         return Task.FromResult(principal);
+    }
+
+    private bool UsedSecondFactor(ClaimsPrincipal principal) =>
+        principal.FindAll(AuthenticationMethodsClaim).Any(method => _secondFactor.AcceptedMethods.Contains(method.Value));
+
+    private static void WithholdAdminRole(ClaimsPrincipal principal)
+    {
+        foreach (var identity in principal.Identities)
+        {
+            var adminClaims = identity.Claims
+                .Where(c => (c.Type is RolesClaim or ClaimTypes.Role || c.Type == identity.RoleClaimType)
+                    && string.Equals(c.Value, AdminRole, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            foreach (var claim in adminClaims)
+                identity.RemoveClaim(claim);
+
+            if (adminClaims.Count > 0 && !identity.HasClaim(c => c.Type == SecondFactorMissingClaim))
+                identity.AddClaim(new Claim(SecondFactorMissingClaim, "true"));
+        }
     }
 
     private static void ExtractRealmRoles(ClaimsPrincipal principal, ClaimsIdentity identity)

@@ -4,7 +4,7 @@ namespace NetCommerce.Inventory.Domain.Stock;
 
 /// <summary>
 ///     Stock aggregate root for inventory management.
-///     Supports soft reservations (15-minute holds).
+///     Supports soft reservations (see <see cref="StockReservation.DefaultReservationDuration"/>).
 ///     Uses TimeProvider for deterministic time operations.
 /// </summary>
 public sealed class Stock : AggregateRoot<Guid>
@@ -37,13 +37,8 @@ public sealed class Stock : AggregateRoot<Guid>
     ///     Gets the available quantity using the specified time provider.
     ///     Calculates total minus active (non-expired) reservations.
     /// </summary>
-    public int GetAvailableQuantity(TimeProvider? timeProvider = null)
-    {
-        var now = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
-        return Quantity - _reservations
-            .Where(r => ReservationExpiryPolicy.HoldsStock(r, now))
-            .Sum(r => r.Quantity);
-    }
+    public int GetAvailableQuantity(TimeProvider? timeProvider = null) =>
+        Quantity - GetReservedQuantity(timeProvider);
 
     /// <summary>
     ///     Gets the reserved quantity using the specified time provider.
@@ -100,7 +95,8 @@ public sealed class Stock : AggregateRoot<Guid>
     }
 
     /// <summary>
-    ///     Creates a soft reservation that expires in 15 minutes.
+    ///     Creates a soft reservation that expires after
+    ///     <see cref="StockReservation.DefaultReservationDuration"/>.
     ///     Used during checkout to hold stock temporarily.
     /// </summary>
     public StockReservation Reserve(Guid orderId, int quantity, TimeProvider? timeProvider = null)
@@ -130,12 +126,6 @@ public sealed class Stock : AggregateRoot<Guid>
         _reservations.Add(reservation);
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
 
-        RaiseDomainEvent(new StockReservedDomainEvent(
-            Id, ProductId, orderId, quantity, GetAvailableQuantity(tp)));
-
-        if (GetAvailableQuantity(tp) <= LowStockThreshold)
-            RaiseDomainEvent(new LowStockAlertDomainEvent(Id, ProductId, Sku, GetAvailableQuantity(tp)));
-
         return reservation;
     }
 
@@ -146,10 +136,7 @@ public sealed class Stock : AggregateRoot<Guid>
     public void ConfirmReservation(Guid reservationId, TimeProvider? timeProvider = null)
     {
         var tp = timeProvider ?? TimeProvider.System;
-        var reservation = _reservations.FirstOrDefault(r => r.Id == reservationId);
-
-        if (reservation is null)
-            throw new InvalidOperationException($"Reservation {reservationId} not found");
+        var reservation = GetReservation(reservationId);
 
         if (!ReservationExpiryPolicy.IsOpen(reservation))
             throw new InvalidOperationException($"Reservation is not active. Status: {reservation.Status}");
@@ -160,21 +147,11 @@ public sealed class Stock : AggregateRoot<Guid>
         // the same physical units twice and drive Quantity negative.
         // PendingPayment locks are exempt: their expiry is governed by the
         // stuck-payment cleanup, not the soft-reservation clock.
-        if (ReservationExpiryPolicy.IsExpired(reservation, tp.GetUtcNow().UtcDateTime))
-        {
-            reservation.Expire(tp);
-            RaiseDomainEvent(new ReservationExpiredDomainEvent(
-                Id, ProductId, reservation.OrderId, reservation.Quantity));
-            throw new InvalidOperationException(
-                $"Reservation {reservationId} expired at {reservation.ExpiresAt:O} and can no longer be confirmed.");
-        }
+        ThrowIfExpired(reservation, "confirmed", tp);
 
         reservation.Confirm(tp);
         Quantity -= reservation.Quantity;
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
-
-        RaiseDomainEvent(new StockDeductedDomainEvent(
-            Id, ProductId, reservation.OrderId, reservation.Quantity, Quantity));
     }
 
     /// <summary>
@@ -202,32 +179,33 @@ public sealed class Stock : AggregateRoot<Guid>
 
         reservation.Release(tp);
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
-
-        RaiseDomainEvent(new StockReleasedDomainEvent(
-            Id, ProductId, reservation.OrderId, reservation.Quantity, GetAvailableQuantity(tp)));
     }
 
     /// <summary>
     ///     Returns the units of a CONFIRMED reservation to stock: the order was
-    ///     paid (stock deducted) and then cancelled before it shipped. Only a
-    ///     Confirmed reservation is restocked, once; any other status is a
-    ///     no-op, so compensation retries cannot inflate stock.
+    ///     paid (stock deducted) and then cancelled or returned. Only a
+    ///     Confirmed reservation is restocked, and never more than its units; any
+    ///     other status is a no-op, so compensation retries cannot inflate stock.
     /// </summary>
-    /// <returns>True when units were returned.</returns>
-    public bool RestockConfirmedReservation(Guid reservationId, string reason, TimeProvider? timeProvider = null)
+    /// <param name="reservationId">The reservation whose units came back.</param>
+    /// <param name="units">How many came back; all that are left when null.</param>
+    /// <param name="timeProvider">Clock, for tests.</param>
+    /// <returns>How many units were returned.</returns>
+    public int RestockConfirmedReservation(
+        Guid reservationId, int? units = null, TimeProvider? timeProvider = null)
     {
         var tp = timeProvider ?? TimeProvider.System;
         var reservation = _reservations.FirstOrDefault(r => r.Id == reservationId);
 
-        if (reservation is null || reservation.Status != ReservationStatus.Confirmed)
-            return false;
+        var left = reservation?.RestockableQuantity ?? 0;
+        var returned = Math.Min(units ?? left, left);
+        if (reservation is null || returned <= 0)
+            return 0;
 
-        reservation.MarkRestocked(tp);
-        Quantity = checked(Quantity + reservation.Quantity);
+        reservation.Restock(returned, tp);
+        Quantity = checked(Quantity + returned);
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
-
-        RaiseDomainEvent(new StockAddedDomainEvent(Id, ProductId, reservation.Quantity, Quantity, reason));
-        return true;
+        return returned;
     }
 
     /// <summary>
@@ -236,10 +214,7 @@ public sealed class Stock : AggregateRoot<Guid>
     public void LockReservationForPayment(Guid reservationId, TimeSpan? safetyBuffer = null, TimeProvider? timeProvider = null)
     {
         var tp = timeProvider ?? TimeProvider.System;
-        var reservation = _reservations.FirstOrDefault(r => r.Id == reservationId);
-
-        if (reservation is null)
-            throw new InvalidOperationException($"Reservation {reservationId} not found");
+        var reservation = GetReservation(reservationId);
 
         if (reservation.Status != ReservationStatus.Active)
             throw new InvalidOperationException($"Reservation cannot be locked from status {reservation.Status}");
@@ -248,14 +223,7 @@ public sealed class Stock : AggregateRoot<Guid>
         // the availability calculation has already given away (see
         // ConfirmReservation). Expire it and fail so the saga compensates
         // instead of charging against stock it no longer holds.
-        if (ReservationExpiryPolicy.IsExpired(reservation, tp.GetUtcNow().UtcDateTime))
-        {
-            reservation.Expire(tp);
-            RaiseDomainEvent(new ReservationExpiredDomainEvent(
-                Id, ProductId, reservation.OrderId, reservation.Quantity));
-            throw new InvalidOperationException(
-                $"Reservation {reservationId} expired at {reservation.ExpiresAt:O} and can no longer be locked for payment.");
-        }
+        ThrowIfExpired(reservation, "locked for payment", tp);
 
         reservation.MarkAsPendingPayment(safetyBuffer ?? StockReservation.DefaultPaymentSafetyBuffer, tp);
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
@@ -264,7 +232,7 @@ public sealed class Stock : AggregateRoot<Guid>
     /// <summary>
     ///     Adds stock (receiving inventory).
     /// </summary>
-    public void AddStock(int quantity, string? reason = null, TimeProvider? timeProvider = null)
+    public void AddStock(int quantity, TimeProvider? timeProvider = null)
     {
         if (quantity <= 0)
             throw new ArgumentException("Quantity must be positive", nameof(quantity));
@@ -272,14 +240,12 @@ public sealed class Stock : AggregateRoot<Guid>
         var tp = timeProvider ?? TimeProvider.System;
         Quantity = checked(Quantity + quantity);
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
-
-        RaiseDomainEvent(new StockAddedDomainEvent(Id, ProductId, quantity, Quantity, reason));
     }
 
     /// <summary>
     ///     Removes stock directly (adjustments, damage, etc.).
     /// </summary>
-    public void RemoveStock(int quantity, string reason, TimeProvider? timeProvider = null)
+    public void RemoveStock(int quantity, TimeProvider? timeProvider = null)
     {
         if (quantity <= 0)
             throw new ArgumentException("Quantity must be positive", nameof(quantity));
@@ -291,8 +257,6 @@ public sealed class Stock : AggregateRoot<Guid>
 
         Quantity -= quantity;
         LastUpdatedAt = tp.GetUtcNow().UtcDateTime;
-
-        RaiseDomainEvent(new StockRemovedDomainEvent(Id, ProductId, quantity, Quantity, reason));
     }
 
     public void UpdateLowStockThreshold(int threshold)
@@ -313,10 +277,20 @@ public sealed class Stock : AggregateRoot<Guid>
             .ToList();
 
         foreach (var reservation in expired)
-        {
             reservation.Expire(timeProvider);
-            RaiseDomainEvent(new ReservationExpiredDomainEvent(
-                Id, ProductId, reservation.OrderId, reservation.Quantity));
-        }
+    }
+
+    private StockReservation GetReservation(Guid reservationId) =>
+        _reservations.FirstOrDefault(r => r.Id == reservationId)
+        ?? throw new InvalidOperationException($"Reservation {reservationId} not found");
+
+    private static void ThrowIfExpired(StockReservation reservation, string intent, TimeProvider timeProvider)
+    {
+        if (!ReservationExpiryPolicy.IsExpired(reservation, timeProvider.GetUtcNow().UtcDateTime))
+            return;
+
+        reservation.Expire(timeProvider);
+        throw new InvalidOperationException(
+            $"Reservation {reservation.Id} expired at {reservation.ExpiresAt:O} and can no longer be {intent}.");
     }
 }

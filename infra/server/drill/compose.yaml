@@ -1,0 +1,37 @@
+# Stands in for what a real server has outside: the managed database, the two buckets, public
+# certificates and the heartbeat service. Used only by drill.sh.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment: {POSTGRES_USER: '${DB_USER}', POSTGRES_PASSWORD: '${DB_PASSWORD}', POSTGRES_DB: netcommerce}
+    # What a small managed database allows.
+    command: [postgres, -c, max_connections=50]
+    networks: [edge]
+    healthcheck: {test: ['CMD', pg_isready, -d, netcommerce], interval: 2s, retries: 30}
+
+  photo-bucket: &bucket
+    image: rclone/rclone:1
+    entrypoint: [sh, -c, "mkdir -p /buckets/photos /buckets/backups && exec rclone serve s3 /buckets --addr :9000 --auth-key 'drill,drill-secret' --vfs-cache-mode writes"]
+    volumes: ['photo-bucket:/buckets']
+    networks: [edge]
+
+  backup-bucket:
+    <<: *bucket
+    volumes: ['backup-bucket:/buckets']
+
+  heartbeat:
+    image: caddy:2.11-alpine
+    command: [caddy, respond, --listen, ':8000', --access-log]
+    ports: ['127.0.0.1:18000:8000']
+
+  caddy: {volumes: ['${DRILL_DIR:?}/ca:/drill:ro']}
+  api:
+    volumes: ['${DRILL_DIR:?}/ca:/drill:ro']
+    environment: {SSL_CERT_FILE: /drill/ca.crt}
+  web:
+    volumes: ['${DRILL_DIR:?}/ca:/drill:ro']
+    environment: {NODE_EXTRA_CA_CERTS: /drill/ca.crt}
+
+volumes:
+  photo-bucket:
+  backup-bucket:

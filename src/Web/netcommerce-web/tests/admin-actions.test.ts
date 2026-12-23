@@ -4,6 +4,7 @@ vi.mock('@/lib/auth/guards', () => ({ requireAdmin: vi.fn() }));
 vi.mock('@/lib/admin/shop.server', () => ({
   shipOrder: vi.fn(),
   refundOrder: vi.fn(),
+  refundOrderItems: vi.fn(),
   createProduct: vi.fn(),
   addProductImage: vi.fn(),
 }));
@@ -19,6 +20,7 @@ import {
   addImageAction,
   createProductAction,
   refundOrderAction,
+  refundOrderItemsAction,
   shipOrderAction,
 } from '@/app/admin/actions';
 import * as shop from '@/lib/admin/shop.server';
@@ -74,6 +76,32 @@ describe('admin actions', () => {
 
     expect(state).toEqual({ ok: false, message: 'Not done. The server answered: The order has not been shipped.' });
     expect(shop.refundOrder).toHaveBeenCalledWith(ID, 'Return', true);
+  });
+
+  it('refund only the chosen units', async () => {
+    const other = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    const refundId = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const fields = { id: ID, refundId, [`units:${ID}`]: '2', [`units:${other}`]: '0', reason: 'Damaged' };
+
+    const state = await refundOrderItemsAction(START, form(fields));
+
+    expect(state).toEqual({ ok: true, message: en.admin.done.partRefundStarted });
+    expect(shop.refundOrderItems).toHaveBeenCalledWith(ID, {
+      refundId,
+      items: [{ productId: ID, quantity: 2 }],
+      includeShipping: false,
+      reason: 'Damaged',
+      restock: false,
+    });
+  });
+
+  it('do not start a partial refund of nothing', async () => {
+    const fields = { id: ID, refundId: ID, [`units:${ID}`]: '0', reason: 'Damaged' };
+
+    const state = await refundOrderItemsAction(START, form(fields));
+
+    expect(state).toEqual({ ok: false, message: en.admin.chooseRefund });
+    expect(shop.refundOrderItems).not.toHaveBeenCalled();
   });
 
   it('open the new product after creating it', async () => {

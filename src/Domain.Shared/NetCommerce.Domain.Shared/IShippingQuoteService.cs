@@ -9,6 +9,9 @@ namespace NetCommerce.Domain.Shared;
 /// </summary>
 public interface IShippingQuoteService
 {
+    /// <summary>ISO codes of the countries the shop delivers to.</summary>
+    IReadOnlyList<string> DeliveryCountries { get; }
+
     Task<ShippingQuote> QuoteAsync(ShippingQuoteRequest request, CancellationToken cancellationToken = default);
 }
 
@@ -23,11 +26,17 @@ public sealed record ShippingQuoteRequest(
 /// <summary>
 ///     Shipping fee for an order, or the reason shipping is unavailable.
 /// </summary>
-public sealed record ShippingQuote(Money? Cost, string? UnavailableReason)
+/// <param name="Cost">The fee, or null when the order cannot be shipped.</param>
+/// <param name="UnavailableReason">Why there is no fee.</param>
+/// <param name="CountryNotServed">The shop does not deliver to that country.</param>
+public sealed record ShippingQuote(Money? Cost, string? UnavailableReason, bool CountryNotServed = false)
 {
     public bool IsAvailable => Cost is not null;
 
     public static ShippingQuote Of(Money cost) => new(cost, null);
 
     public static ShippingQuote Unavailable(string reason) => new(null, reason);
+
+    public static ShippingQuote NotServed(string country) =>
+        new(null, $"We do not deliver to '{country}'.", CountryNotServed: true);
 }

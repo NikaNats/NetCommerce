@@ -330,11 +330,11 @@ All finance data resides in the `finance` PostgreSQL schema:
 
 | Table | Purpose |
 |---|---|
-| `finance.reconciliation_sessions` | Reconciliation session aggregates with discrepancies |
+| `finance."ReconciliationSessions"`, `finance."ReconciliationDiscrepancies"` | Daily comparisons and what they found |
 | `finance.financial_audit_log` | Immutable audit entries |
 | `finance.processed_webhook_events` | Webhook deduplication |
 
-All tables use soft-delete (where applicable) and `xmin` optimistic concurrency via `BaseDbContext`.
+The sessions use `xmin` optimistic concurrency via `BaseDbContext`. Audit entries are only added.
 
 ## Related Documentation
 

@@ -1,3 +1,4 @@
+using NetCommerce.Domain.Shared;
 using NetCommerce.Kernel.Core.Domain;
 
 namespace NetCommerce.Finance.Domain.Reconciliation;
@@ -49,8 +50,8 @@ public sealed class ReconciliationSession : AggregateRoot<Guid>
 
     public void SetTotals(decimal internalTotal, decimal externalTotal)
     {
-        TotalInternalAmount = Math.Round(internalTotal, 2);
-        TotalExternalAmount = Math.Round(externalTotal, 2);
+        TotalInternalAmount = MoneyRounding.Round(internalTotal);
+        TotalExternalAmount = MoneyRounding.Round(externalTotal);
     }
 
     public void MarkAsCompleted()

@@ -31,7 +31,9 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasColumnName("customer_id")
             .IsRequired();
 
-        builder.HasIndex(o => o.CustomerId);
+        // A customer's orders and the shop's orders are both listed newest first.
+        builder.HasIndex(o => new { o.CustomerId, o.CreatedAt });
+        builder.HasIndex(o => o.CreatedAt);
 
         // Multi-tenancy support (IMultiTenant)
         builder.Property(o => o.TenantId)
@@ -42,8 +44,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(o => o.TenantId)
             .HasDatabaseName("IX_Orders_TenantId");
 
-        // Composite Index for the GracePeriodManagerService background worker query
-        // Critical for performance: prevents full table scans when querying orders by status and time
+        // The shop's order list filtered by status.
         builder.HasIndex(o => new { o.Status, o.CreatedAt })
             .HasDatabaseName("IX_Orders_Status_CreatedAt");
 
@@ -83,6 +84,13 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
                 .IsRequired();
         });
         builder.Navigation(o => o.ShippingCost).IsRequired();
+
+        builder.Property(o => o.ShippingTaxAmount)
+            .HasColumnName("shipping_tax_amount")
+            .HasPrecision(18, 2)
+            .HasDefaultValue(0m)
+            .IsRequired();
+        builder.Ignore(o => o.TaxAmount);
 
         builder.Property(o => o.PaymentMethodToken)
             .HasColumnName("payment_method_token")
@@ -143,6 +151,10 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.PaidAt)
             .HasColumnName("paid_at");
 
+        // Turnover is summed over a range of payment dates.
+        builder.HasIndex(o => o.PaidAt)
+            .HasFilter("paid_at IS NOT NULL");
+
         builder.Property(o => o.ShippedAt)
             .HasColumnName("shipped_at");
 
@@ -194,6 +206,12 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasMany(o => o.Items)
             .WithOne()
             .HasForeignKey("order_id")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasMany(o => o.Refunds)
+            .WithOne()
+            .HasForeignKey("order_id")
+            .IsRequired()
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

@@ -17,6 +17,37 @@ export interface AdminOrder {
   shippingAddress: OrderAddressInput;
   notes?: string | null;
   paymentTransactionId?: string | null;
+  refunds: PartialRefund[];
+  /** Zero once the delivery fee was refunded. */
+  refundableShipping: number;
+}
+
+/** `status` is the persisted enum OrderRefundStatus. */
+export interface PartialRefund {
+  id: string;
+  amount: number;
+  status: number;
+  reason: string;
+  failureReason?: string | null;
+  createdAt: string;
+}
+
+export interface PartialRefundInput {
+  /** New for every refund: the same id sent twice refunds once. */
+  refundId: string;
+  items: { productId: string; quantity: number }[];
+  includeShipping: boolean;
+  reason: string;
+  restock: boolean;
+}
+
+/** Sales of the last twelve months, against the limit above which VAT registration is mandatory. */
+export interface Turnover {
+  amount: number;
+  currency: string;
+  vatRegistered: boolean;
+  warningAmount: number;
+  registrationAmount: number;
 }
 
 const read = <T>(path: string) => apiFetch<T>(path, { cache: 'no-store' });
@@ -62,6 +93,9 @@ export const cancelOrder = (id: string, reason: string) =>
 
 export const refundOrder = (id: string, reason: string, restock: boolean) =>
   write('POST', `/api/admin/shop/orders/${id}/refund`, { reason, restock });
+
+export const refundOrderItems = (id: string, refund: PartialRefundInput) =>
+  write('POST', `/api/admin/shop/orders/${id}/partial-refund`, refund);
 
 export const listProducts = (search: string | undefined, page: number) =>
   read<PaginatedResponse<ProductListItem>>(`/api/admin/shop/products?${listQuery({ search, page })}`);
@@ -111,3 +145,5 @@ export const changeStock = (stockId: string, quantityDelta: number, reason: stri
 
 export const createCategory = (name: string, description: string) =>
   write('POST', '/api/v1/categories', { name, description, parentCategoryId: null, displayOrder: 0 });
+
+export const getTurnover = () => read<Turnover>('/api/admin/shop/turnover');

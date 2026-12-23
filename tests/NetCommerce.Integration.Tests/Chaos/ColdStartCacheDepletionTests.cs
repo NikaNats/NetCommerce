@@ -7,6 +7,7 @@ using NetCommerce.Catalog.Domain.Products;
 using NetCommerce.Catalog.Infrastructure.Persistence.Repositories;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Integration.Tests.Fixtures;
+using NetCommerce.Kernel.Application;
 using NSubstitute;
 using Shouldly;
 
@@ -148,7 +149,7 @@ public sealed class ColdStartCacheDepletionTests : IntegrationTestBase
         }
 
         var dbQueryCounter = 0;
-        var innerRepo = Substitute.For<IProductRepository>();
+        var innerRepo = Substitute.For<IReadOnlyRepository<Product, Guid>>();
         innerRepo.GetByIdAsync(productId, Arg.Any<CancellationToken>())
             .Returns(async _ =>
             {

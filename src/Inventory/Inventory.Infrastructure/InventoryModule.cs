@@ -3,10 +3,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using NetCommerce.Inventory.Application.Stock.Mappers;
-using NetCommerce.Inventory.Domain.Stock;
 using NetCommerce.Inventory.Infrastructure.BackgroundJobs;
 using NetCommerce.Inventory.Infrastructure.Persistence;
-using NetCommerce.Inventory.Infrastructure.Persistence.Repositories;
 using NetCommerce.Kernel.Application;
 using NetCommerce.Kernel.Core.Domain;
 using NetCommerce.Kernel.EfCore;
@@ -17,13 +15,7 @@ public static class InventoryModule
 {
     public static IServiceCollection AddInventoryModule(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddPooledKernelDbContext<InventoryDbContext>(configuration, maxPoolSize: 15);
-
-        // Repositories
-        services.AddScoped<IStockRepository, StockRepository>();
-
-        // Query services for cross-module communication
-        services.AddScoped<NetCommerce.Domain.Shared.IStockQueryService, NetCommerce.Inventory.Infrastructure.Services.StockQueryService>();
+        services.AddPooledKernelDbContext<InventoryDbContext>(configuration, maxPoolSize: 5);
 
         // Mappers (DRY/KISS - centralized mapping logic)
         services.AddSingleton<IStockMapper, StockMapper>();

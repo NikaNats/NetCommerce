@@ -37,6 +37,7 @@ export async function OrderReceipt({ order }: { order: OrderDetails }) {
           money(order.totalAmount),
           order.shippingAmount > 0 ? money(order.shippingAmount) : null,
         )}
+        {order.taxAmount ? ` ${t.checkout.vatPart}: ${money(order.taxAmount)}.` : null}
       </p>
       {order.trackingNumber ? (
         <p className="figure">
@@ -46,6 +47,10 @@ export async function OrderReceipt({ order }: { order: OrderDetails }) {
       {order.refundedAt ? (
         <p className="notice" role="status">
           {t.order.refundedNote}
+        </p>
+      ) : order.partlyRefundedAmount ? (
+        <p className="notice" role="status">
+          {t.order.partlyRefundedNote(money(order.partlyRefundedAmount))}
         </p>
       ) : null}
     </section>

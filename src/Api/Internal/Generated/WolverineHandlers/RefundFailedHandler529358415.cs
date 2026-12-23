@@ -34,7 +34,11 @@ namespace Internal.Generated.WolverineHandlers
             {
                 
                 // The actual message execution
-                NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga.NotFound(refundFailed, _loggerOfOrderFulfillmentSaga);
+                var outgoing1 = NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga.NotFound(refundFailed, _loggerOfOrderFulfillmentSaga);
+
+                
+                // Outgoing, cascaded message
+                await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
             }
             else
             {

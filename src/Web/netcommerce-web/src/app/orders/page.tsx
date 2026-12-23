@@ -33,7 +33,7 @@ export default async function MyOrdersPage({
         <h1 className="heading-major">{t.orders.title}</h1>
         <div className="row">
           <span>{t.orders.signedInAs(account.username)}</span>
-          {account.realm_roles.includes('admin') ? (
+          {account.realm_roles.includes('admin') || account.second_factor_missing ? (
             <Link className="btn btn--ghost" href={'/admin/orders' as Route}>
               {t.orders.manage}
             </Link>

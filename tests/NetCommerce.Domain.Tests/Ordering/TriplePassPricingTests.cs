@@ -19,7 +19,7 @@ public class TriplePassPricingTests
     public async Task CompleteTriplePassPricing_WithoutDiscountOrTax_ShouldCalculateCorrectly()
     {
         // Arrange
-        var taxProvider = new LocalTaxProvider();
+        var taxProvider = new LocalTaxProvider(new TaxTableOptions { VatRegistered = true });
         var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
@@ -68,7 +68,7 @@ public class TriplePassPricingTests
     public async Task CompleteTriplePassPricing_WithDiscountAndTax_ShouldCalculateCorrectly()
     {
         // Arrange
-        var taxProvider = new LocalTaxProvider();
+        var taxProvider = new LocalTaxProvider(new TaxTableOptions { VatRegistered = true });
         var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
@@ -122,7 +122,7 @@ public class TriplePassPricingTests
     public async Task CompleteTriplePassPricing_WithReducedTaxCategory_ShouldCalculateCorrectly()
     {
         // Arrange
-        var taxProvider = new LocalTaxProvider();
+        var taxProvider = new LocalTaxProvider(new TaxTableOptions { VatRegistered = true, CategoryAdjustments = { ["FOOD"] = 0.5m } });
         var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
@@ -169,7 +169,7 @@ public class TriplePassPricingTests
     public async Task CompleteTriplePassPricing_RealWorldScenario_ShouldCalculateCorrectly()
     {
         // Arrange - Real Georgian e-commerce scenario
-        var taxProvider = new LocalTaxProvider();
+        var taxProvider = new LocalTaxProvider(new TaxTableOptions { VatRegistered = true });
         var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
@@ -224,7 +224,7 @@ public class TriplePassPricingTests
     public async Task CompleteTriplePassPricing_WithMultipleQuantity_ShouldCalculateEachUnitCorrectly()
     {
         // Arrange
-        var taxProvider = new LocalTaxProvider();
+        var taxProvider = new LocalTaxProvider(new TaxTableOptions { VatRegistered = true });
         var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
@@ -287,7 +287,7 @@ public class TriplePassPricingTests
     public async Task PennyVariance_WithDivisionByThree_ShouldBeAvoided()
     {
         // Arrange - Classic penny variance scenario: $10.00 / 3 items
-        var taxProvider = new LocalTaxProvider();
+        var taxProvider = new LocalTaxProvider(new TaxTableOptions { VatRegistered = true });
         var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();
@@ -340,7 +340,7 @@ public class TriplePassPricingTests
     public async Task PennyVariance_WithSevenItems_ShouldBeAvoided()
     {
         // Arrange - Another problematic quantity: 7 items with discount
-        var taxProvider = new LocalTaxProvider();
+        var taxProvider = new LocalTaxProvider(new TaxTableOptions { VatRegistered = true });
         var promotionEngine = SampleCoupons.Engine();
 
         var productId = Guid.NewGuid();

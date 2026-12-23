@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
@@ -5,6 +7,7 @@ import {
   cancelOrderAction,
   deliverOrderAction,
   refundOrderAction,
+  refundOrderItemsAction,
   shipOrderAction,
 } from '@/app/admin/actions';
 import { ActionForm } from '@/components/admin/action-form';
@@ -28,13 +31,20 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   if (!isGuid(id)) notFound();
   await requireAdmin(`/admin/orders/${id}`);
 
-  const { t, date } = await getI18n();
+  const { t, date, money } = await getI18n();
   const found = await getShopOrder(id);
   if (!found) notFound();
 
   const { order, shippingAddress: address } = found;
   const status = mapOrderStatus(order.status);
   const isSent = status === 'Shipped' || status === 'Delivered';
+  const refundable = (order.items ?? [])
+    .map((item) => ({ ...item, left: item.quantity - (item.refundedQuantity ?? 0) }))
+    .filter((item) => item.left > 0);
+  const canRefundPart =
+    (status === 'Paid' || isSent) &&
+    !order.refundedAt &&
+    (refundable.length > 0 || found.refundableShipping > 0);
 
   return (
     <main id="main" className="stack rail">
@@ -92,6 +102,63 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           <p>{t.admin.cancelNote}</p>
           <ActionForm action={cancelOrderAction} submit={t.order.cancel} hidden={{ id }}>
             <Field label={t.admin.customerReason} name="reason" required maxLength={200} />
+          </ActionForm>
+        </section>
+      ) : null}
+
+      {found.refunds.length > 0 ? (
+        <section aria-labelledby="refunds-heading">
+          <h2 id="refunds-heading" className="heading-minor">
+            {t.admin.partRefunds}
+          </h2>
+          <ul>
+            {found.refunds.map((refund) => (
+              <li key={refund.id}>
+                {date(refund.createdAt)}: {money(refund.amount, order.currency)},{' '}
+                {t.admin.partRefundStatus[refund.status] ?? refund.status}. {refund.reason}
+                {refund.failureReason ? (
+                  <p className="addtocart__error">{refund.failureReason}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {canRefundPart ? (
+        <section className="panel" aria-labelledby="part-refund-heading">
+          <h2 id="part-refund-heading" className="heading-minor">
+            {t.admin.partRefund}
+          </h2>
+          <p>{t.admin.partRefundNote}</p>
+          <ActionForm
+            action={refundOrderItemsAction}
+            submit={t.admin.refundPart}
+            hidden={{ id, refundId: randomUUID() }}
+          >
+            {refundable.map((item) => (
+              <Field
+                key={item.productId}
+                label={t.admin.unitsToRefund(item.title, item.left)}
+                name={`units:${item.productId}`}
+                type="number"
+                min={0}
+                max={item.left}
+                step={1}
+                defaultValue={0}
+                required
+              />
+            ))}
+            {found.refundableShipping > 0 ? (
+              <label>
+                <input type="checkbox" name="includeShipping" />{' '}
+                {t.admin.refundShipping(money(found.refundableShipping, order.currency))}
+              </label>
+            ) : null}
+            <Field label={t.admin.reason} name="reason" required maxLength={500} />
+            <label>
+              <input type="checkbox" name="restock" /> {t.admin.restock}
+            </label>
           </ActionForm>
         </section>
       ) : null}

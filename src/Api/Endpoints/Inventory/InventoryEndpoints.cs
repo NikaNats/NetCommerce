@@ -1,4 +1,6 @@
 using Asp.Versioning.Builder; // Required for ApiVersionSet
+using NetCommerce.Api.Endpoints.Catalog;
+using NetCommerce.Api.Endpoints.Common;
 using NetCommerce.Kernel.AspNetCore;
 using NetCommerce.Inventory.Application.Stock.Commands;
 using NetCommerce.Inventory.Application.Stock.Queries;
@@ -18,13 +20,15 @@ public class InventoryEndpoints : IEndpointGroup
 
         group.MapGet("/product/{productId:guid}", GetByProductId)
             .WithName("GetStockByProductId")
+            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Get stock by product ID")
             .AllowAnonymous();
 
         group.MapGet("/low-stock", GetLowStockItems)
             .WithName("GetLowStockItems")
             .WithSummary("Get low stock items")
-            .RequireAuthorization("VendorOnly");
+            // The list covers the whole shop, not one vendor.
+            .RequireAuthorization("AdminOnly");
 
         group.MapPost("/", CreateStock)
             .WithName("CreateStock")
@@ -36,27 +40,23 @@ public class InventoryEndpoints : IEndpointGroup
             .WithSummary("Update stock quantity")
             .RequireAuthorization("VendorOnly");
 
-        // SECURITY: reserve/confirm/release mutate stock (confirm permanently deducts).
-        // The customer checkout flow never calls these over HTTP (the saga invokes the
-        // inventory handlers in-process); they exist for ops/load tooling. Bare
-        // RequireAuthorization() let ANY authenticated principal (incl. a minted
-        // client_credentials token) drain stock or release others' reservations.
-        // VendorOnly matches CreateStock/UpdateQuantity above; load suites authenticate
-        // via their all-roles test handler, so they are unaffected.
+        // Reserve, confirm and release change stock directly (confirm deducts it for good).
+        // Checkout never calls them over HTTP: the saga runs the same handlers in-process.
+        // They exist for operations and load tests, so only an admin may call them.
         group.MapPost("/reserve", ReserveStock)
             .WithName("ReserveStock")
             .WithSummary("Reserve stock for an order (15-minute hold)")
-            .RequireAuthorization("VendorOnly");
+            .RequireAuthorization("AdminOnly");
 
         group.MapPost("/products/{productId:guid}/reservations/{reservationId:guid}/confirm", ConfirmReservation)
             .WithName("ConfirmStockReservation")
             .WithSummary("Confirm a stock reservation")
-            .RequireAuthorization("VendorOnly");
+            .RequireAuthorization("AdminOnly");
 
         group.MapPost("/products/{productId:guid}/reservations/{reservationId:guid}/release", ReleaseReservation)
             .WithName("ReleaseStockReservation")
             .WithSummary("Release a stock reservation")
-            .RequireAuthorization("VendorOnly");
+            .RequireAuthorization("AdminOnly");
     }
 
     private static async Task<IResult> GetByProductId(
@@ -80,19 +80,35 @@ public class InventoryEndpoints : IEndpointGroup
 
     private static async Task<IResult> CreateStock(
         CreateStockCommand command,
+        HttpContext httpContext,
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
+        if (await ProductOwnership.DenyUnlessManagerAsync(command.ProductId, httpContext, bus, cancellationToken) is { } denied)
+            return denied;
+
         var result = await bus.InvokeAsync<Result<Guid>>(command, cancellationToken);
-        return result.ToCreatedResult();
+        return result.IsSuccess
+            ? Results.Created(
+                ApiResults.LocationOf(httpContext, $"inventory/product/{command.ProductId}"),
+                new CreatedResponse(result.Value))
+            : result.ToApiResult();
     }
 
     private static async Task<IResult> UpdateQuantity(
         Guid stockId,
         UpdateStockQuantityRequest request,
+        HttpContext httpContext,
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
+        var product = await bus.InvokeAsync<Result<StockProduct>>(new GetStockProductQuery(stockId), cancellationToken);
+        if (!product.IsSuccess)
+            return product.ToApiResult();
+
+        if (await ProductOwnership.DenyUnlessManagerAsync(product.Value!.ProductId, httpContext, bus, cancellationToken) is { } denied)
+            return denied;
+
         var command = new UpdateStockQuantityCommand(stockId, request.QuantityDelta, request.Reason);
         var result = await bus.InvokeAsync<Result>(command, cancellationToken);
         return result.ToApiResult();

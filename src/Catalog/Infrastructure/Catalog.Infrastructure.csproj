@@ -10,7 +10,6 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL"/>
     <PackageReference Include="WolverineFx"/>
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions"/>
-    <PackageReference Include="MeiliSearch"/>
   </ItemGroup>
 
   <ItemGroup>

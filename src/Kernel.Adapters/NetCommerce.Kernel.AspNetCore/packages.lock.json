@@ -49,17 +49,16 @@
         "resolved": "10.2.1",
         "contentHash": "jMBztsVim+rYVrkNY23dMuOjTGXGQ9+je1xb3i17KgUof7OcBZtMMDduEWoCQ52SpTlYqKsuzgJyUMCMOFCBfg=="
       },
-      "netcommerce.kernel.core": {
-        "type": "Project"
-      },
       "Asp.Versioning.Mvc": {
-        "type": "CentralTransitive",
-        "requested": "[10.2.1, )",
+        "type": "Transitive",
         "resolved": "10.2.1",
         "contentHash": "fMzUraYZOAobKQn2PffrgPsULbCWFeWroYRYndPasxPsiQl1+i8x5qYRuMYZAbzDrBnymPUMBxT2gZG2PwbkcQ==",
         "dependencies": {
           "Asp.Versioning.Http": "10.2.1"
         }
+      },
+      "netcommerce.kernel.core": {
+        "type": "Project"
       }
     }
   }

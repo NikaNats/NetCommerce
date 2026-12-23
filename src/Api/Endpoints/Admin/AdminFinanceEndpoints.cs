@@ -1,3 +1,4 @@
+using NetCommerce.Api.Endpoints.Common;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Mvc;
 using NetCommerce.Finance.Application.Commands;
@@ -88,7 +89,7 @@ public class AdminFinanceEndpoints : IEndpointGroup
         var session = await sessionRepo.GetByIdAsync(sessionId);
         if (session == null)
         {
-            return Results.NotFound();
+            return ApiResults.NotFound($"Reconciliation session '{sessionId}' was not found.");
         }
 
         return Results.Ok(session);

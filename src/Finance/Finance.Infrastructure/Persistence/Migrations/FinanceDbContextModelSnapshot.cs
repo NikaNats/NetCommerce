@@ -16,7 +16,7 @@ partial class FinanceDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222100859_UseSharedEnvelopeTables";
+    public override string LastMigrationId => "20261223213615_RemoveUnusedPiiVault";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -299,99 +299,6 @@ partial class FinanceDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasComment("Immutable business event store for legal compliance. NO UPDATE or DELETE permissions for application user.");
                     });
-            });
-
-        modelBuilder.Entity("NetCommerce.Kernel.Compliance.Pii.PiiVaultEntry", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
-
-                b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<DateTime?>("DeletedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<string>("DeletedBy")
-                    .HasMaxLength(256)
-                    .HasColumnType("character varying(256)");
-
-                b.Property<string>("EmailBlindIndex")
-                    .IsRequired()
-                    .HasMaxLength(256)
-                    .HasColumnType("character varying(256)");
-
-                b.Property<string>("EncryptedAddress")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<string>("EncryptedDateOfBirth")
-                    .HasColumnType("text");
-
-                b.Property<string>("EncryptedEmail")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<string>("EncryptedFullName")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<string>("EncryptedNationalId")
-                    .HasColumnType("text");
-
-                b.Property<string>("EncryptedPhoneNumber")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<bool>("IsDeleted")
-                    .HasColumnType("boolean");
-
-                b.Property<int>("KeyVersion")
-                    .HasColumnType("integer");
-
-                b.Property<DateTime>("LastAccessedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<string>("PhoneBlindIndex")
-                    .IsRequired()
-                    .HasMaxLength(256)
-                    .HasColumnType("character varying(256)");
-
-                b.Property<Guid>("ProfileId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("TenantId")
-                    .IsRequired()
-                    .HasMaxLength(128)
-                    .HasColumnType("character varying(128)");
-
-                b.Property<DateTime>("UpdatedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<string>("UserId")
-                    .IsRequired()
-                    .HasMaxLength(256)
-                    .HasColumnType("character varying(256)");
-
-                b.HasKey("Id");
-
-                b.HasIndex("ProfileId")
-                    .IsUnique()
-                    .HasDatabaseName("ix_pii_vault_entries_profile_id");
-
-                b.HasIndex("UserId")
-                    .HasDatabaseName("ix_pii_vault_entries_user_id");
-
-                b.HasIndex("TenantId", "EmailBlindIndex")
-                    .IsUnique()
-                    .HasDatabaseName("ix_pii_vault_entries_tenant_email_index");
-
-                b.HasIndex("TenantId", "PhoneBlindIndex")
-                    .IsUnique()
-                    .HasDatabaseName("ix_pii_vault_entries_tenant_phone_index");
-
-                b.ToTable("pii_vault_entries", "finance");
             });
 
         modelBuilder.Entity("Wolverine.EntityFrameworkCore.Internals.IncomingMessage", b =>

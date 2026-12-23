@@ -41,8 +41,10 @@ public class PaymentReconciliationJobTests
         IServiceProvider? mockScopeServiceProvider = Substitute.For<IServiceProvider>();
         mockScopeServiceProvider.GetService(typeof(IPaymentTransactionRepository))
             .Returns(_mockRepository);
-        mockScopeServiceProvider.GetService(typeof(IPaymentGateway))
-            .Returns(_mockGateway);
+        var gateways = Substitute.For<IPaymentGateways>();
+        gateways.For(PaymentProviderDomain.Stripe).Returns(_mockGateway);
+        mockScopeServiceProvider.GetService(typeof(IPaymentGateways))
+            .Returns(gateways);
         mockScopeServiceProvider.GetService(typeof(IMessageBus))
             .Returns(_mockBus);
 
@@ -214,7 +216,7 @@ public class PaymentReconciliationJobTests
     }
 
     [Fact]
-    public async Task ReconcilePayments_PaymentWithoutExternalId_ShouldSkip()
+    public async Task ReconcilePayments_PaymentWithoutExternalId_ShouldBeLookedUpByOrder()
     {
         // Arrange - Payment created but ProcessPaymentAsync failed before storing ExternalId
         var orderId = Guid.NewGuid();
@@ -237,8 +239,11 @@ public class PaymentReconciliationJobTests
 
         await (Task)method!.Invoke(job, new object[] { CancellationToken.None })!;
 
-        // Assert - Should log warning and not call gateway
+        // Assert - nothing to ask a status for; the payment is looked up by order instead
         await _mockGateway.DidNotReceive().GetPaymentStatusAsync(Arg.Any<string>());
+        await _mockBus.Received(1).InvokeAsync(
+            Arg.Is<ResolvePaymentOutcomeCommand>(c => c.OrderId == orderId && !c.GiveUp),
+            Arg.Any<CancellationToken>());
 
         _mockLogger.Received().Log(
             LogLevel.Warning,
@@ -314,6 +319,37 @@ public class PaymentReconciliationJobTests
         await _mockBus.Received(3).InvokeAsync(
             Arg.Any<ProcessExternalPaymentConfirmation>(),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task FailedPaymentRescan_WhenOnePaymentCannotBeChecked_ShouldStillCheckTheRest()
+    {
+        // Arrange
+        PaymentTransaction broken = CreatePendingPayment(Guid.NewGuid(), "pi_broken");
+        PaymentTransaction ghost = CreatePendingPayment(Guid.NewGuid(), "pi_ghost");
+        _mockRepository.GetFailedPaymentsAsync(Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<int>())
+            .Returns(new List<PaymentTransaction> { broken, ghost });
+        _mockGateway.GetPaymentStatusAsync("pi_broken")
+            .Returns<Task<Result<PaymentResult>>>(_ => throw new HttpRequestException("provider is down"));
+        _mockGateway.GetPaymentStatusAsync("pi_ghost")
+            .Returns(Result.Success(new PaymentResult("pi_ghost", PaymentResultStatus.Succeeded)));
+
+        var job = new PaymentReconciliationJob(_mockServiceProvider, _mockLogger);
+
+        // Act
+        MethodInfo? method = typeof(PaymentReconciliationJob)
+            .GetMethod("ReconcilePendingPaymentsAsync",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+
+        await (Task)method!.Invoke(job, new object[] { CancellationToken.None })!;
+
+        // Assert
+        _mockLogger.Received(1).Log(
+            LogLevel.Critical,
+            Arg.Any<EventId>(),
+            Arg.Is<object>(o => o.ToString()!.Contains("GHOST CHARGE") && o.ToString()!.Contains("pi_ghost")),
+            null,
+            Arg.Any<Func<object, Exception?, string>>());
     }
 
     #region Helper Methods

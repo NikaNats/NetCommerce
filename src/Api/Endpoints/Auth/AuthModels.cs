@@ -126,6 +126,10 @@ public sealed class SessionInfoResponse
     [JsonPropertyName("client_roles")]
     public List<string> ClientRoles { get; init; } = [];
 
+    /// <summary>The account is an administrator, but has to sign in again with its second factor.</summary>
+    [JsonPropertyName("second_factor_missing")]
+    public bool SecondFactorMissing { get; init; }
+
     [JsonPropertyName("tenant_id")]
     public string? TenantId { get; init; }
 

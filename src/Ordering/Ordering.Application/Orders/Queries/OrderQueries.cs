@@ -42,7 +42,11 @@ public sealed record OrderDetailsDto(
     IReadOnlyList<OrderLineDto>? Items = null,
     string? Carrier = null,
     string? TrackingNumber = null,
-    DateTime? RefundedAt = null);
+    DateTime? RefundedAt = null,
+    // Money already returned for some of the items or the delivery.
+    decimal PartlyRefundedAmount = 0m,
+    // The VAT inside TotalAmount. Zero for orders placed while the shop was not a VAT payer.
+    decimal TaxAmount = 0m);
 
 /// <summary>What the shop needs to pack and support an order. Admin only.</summary>
 public sealed record AdminOrderDetailsDto(
@@ -51,14 +55,28 @@ public sealed record AdminOrderDetailsDto(
     string? CustomerEmail,
     AddressDto ShippingAddress,
     string? Notes,
-    string? PaymentTransactionId);
+    string? PaymentTransactionId,
+    IReadOnlyList<OrderRefundDto> Refunds,
+    // Zero once the delivery fee was refunded.
+    decimal RefundableShipping);
+
+/// <summary>One partial refund, as the shop's staff sees it.</summary>
+public sealed record OrderRefundDto(
+    Guid Id,
+    decimal Amount,
+    OrderRefundStatus Status,
+    string Reason,
+    string? FailureReason,
+    DateTime CreatedAt);
 
 /// <summary>One ordered product, with the title and unit price captured at checkout.</summary>
 public sealed record OrderLineDto(
     Guid ProductId,
     string Title,
     int Quantity,
-    decimal UnitPrice);
+    decimal UnitPrice,
+    // Units refunded or on their way to be.
+    int RefundedQuantity = 0);
 
 /// <summary>One row of an order list.</summary>
 public sealed record OrderSummaryDto(
@@ -118,6 +136,26 @@ public sealed record OrderQuoteDto(
     decimal DiscountAmount,
     decimal TotalAmount,
     string Currency);
+
+/// <summary>
+///     What the shop sold in the last twelve months. Georgian law requires VAT registration once
+///     that exceeds 100,000 GEL (Tax Code, article 165).
+/// </summary>
+public record GetShopTurnoverQuery : IQuery<ShopTurnoverDto>;
+
+/// <param name="Amount">Paid orders less refunds, delivery included.</param>
+/// <param name="Currency">Always GEL: other currencies are not counted.</param>
+/// <param name="From">Start of the twelve months.</param>
+/// <param name="VatRegistered">The shop already charges VAT, so the limit no longer matters.</param>
+/// <param name="WarningAmount">From here on the shop should prepare to register.</param>
+/// <param name="RegistrationAmount">Above this the shop must apply within two working days.</param>
+public sealed record ShopTurnoverDto(
+    decimal Amount,
+    string Currency,
+    DateTime From,
+    bool VatRegistered,
+    decimal WarningAmount,
+    decimal RegistrationAmount);
 
 /// <summary>
 ///     Resolve the owning customer of an order (for pre-dispatch authorization).

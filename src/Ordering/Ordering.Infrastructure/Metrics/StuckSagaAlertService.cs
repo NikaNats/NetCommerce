@@ -1,10 +1,13 @@
 #nullable enable
+using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetCommerce.Kernel.Application.Notifications;
 using NetCommerce.Ordering.Application.Sagas;
 using NetCommerce.Ordering.Infrastructure.Persistence;
 
@@ -63,11 +66,11 @@ public sealed class StuckSagaAlertService : BackgroundService
             "StuckSagaAlertService started. Sweeping stuck sagas every {Interval} seconds",
             interval.TotalSeconds);
 
-        if (string.IsNullOrWhiteSpace(_options.PagerDutyRoutingKey))
+        if (string.IsNullOrWhiteSpace(_options.PagerDutyRoutingKey) && string.IsNullOrWhiteSpace(_options.Email))
         {
             _logger.LogWarning(
-                "Ordering:Alerting:PagerDutyRoutingKey is not configured. Stuck sagas will be " +
-                "logged at CRITICAL level only — nobody will be paged. Set the routing key.");
+                "Neither Ordering:Alerting:Email nor PagerDutyRoutingKey is configured. Stuck sagas will be " +
+                "logged at CRITICAL level only and nobody will be told.");
         }
 
         using var timer = new PeriodicTimer(interval);
@@ -107,7 +110,6 @@ public sealed class StuckSagaAlertService : BackgroundService
                 db,
                 OrderFulfillmentState.ManualInterventionRequired,
                 cancellationToken: ct))
-            .OrderBy(s => s.StartedAt)
             .Select(s => new StuckSagaInfo(
                 s.OrderId,
                 s.OrderNumber,
@@ -150,6 +152,46 @@ public sealed class StuckSagaAlertService : BackgroundService
                 var client = _httpClientFactory.CreateClient("PagerDuty");
                 await SendPagerDutyAlertAsync(client, _options.PagerDutyRoutingKey, saga, _logger, ct);
             }
+
+            // An email that was not sent is tried again at the next sweep.
+            if (!string.IsNullOrWhiteSpace(_options.Email)
+                && !await SendEmailAlertAsync(
+                    scope.ServiceProvider.GetRequiredService<IEmailProvider>(), _options.Email, saga, _logger, ct))
+                _alertedOrderIds.Remove(saga.OrderId);
+        }
+    }
+
+    /// <summary>
+    ///     Tells the shop by email that an order needs a person. Never throws. Returns false when
+    ///     the email was not sent.
+    /// </summary>
+    public static async Task<bool> SendEmailAlertAsync(
+        IEmailProvider emails, string recipient, StuckSagaInfo saga, ILogger logger, CancellationToken ct)
+    {
+        try
+        {
+            await emails.SendEmailAsync(
+                recipient,
+                $"შეკვეთას თქვენი ჩარევა სჭირდება: {saga.OrderNumber}",
+                $"""
+                 <!DOCTYPE html>
+                 <html lang="ka">
+                 <body>
+                 <p>თანხა ჩამოიჭრა, შეკვეთა კი ვერ დასრულდა და თანხა ავტომატურად ვერ დაბრუნდა.</p>
+                 <p>შეკვეთა: {WebUtility.HtmlEncode(saga.OrderNumber)}<br>
+                 თანხა: {saga.Amount.ToString("N2", CultureInfo.InvariantCulture)} {WebUtility.HtmlEncode(saga.Currency)}<br>
+                 მიზეზი: {WebUtility.HtmlEncode(saga.FailureReason ?? "უცნობია")}<br>
+                 შეკვეთის დრო (UTC): {saga.StuckSince:yyyy-MM-dd HH:mm}</p>
+                 </body>
+                 </html>
+                 """,
+                ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Failed to email the alert for stuck Order {OrderId}", saga.OrderId);
+            return false;
         }
     }
 

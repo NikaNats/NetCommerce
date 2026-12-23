@@ -1,3 +1,4 @@
+using NetCommerce.Api.Endpoints.Common;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Mvc;
 using NetCommerce.Kernel.Wolverine.DeadLetters;
@@ -87,7 +88,7 @@ public class AdminDlqEndpoints : IEndpointGroup
         if (!found)
         {
             logger.LogWarning("DLQ message {Id} not found", id);
-            return Results.NotFound(new DlqNotFoundResponse(id, "Dead-lettered message not found."));
+            return ApiResults.NotFound($"Dead-lettered message '{id}' was not found.");
         }
 
         return Results.Accepted(null, new MarkReplayableResponse(
@@ -114,7 +115,7 @@ public class AdminDlqEndpoints : IEndpointGroup
         if (!found)
         {
             logger.LogWarning("DLQ message {Id} not found", id);
-            return Results.NotFound(new DlqNotFoundResponse(id, "Dead-lettered message not found."));
+            return ApiResults.NotFound($"Dead-lettered message '{id}' was not found.");
         }
 
         return Results.NoContent();
@@ -169,7 +170,5 @@ public sealed record BulkReplayResponse(
     string? Filter,
     string Message,
     string ProcessedBy);
-
-public sealed record DlqNotFoundResponse(Guid MessageId, string Error);
 
 public sealed record MarkReplayableResponse(Guid MessageId, string Message, string ProcessedBy);

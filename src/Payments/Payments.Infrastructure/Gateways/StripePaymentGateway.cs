@@ -1,38 +1,28 @@
 #nullable enable
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
+using NetCommerce.Domain.Shared;
+using NetCommerce.Kernel.Core.Results;
 using NetCommerce.Kernel.Stripe;
 using NetCommerce.Payments.Application.Gateways;
-using NetCommerce.Kernel.Core.Results;
+using NetCommerce.Payments.Domain.Transactions;
 using Polly;
 using Polly.CircuitBreaker;
 using Stripe;
 
 namespace NetCommerce.Payments.Infrastructure.Gateways;
 
-public class StripePaymentGateway : IPaymentGateway
+/// <summary>Charges the card the buyer saved at checkout through Stripe.</summary>
+public class StripePaymentGateway(
+    IStripeClient client,
+    ILogger<StripePaymentGateway> logger,
+    ResiliencePipeline pipeline) : IPaymentGateway
 {
-    private readonly ILogger<StripePaymentGateway> _logger;
-    private readonly StripeOptions _options;
-    private readonly PaymentIntentService _paymentIntentService;
-    private readonly RefundService _refundService;
-    private readonly PaymentMethodService _paymentMethodService;
-    private readonly ResiliencePipeline _pipeline;
+    private const string OrderIdKey = "order_id";
+    private const string RefundKey = "refund_key";
 
-    public StripePaymentGateway(
-        IOptions<StripeOptions> options,
-        ILogger<StripePaymentGateway> logger,
-        ResiliencePipeline pipeline)
-    {
-        _options = options.Value;
-        _logger = logger;
-        _pipeline = pipeline;
-
-        StripeConfiguration.ApiKey = _options.SecretKey;
-        _paymentIntentService = new PaymentIntentService();
-        _refundService = new RefundService();
-        _paymentMethodService = new PaymentMethodService();
-    }
+    private readonly PaymentIntentService _paymentIntentService = new(client);
+    private readonly RefundService _refundService = new(client);
+    private readonly PaymentMethodService _paymentMethodService = new(client);
 
     public PaymentProvider Provider => PaymentProvider.Stripe;
 
@@ -44,13 +34,12 @@ public class StripePaymentGateway : IPaymentGateway
     public async Task<Result<PaymentResult>> ProcessPaymentAsync(PaymentRequest request,
         CancellationToken cancellationToken = default)
     {
+        logger.LogInformation(
+            "Initiating Stripe payment for Order {OrderId}, Amount: {Amount} {Currency}.",
+            request.OrderId, request.Amount.Amount, request.Amount.Currency);
+
         try
         {
-            _logger.LogInformation(
-                "Initiating Stripe payment for Order {OrderId}, Amount: {Amount} {Currency}. " +
-                "Returning Pending status - awaiting webhook confirmation.",
-                request.OrderId, request.Amount.Amount, request.Amount.Currency);
-
             // A card saved through the checkout SetupIntent is attached to a
             // Stripe customer and already passed 3-D Secure while the customer
             // was on the page. Charge it OFF-SESSION: the issuer then applies
@@ -61,14 +50,13 @@ public class StripePaymentGateway : IPaymentGateway
 
             var createOptions = BuildPaymentIntentOptions(request, customerId, offSession);
 
-            var paymentIntent = await _pipeline.ExecuteAsync(
+            var paymentIntent = await pipeline.ExecuteAsync(
                 async ct => await _paymentIntentService.CreateAsync(
                     createOptions, WithIdempotencyKey(request.IdempotencyKey), ct),
                 cancellationToken);
 
-            _logger.LogInformation(
-                "Stripe PaymentIntent {PaymentIntentId} created with status {Status} (off-session: {OffSession}). " +
-                "Returning Pending - awaiting webhook confirmation for safety.",
+            logger.LogInformation(
+                "Stripe PaymentIntent {PaymentIntentId} created with status {Status} (off-session: {OffSession}).",
                 paymentIntent.Id, paymentIntent.Status, offSession);
 
             // Nobody is on the page to complete a 3-D Secure challenge, so an
@@ -86,53 +74,64 @@ public class StripePaymentGateway : IPaymentGateway
             }
 
             // Pending even when Stripe says "succeeded": only the webhook confirms money.
-            return Result.Success(new PaymentResult(paymentIntent.Id, PaymentResultStatus.Pending));
+            return Result.Success(new PaymentResult(
+                paymentIntent.Id,
+                paymentIntent.Status == "requires_capture"
+                    ? PaymentResultStatus.Authorized
+                    : PaymentResultStatus.Pending));
         }
-        catch (BrokenCircuitException)
+        catch (StripeException ex) when (ex.IsFinalAnswer())
         {
-            _logger.LogWarning(
-                "Stripe circuit breaker is OPEN for Order {OrderId}. Fast-failing payment.",
-                request.OrderId);
-            return Result.Failure<PaymentResult>(Error.Failure(
-                "Payment.CircuitOpen",
-                "Payment service is temporarily unavailable. Please try again in a moment."));
-        }
-        catch (StripeException ex) when (ex.StripeError?.Code == StripeErrorCodes.AuthenticationRequired)
-        {
-            _logger.LogInformation(
-                "Off-session charge for Order {OrderId} needs 3-D Secure authentication; failing so the customer can retry.",
-                request.OrderId);
+            var code = ex.StripeError?.Code == StripeErrorCodes.AuthenticationRequired
+                ? PaymentFailureCodes.AuthenticationRequired
+                : ex.IsCardDeclined() ? PaymentFailureCodes.CardDeclined : null;
+
+            // A refused card is everyday business; anything else is a fault in our request or setup.
+            logger.Log(
+                code is null ? LogLevel.Error : LogLevel.Information,
+                ex,
+                "Stripe refused the payment for Order {OrderId}: {Message}", request.OrderId, ex.Message);
+
             return Result.Success(new PaymentResult(
                 ex.StripeError?.PaymentIntent?.Id ?? string.Empty,
                 PaymentResultStatus.Failed,
-                ex.GetUserMessage(),
-                PaymentFailureCodes.AuthenticationRequired));
+                code is null ? ex.Message : ex.GetUserMessage(),
+                code));
         }
-        catch (StripeException ex) when (ex.IsCardDeclined())
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogInformation(
-                "Card declined for Order {OrderId}: {UserMessage}",
-                request.OrderId, ex.GetUserMessage());
-            // Card decline is a domain outcome, not an infrastructure failure
-            return Result.Success(new PaymentResult(
-                string.Empty,
-                PaymentResultStatus.Failed,
-                ex.GetUserMessage(),
-                PaymentFailureCodes.CardDeclined));
+            return NoAnswer<PaymentResult>(ex, "Payment", $"payment of order {request.OrderId}");
         }
-        catch (StripeException ex)
-        {
-            _logger.LogError(ex, "Stripe payment failed for Order {OrderId}: {Message}", request.OrderId, ex.Message);
-            return Result.Success(new PaymentResult(
-                string.Empty,
-                PaymentResultStatus.Failed,
-                ex.Message));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error processing Stripe payment for Order {OrderId}", request.OrderId);
-            return Result.Failure<PaymentResult>(Error.Failure("Payment.ProcessingError", ex.Message));
-        }
+    }
+
+    public async Task<Result<PaymentResult>> CapturePaymentAsync(
+        string externalTransactionId,
+        Money amount,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        await ChangeOrReadAsync(
+            externalTransactionId,
+            ct => _paymentIntentService.CaptureAsync(
+                externalTransactionId,
+                new PaymentIntentCaptureOptions { AmountToCapture = amount.ToSubunits() },
+                WithIdempotencyKey(idempotencyKey),
+                ct),
+            cancellationToken);
+
+    public async Task<Result<PaymentResult>> VoidPaymentAsync(
+        string externalTransactionId,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await ChangeOrReadAsync(
+            externalTransactionId,
+            ct => _paymentIntentService.CancelAsync(externalTransactionId, cancellationToken: ct),
+            cancellationToken);
+
+        // Stripe does not cancel a payment that a bank is processing. It is not closed then.
+        return result.IsSuccess && result.Value.Status is not (PaymentResultStatus.Failed or PaymentResultStatus.Succeeded)
+            ? Result.Failure<PaymentResult>(Error.Failure(
+                "Payment.StillOpen", $"Stripe cannot cancel the payment yet: it is {result.Value.Status}."))
+            : result;
     }
 
     /// <summary>
@@ -145,48 +144,65 @@ public class StripePaymentGateway : IPaymentGateway
     {
         try
         {
-            _logger.LogInformation(
-                "Querying Stripe payment status for PaymentIntent {PaymentIntentId}",
-                externalTransactionId);
-
-            var paymentIntent = await _pipeline.ExecuteAsync(
-                async ct => await _paymentIntentService.GetAsync(
-                    externalTransactionId,
-                    cancellationToken: ct),
+            var paymentIntent = await pipeline.ExecuteAsync(
+                async ct => await _paymentIntentService.GetAsync(externalTransactionId, cancellationToken: ct),
                 cancellationToken);
 
-            var status = MapStripeStatus(paymentIntent.Status);
-            var result = new PaymentResult(
-                paymentIntent.Id,
-                status,
-                status == PaymentResultStatus.Failed ? paymentIntent.LastPaymentError?.Message : null);
-
-            _logger.LogInformation(
+            logger.LogInformation(
                 "Stripe PaymentIntent {PaymentIntentId} has status {Status}",
                 paymentIntent.Id, paymentIntent.Status);
 
-            return Result.Success(result);
+            return Result.Success(ToResult(paymentIntent));
         }
-        catch (BrokenCircuitException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning(
-                "Stripe circuit breaker is OPEN. Fast-failing status query for {PaymentIntentId}.",
-                externalTransactionId);
-            return Result.Failure<PaymentResult>(Error.Failure(
-                "Payment.CircuitOpen",
-                "Payment service is temporarily unavailable."));
+            return NoAnswer<PaymentResult>(ex, "Payment", $"status of {externalTransactionId}");
         }
-        catch (StripeException ex)
+    }
+
+    /// <summary>
+    ///     Lists the payments made since the first attempt and matches the order written on them. The
+    ///     list is used instead of Stripe's search because the search index runs behind.
+    /// </summary>
+    public async Task<Result<PaymentResult?>> FindPaymentAsync(
+        Guid orderId,
+        DateTime startedAt,
+        CancellationToken cancellationToken = default)
+    {
+        try
         {
-            _logger.LogError(ex, "Failed to query Stripe payment status for {PaymentIntentId}: {Message}",
-                externalTransactionId, ex.Message);
-            return Result.Failure<PaymentResult>(Error.Failure("Payment.StatusQueryError", ex.Message));
+            var found = new List<PaymentResult>();
+            var options = new PaymentIntentListOptions
+            {
+                Limit = 100,
+                Created = new DateRangeOptions
+                {
+                    // Our clock and Stripe's can differ a little.
+                    GreaterThanOrEqual = startedAt.AddMinutes(-5)
+                }
+            };
+
+            StripeList<PaymentIntent> page;
+            do
+            {
+                page = await pipeline.ExecuteAsync(
+                    async ct => await _paymentIntentService.ListAsync(options, cancellationToken: ct),
+                    cancellationToken);
+                found.AddRange(page.Data
+                    .Where(intent => intent.Metadata.GetValueOrDefault(OrderIdKey) == orderId.ToString())
+                    .Select(ToResult));
+                options.StartingAfter = page.Data.LastOrDefault()?.Id;
+            } while (page.HasMore && options.StartingAfter is not null);
+
+            // Taken money matters more than an attempt that is still open, and that more than a failed one.
+            return Result.Success(
+                found.Find(p => p.Status == PaymentResultStatus.Succeeded)
+                ?? found.Find(p => p.Status != PaymentResultStatus.Failed)
+                ?? found.FirstOrDefault());
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogError(ex, "Unexpected error querying Stripe payment status for {PaymentIntentId}",
-                externalTransactionId);
-            return Result.Failure<PaymentResult>(Error.Failure("Payment.StatusQueryError", ex.Message));
+            return NoAnswer<PaymentResult?>(ex, "Payment", $"search for the payment of order {orderId}");
         }
     }
 
@@ -195,7 +211,7 @@ public class StripePaymentGateway : IPaymentGateway
     {
         try
         {
-            _logger.LogInformation(
+            logger.LogInformation(
                 "Processing Stripe refund for Transaction {TransactionId}, Amount: {Amount}",
                 request.OriginalTransactionId, request.Amount.Amount);
 
@@ -203,56 +219,134 @@ public class StripePaymentGateway : IPaymentGateway
             {
                 PaymentIntent = request.OriginalTransactionId,
                 Amount = request.Amount.ToSubunits(),
-                Reason = MapRefundReason(request.Reason)
+                Reason = MapRefundReason(request.Reason),
+                Metadata = request.IdempotencyKey is null
+                    ? null
+                    : new Dictionary<string, string> { [RefundKey] = request.IdempotencyKey }
             };
 
-            var refund = await _pipeline.ExecuteAsync(
+            var refund = await pipeline.ExecuteAsync(
                 async ct => await _refundService.CreateAsync(
                     refundOptions, WithIdempotencyKey(request.IdempotencyKey), ct),
                 cancellationToken);
 
-            // "pending" is an accepted refund that the network settles later
-            // (it was previously reported as a failure, escalating healthy
-            // refunds to manual intervention). requires_action, failed and
-            // canceled are real failures.
-            var pending = refund.Status == "pending";
-            var success = refund.Status == "succeeded" || pending;
-            var result = new RefundResult(
-                refund.Id,
-                success,
-                success ? null : (refund.FailureReason ?? $"Refund status: {refund.Status}"),
-                IsPending: pending);
-
-            _logger.LogInformation(
+            logger.LogInformation(
                 "Stripe refund {RefundId} completed with status {Status}",
                 refund.Id, refund.Status);
 
-            return Result.Success(result);
+            return Result.Success(ToResult(refund));
         }
-        catch (BrokenCircuitException)
+        catch (StripeException ex) when (ex.IsFinalAnswer())
         {
-            _logger.LogWarning(
-                "Stripe circuit breaker is OPEN. Fast-failing refund for Transaction {TransactionId}.",
-                request.OriginalTransactionId);
-            return Result.Failure<RefundResult>(Error.Failure(
-                "Refund.CircuitOpen",
-                "Refund service is temporarily unavailable. The operation will be retried automatically."));
-        }
-        catch (StripeException ex)
-        {
-            _logger.LogError(ex, "Stripe refund failed for Transaction {TransactionId}: {Message}",
+            logger.LogError(ex, "Stripe refund failed for Transaction {TransactionId}: {Message}",
                 request.OriginalTransactionId, ex.Message);
-            return Result.Success(new RefundResult(
-                string.Empty,
-                false,
-                ex.Message));
+            return Result.Success(new RefundResult(string.Empty, false, ex.Message));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogError(ex, "Unexpected error processing Stripe refund for Transaction {TransactionId}",
-                request.OriginalTransactionId);
-            return Result.Failure<RefundResult>(Error.Failure("Refund.ProcessingError", ex.Message));
+            return NoAnswer<RefundResult>(ex, "Refund", $"refund of {request.OriginalTransactionId}");
         }
+    }
+
+    public async Task<Result<RefundResult?>> FindRefundAsync(
+        string externalTransactionId,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            // One page is enough: it holds more refunds than one payment can sensibly have.
+            var refunds = await pipeline.ExecuteAsync(
+                async ct => await _refundService.ListAsync(
+                    new RefundListOptions { PaymentIntent = externalTransactionId, Limit = 100 },
+                    cancellationToken: ct),
+                cancellationToken);
+
+            var refund = refunds.Data.Find(r => r.Metadata.GetValueOrDefault(RefundKey) == idempotencyKey);
+            return Result.Success(refund is null ? null : ToResult(refund));
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            return NoAnswer<RefundResult?>(ex, "Refund", $"search for a refund of {externalTransactionId}");
+        }
+    }
+
+    /// <summary>
+    ///     Changes a payment. When Stripe refuses because the payment has already moved on, its real
+    ///     status is the answer.
+    /// </summary>
+    private async Task<Result<PaymentResult>> ChangeOrReadAsync(
+        string paymentIntentId,
+        Func<CancellationToken, Task<PaymentIntent>> change,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Result.Success(ToResult(await pipeline.ExecuteAsync(
+                async ct => await change(ct), cancellationToken)));
+        }
+        catch (StripeException ex) when (ex.IsFinalAnswer())
+        {
+            logger.LogWarning(
+                "Stripe refused to change {PaymentIntentId} ({Message}); reading its status instead.",
+                paymentIntentId, ex.Message);
+            return await GetPaymentStatusAsync(paymentIntentId, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            return NoAnswer<PaymentResult>(ex, "Payment", $"change of {paymentIntentId}");
+        }
+    }
+
+    /// <summary>
+    ///     Timeouts, dropped connections and server errors: Stripe may have done the work anyway,
+    ///     so this is reported as a missing answer and never as a refusal.
+    /// </summary>
+    private Result<T> NoAnswer<T>(Exception exception, string area, string subject)
+    {
+        if (exception is BrokenCircuitException)
+        {
+            logger.LogWarning("Stripe circuit breaker is OPEN. Not asking about the {Subject}.", subject);
+            return Result.Failure<T>(Error.Failure(
+                $"{area}.CircuitOpen", $"{area} service is temporarily unavailable."));
+        }
+
+        logger.LogError(exception, "Stripe gave no usable answer for the {Subject}", subject);
+        return Result.Failure<T>(Error.Failure($"{area}.NoAnswer", exception.Message));
+    }
+
+    private static PaymentResult ToResult(PaymentIntent intent)
+    {
+        var status = MapStripeStatus(intent.Status);
+        long? moved = status switch
+        {
+            PaymentResultStatus.Succeeded => intent.AmountReceived,
+            PaymentResultStatus.Authorized => intent.AmountCapturable,
+            _ => null
+        };
+
+        return new PaymentResult(
+            intent.Id,
+            status,
+            status == PaymentResultStatus.Failed ? intent.LastPaymentError?.Message : null,
+            Amount: moved is { } subunits
+                ? Money.Create(CurrencyMinorUnits.FromMinorUnits(subunits, intent.Currency), intent.Currency)
+                : null);
+    }
+
+    /// <remarks>
+    ///     "pending" is an accepted refund that the network settles later. requires_action, failed
+    ///     and canceled are real failures.
+    /// </remarks>
+    private static RefundResult ToResult(Refund refund)
+    {
+        var pending = refund.Status == "pending";
+        var success = refund.Status == "succeeded" || pending;
+        return new RefundResult(
+            refund.Id,
+            success,
+            success ? null : (refund.FailureReason ?? $"Refund status: {refund.Status}"),
+            IsPending: pending);
     }
 
     private static PaymentIntentCreateOptions BuildPaymentIntentOptions(
@@ -263,7 +357,7 @@ public class StripePaymentGateway : IPaymentGateway
         PaymentMethod = request.PaymentMethodToken,
         Customer = customerId,
         Confirm = true, // Attempt immediate charge
-        CaptureMethod = "automatic", // Auto-capture if succeeded
+        CaptureMethod = request.AuthorizeOnly ? "manual" : "automatic",
         OffSession = offSession ? true : null,
         // No redirect is possible here, on or off session. A card that asks for
         // 3-D Secure ends in requires_action, which the caller reports as a failure.
@@ -274,7 +368,7 @@ public class StripePaymentGateway : IPaymentGateway
         },
         Metadata = new Dictionary<string, string>
         {
-            ["order_id"] = request.OrderId.ToString(),
+            [OrderIdKey] = request.OrderId.ToString(),
             ["idempotency_key"] = request.IdempotencyKey ?? ""
         }
     };
@@ -298,7 +392,7 @@ public class StripePaymentGateway : IPaymentGateway
             || !paymentMethodId.StartsWith("pm_", StringComparison.Ordinal))
             return null;
 
-        var paymentMethod = await _pipeline.ExecuteAsync(
+        var paymentMethod = await pipeline.ExecuteAsync(
             async ct => await _paymentMethodService.GetAsync(paymentMethodId, cancellationToken: ct),
             cancellationToken);
 
@@ -314,7 +408,7 @@ public class StripePaymentGateway : IPaymentGateway
         catch (StripeException ex)
         {
             // The intent expires on its own; a failed cancel only delays that.
-            _logger.LogWarning(ex, "Could not cancel PaymentIntent {PaymentIntentId} awaiting authentication.", paymentIntentId);
+            logger.LogWarning(ex, "Could not cancel PaymentIntent {PaymentIntentId} awaiting authentication.", paymentIntentId);
         }
     }
 
@@ -327,6 +421,7 @@ public class StripePaymentGateway : IPaymentGateway
             "requires_action" => PaymentResultStatus.RequiresAction,
             "requires_payment_method" => PaymentResultStatus.Failed,
             "canceled" => PaymentResultStatus.Failed,
+            "requires_capture" => PaymentResultStatus.Authorized,
             _ => PaymentResultStatus.Pending
         };
     }

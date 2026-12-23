@@ -413,7 +413,7 @@ public class FinancialIntegrationTests : IntegrationTestBase
         City: "Testville",
         State: "CA",
         PostalCode: "99999",
-        Country: "USA",
+        Country: "GE",
         RecipientName: "Financial Test",
         PhoneNumber: "+1-555-1234");
 

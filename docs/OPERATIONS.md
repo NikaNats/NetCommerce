@@ -14,7 +14,6 @@ Operational procedures for monitoring, maintaining, and troubleshooting NetComme
 Readiness checks verify connectivity to:
 - PostgreSQL (all 6 schemas)
 - Redis
-- MeiliSearch
 - Keycloak (optional, degrades gracefully)
 
 ### OpenTelemetry
@@ -46,23 +45,17 @@ SourceContext like '%Reconciliation%' and @Level >= 'Warning'
 
 # Inventory contention
 @Message like '%FOR UPDATE%' or @Message like '%concurrency%'
-
-# Slow database queries (>100ms)
-EfCoreQueryDuration > 100
 ```
 
 ### Key Metrics
 
-| Metric | Description | Alert Threshold |
+| Metric | Description | Alert when |
 |---|---|---|
-| `orders.created` | Orders placed per minute | N/A (baseline) |
-| `orders.completed` | Orders fulfilled per minute | < 50% of created |
-| `orders.failed` | Orders failed per minute | > 5% of created |
-| `saga.manual_intervention` | Sagas needing admin | > 0 |
-| `inventory.reservations.leaked` | Leaked reservations | > 0 |
-| `payments.reconciliation.discrepancies` | Unresolved discrepancies | > 0 |
-| `dlq.messages.count` | Dead letter queue depth | > 10 |
-| `webhooks.failed` | Failed webhook processing | > 0 |
+| `ordering.fulfillment.sagas.active` | The same, by state | One state keeps filling up |
+| `ordering.fulfillment.sagas.total` | All orders in fulfilment | It only grows |
+| `ordering.fulfillment.stuck` | Orders that need a person | > 0 |
+| `wolverine_dlq_message_count` | Dead letters | > 0 |
+| `wolverine_dlq_oldest_message_age_seconds` | Age of the oldest dead letter | > 1 hour |
 
 ## Dead Letter Queue Management
 
@@ -277,6 +270,7 @@ Ghost charges and amount mismatches above the configured threshold trigger `Crit
 | `Finance:Alerting:SendEmailAlerts` | `false` | Email notifications |
 | `Finance:Alerting:FinanceAlertEmail` | — | Alert recipient |
 | `Finance:Alerting:PagerDutyRoutingKey` | — | PagerDuty integration |
+| `Ordering:Alerting:Email` | — | Who learns that a paid order needs a person |
 
 ## Reservation Cleanup
 
@@ -284,8 +278,8 @@ The `ReservationCleanupJob` runs as a `BackgroundService` with a `PeriodicTimer`
 
 | Setting | Default | Description |
 |---|---|---|
-| `ReservationCleanup:IntervalMinutes` | `5` | Cleanup cycle interval |
-| `ReservationCleanup:ExpiryMinutes` | `30` | Reservation max age |
+| `ReservationCleanup:IntervalMs` | `60000` | How often the job runs |
+| `ReservationCleanup:BatchSize` | `100` | Reservations per run |
 
 The job cleans:
 1. **Active** reservations past their `ExpiresAt` timestamp
@@ -359,24 +353,6 @@ HybridCache configuration:
 - **L1 (in-process):** 5 minute TTL
 - **L2 (Redis):** 60 minute TTL
 
-## Search Index
-
-### MeiliSearch Sync
-
-Product search indexes are updated via domain event handlers when products are created, updated, or published.
-
-To force a full reindex:
-
-1. Delete the existing index via MeiliSearch API
-2. The sync handler rebuilds the index on the next product change
-3. Alternatively, trigger a full rebuild via the admin panel
-
-### Search Index Health
-
-```http
-GET http://meilisearch:7700/health
-```
-
 ## Incident Response
 
 ### Payment Webhook Failures
@@ -407,7 +383,7 @@ GET http://meilisearch:7700/health
 1. Check `pg_stat_activity` for stuck connections
 2. Verify connection pool settings in Npgsql
 3. Check for long-running transactions (saga timeouts)
-4. Restart application pods if immediate relief needed
+4. Restart the API if immediate relief is needed
 5. Investigate root cause (missing transaction scope closures)
 
 ## Related Documentation

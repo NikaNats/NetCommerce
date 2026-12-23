@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetCommerce.Api.Extensions;
-using NetCommerce.LoadTests.Assertions;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
 
@@ -56,10 +55,6 @@ public sealed class LoadTestHostFixture : IAsyncLifetime
         client.Timeout = TimeSpan.FromSeconds(60);
         return client;
     }
-
-    /// <summary>Asserts no active sagas remain (polls the metrics endpoint via the pipeline).</summary>
-    public Task AssertNoSagaLeaksAsync() =>
-        SagaLeakAssertions.AssertNoActiveSagasAsync(CreateClient());
 
     /// <summary>
     ///     Report folder for NBomber artifacts. Honors LOAD_TEST_REPORTS_DIR (absolute, used by
@@ -165,7 +160,6 @@ public sealed class LoadTestHostFixture : IAsyncLifetime
         await _factory.Services.MigrateAllAsync();
 
         // 4. Prove the pipeline serves: dependency-free /health/live via the factory client.
-        // (Deliberately NOT /health/ready: its Meilisearch probe has no container here.)
         using var probe = _factory.CreateClient();
         probe.Timeout = TimeSpan.FromSeconds(30);
         var ready = await probe.GetAsync("/health/live");

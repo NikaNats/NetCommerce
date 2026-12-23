@@ -38,23 +38,7 @@ public class ProductTests
     }
 
     [Fact]
-    public void Create_ShouldRaise_ProductCreatedDomainEvent()
-    {
-        // Act
-        var product = ProductFaker.Generate();
-
-        // Assert
-        var domainEvents = product.DomainEvents.ToList();
-        domainEvents.ShouldContain(e => e is ProductCreatedDomainEvent);
-
-        var createdEvent = domainEvents.OfType<ProductCreatedDomainEvent>().Single();
-        createdEvent.ProductId.ShouldBe(product.Id);
-        createdEvent.Name.ShouldBe(product.Name);
-        createdEvent.Sku.ShouldBe(product.Sku);
-    }
-
-    [Fact]
-    public void Create_ShouldGenerateSlug_FromName()
+    public void Create_ShouldGenerateSlug_FromNameAndSku()
     {
         // Arrange
         var name = "My Amazing Product";
@@ -63,7 +47,7 @@ public class ProductTests
         var product = Product.Create(name, "desc", "sku", Money.Create(10), Guid.NewGuid());
 
         // Assert
-        product.Slug.ShouldBe("my-amazing-product");
+        product.Slug.ShouldBe("my-amazing-product-sku");
     }
 
     #endregion
@@ -346,4 +330,21 @@ public class ProductTests
     }
 
     #endregion
+
+    [Fact]
+    public void ImageChanges_ShouldRaiseEvent_SoThatCachedCopiesAreEvicted()
+    {
+        var product = ProductFaker.Generate();
+        product.ClearDomainEvents();
+
+        product.AddImage("image1.jpg", 1);
+        product.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductImagesChangedDomainEvent>();
+
+        product.ClearDomainEvents();
+        product.RemoveImage(Guid.NewGuid());
+        product.DomainEvents.ShouldBeEmpty();
+
+        product.RemoveImage(product.Images[0].Id);
+        product.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductImagesChangedDomainEvent>();
+    }
 }

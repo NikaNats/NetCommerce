@@ -21,7 +21,6 @@ public sealed class WolverineSagaStateGateway(OrderingDbContext db) : ISagaState
             cancellationToken: cancellationToken);
 
         return rows
-            .OrderBy(s => s.StartedAt)
             .Select(s => new StuckSagaInfoDto(
                 s.OrderId,
                 s.OrderNumber,

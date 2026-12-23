@@ -121,11 +121,12 @@ public sealed class ReconciliationEngine
     {
         // One provider charge can settle only one of our payments.
         var settledExternalIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var chargesById = externalTxns.ToLookup(x => x.Id);
 
         foreach (var payment in internalTxns)
         {
             var discrepancy = await FindDiscrepancyAsync(
-                payment, externalTxns, settledExternalIds, session.CalculatedForDate, ct);
+                payment, chargesById, settledExternalIds, session.CalculatedForDate, ct);
 
             if (discrepancy is not null)
                 session.AddDiscrepancy(discrepancy);
@@ -134,7 +135,7 @@ public sealed class ReconciliationEngine
 
     private async Task<Discrepancy?> FindDiscrepancyAsync(
         PaymentTransactionSummary payment,
-        IReadOnlyList<ExternalTransaction> externalTxns,
+        ILookup<string, ExternalTransaction> chargesById,
         HashSet<string> settledExternalIds,
         DateTime businessDate,
         CancellationToken ct)
@@ -163,7 +164,7 @@ public sealed class ReconciliationEngine
 
         // Our clock and the provider's differ, so a charge made around midnight can
         // sit in the neighbouring day's ledger. Look it up before calling it missing.
-        var charge = externalTxns.FirstOrDefault(x => x.Id == externalId)
+        var charge = chargesById[externalId].FirstOrDefault()
             ?? await FindAdjacentDayChargeAsync(externalId, businessDate, ct);
 
         if (charge is null)
@@ -209,13 +210,15 @@ public sealed class ReconciliationEngine
         // Count repeats: two provider rows with one id need two payments of ours.
         var occurrences = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        var paymentsByExternalId = internalTxns.ToLookup(x => x.ExternalTransactionId);
+
         // Loaded only when needed, for the midnight boundary (see FindDiscrepancyAsync).
         HashSet<string>? adjacentInternalIds = null;
 
         foreach (var external in externalTxns)
         {
             var occurrence = occurrences[external.Id] = occurrences.GetValueOrDefault(external.Id) + 1;
-            var internalCount = internalTxns.Count(x => x.ExternalTransactionId == external.Id);
+            var internalCount = paymentsByExternalId[external.Id].Count();
 
             if (occurrence <= internalCount)
                 continue;

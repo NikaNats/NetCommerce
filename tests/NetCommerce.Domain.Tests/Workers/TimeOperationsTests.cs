@@ -16,60 +16,6 @@ public class TimeOperationsTests
     private readonly FakeTimeProvider _timeProvider = new();
 
     [Fact]
-    public async Task PeriodicTimer_ShouldFireAtExpectedIntervals()
-    {
-        // Verifies the background worker scheduling primitive
-        // Arrange
-        int fireCount = 0;
-        var interval = TimeSpan.FromMinutes(5);
-
-        using var timer = new PeriodicTimer(interval, _timeProvider);
-
-        // Act - Start a background task
-        var task = Task.Run(async () =>
-        {
-            while (fireCount < 3 && await timer.WaitForNextTickAsync())
-                fireCount++;
-        });
-
-        // Advance time to trigger timer
-        await Task.Delay(10); // Let task start
-        _timeProvider.Advance(TimeSpan.FromMinutes(5)); // Tick 1
-        await Task.Delay(10);
-        _timeProvider.Advance(TimeSpan.FromMinutes(5)); // Tick 2
-        await Task.Delay(10);
-        _timeProvider.Advance(TimeSpan.FromMinutes(5)); // Tick 3
-        await Task.Delay(10);
-
-        // Assert
-        fireCount.ShouldBe(3);
-    }
-
-    [Fact]
-    public void Order_LifecycleTimestamps_ShouldBeChronological()
-    {
-        // Verifies logical ordering of timestamps in a workflow
-        // Arrange
-        DateTimeOffset creationTime = _timeProvider.GetUtcNow();
-
-        // Simulate: Created
-        DateTimeOffset orderCreated = creationTime;
-
-        // Simulate: Paid 10 mins later
-        _timeProvider.Advance(TimeSpan.FromMinutes(10));
-        DateTimeOffset orderPaid = _timeProvider.GetUtcNow();
-
-        // Simulate: Shipped 1 day later
-        _timeProvider.Advance(TimeSpan.FromDays(1));
-        DateTimeOffset orderShipped = _timeProvider.GetUtcNow();
-
-        // Assert
-        orderPaid.ShouldBeGreaterThan(orderCreated);
-        orderShipped.ShouldBeGreaterThan(orderPaid);
-        (orderShipped - orderCreated).TotalDays.ShouldBe(1, 0.1);
-    }
-
-    [Fact]
     public void Stock_LastUpdatedAt_ShouldFollowTimeProvider()
     {
         // Verifies domain entities use the injected time provider

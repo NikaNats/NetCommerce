@@ -46,7 +46,16 @@ describe('query string', () => {
 });
 
 it('shows a missing seller detail instead of inventing one', () => {
-  const shop = shopDetails({ NODE_ENV: 'test', SHOP_EMAIL: 'help@shop.test' });
+  const shop = shopDetails(
+    {
+      vatRegistered: false,
+      deliveryCountries: ['GE', 'AM'],
+      retentionYears: 3,
+      seller: { legalName: '', identificationNumber: '404', address: '', email: 'help@shop.test', phone: '' },
+    },
+    (code) => code.toLowerCase(),
+  );
   expect(shop.email).toBe('help@shop.test');
-  expect(shop.legalName).toBe('[SHOP_LEGAL_NAME is not set]');
+  expect(shop.legalName).toBe('[legalName is not set]');
+  expect(shop.deliveryCountries).toBe('ge, am');
 });

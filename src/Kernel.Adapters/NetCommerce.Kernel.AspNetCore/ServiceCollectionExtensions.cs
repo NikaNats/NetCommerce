@@ -27,20 +27,4 @@ public static class ServiceCollectionExtensions
 
         return services;
     }
-
-    /// <summary>
-    /// Registers AspNetCore Kernel services with custom options.
-    /// </summary>
-    /// <param name="services">The service collection.</param>
-    /// <param name="configureOptions">Action to configure options.</param>
-    /// <returns>The service collection for chaining.</returns>
-    public static IServiceCollection AddKernelAspNetCore(
-        this IServiceCollection services,
-        Action<ProblemDetailsOptions> configureOptions)
-    {
-        services.Configure(configureOptions);
-        services.AddSingleton<ProblemDetailsUriGenerator>();
-
-        return services;
-    }
 }

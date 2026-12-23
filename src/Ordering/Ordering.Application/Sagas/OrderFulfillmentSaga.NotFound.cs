@@ -56,6 +56,11 @@ public sealed partial class OrderFulfillmentSaga
             return null;
         }
 
+        // The saga has ended, but its last command (finalize or fail) is still queued, so it is not
+        // known yet whether the money must go back. The retries of the message wait for it.
+        if (order.Status is OrderStatus.Submitted or OrderStatus.AwaitingValidation or OrderStatus.StockConfirmed)
+            throw new OrderOutcomePendingException(@event.OrderId, order.Status);
+
         if (order.Status != OrderStatus.Cancelled)
         {
             logger.LogInformation(
@@ -130,9 +135,10 @@ public sealed partial class OrderFulfillmentSaga
 
     /// <summary>
     ///     A failed refund with no saga to escalate means money is stuck with
-    ///     nobody tracking it: alert loudly so on-call refunds manually.
+    ///     nobody tracking it, for example after the shop cancelled a paid order:
+    ///     tell the shop, so that a person refunds it.
     /// </summary>
-    public static void NotFound(
+    public static RefundNeedsPerson NotFound(
         RefundFailed @event,
         ILogger<OrderFulfillmentSaga> logger)
     {
@@ -141,6 +147,7 @@ public sealed partial class OrderFulfillmentSaga
             "Customer is still charged; refund manually via the payment provider.",
             @event.OrderId,
             @event.Reason);
+        return new RefundNeedsPerson(@event.OrderId, @event.Reason);
     }
 
     public static void NotFound(
@@ -158,3 +165,10 @@ public sealed partial class OrderFulfillmentSaga
             "Received late {MessageName} for Order {OrderId}. Saga already completed, ignoring.",
             messageName, orderId);
 }
+
+/// <summary>The money of an ended order could not be returned automatically.</summary>
+public sealed record RefundNeedsPerson(Guid OrderId, string Reason);
+
+/// <summary>A payment arrived between the end of the fulfilment and its result on the order.</summary>
+public sealed class OrderOutcomePendingException(Guid orderId, OrderStatus status)
+    : Exception($"Order {orderId} is still {status} although its fulfilment has ended.");

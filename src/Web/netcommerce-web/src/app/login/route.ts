@@ -28,7 +28,8 @@ export async function GET(request: Request): Promise<never> {
   // URL here would be an open redirect: an attacker sends a victim to
   // /login?returnTo=https://evil.example and the storefront bounces them there
   // with the login flow completed.
-  const returnTo = safeReturnTo(new URL(request.url).searchParams.get('returnTo'));
+  const query = new URL(request.url).searchParams;
+  const returnTo = safeReturnTo(query.get('returnTo'));
 
   const transient = {
     httpOnly: true,
@@ -49,6 +50,7 @@ export async function GET(request: Request): Promise<never> {
     challenge: codeChallenge,
     state,
     locale: (await getI18n()).locale,
+    signInAgain: query.has('again'),
   });
 
   // typedRoutes narrows redirect() to known app routes; the Keycloak authorize

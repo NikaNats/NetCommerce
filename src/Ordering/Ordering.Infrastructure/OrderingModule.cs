@@ -23,7 +23,7 @@ public static class OrderingModule
 {
     public static IServiceCollection AddOrderingModule(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddPooledKernelDbContext<OrderingDbContext>(configuration, maxPoolSize: 15);
+        services.AddPooledKernelDbContext<OrderingDbContext>(configuration, maxPoolSize: 6);
 
         // Repositories
         services.AddScoped<IOrderRepository, OrderRepository>();
@@ -41,6 +41,16 @@ public static class OrderingModule
         services.Configure<TaxTableOptions>(configuration.GetSection(TaxTableOptions.SectionName));
         services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<TaxTableOptions>, TaxTableOptionsValidator>();
         services.AddOptions<TaxTableOptions>().ValidateOnStart();
+
+        services.Configure<SellerOptions>(configuration.GetSection(SellerOptions.SectionName));
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<SellerOptions>, SellerOptionsValidator>();
+        services.AddOptions<SellerOptions>().ValidateOnStart();
+
+        services.AddOptions<PersonalDataRetentionOptions>()
+            .Bind(configuration.GetSection(PersonalDataRetentionOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddHostedService<PersonalDataRetentionService>();
 
         services.Configure<PromotionOptions>(configuration.GetSection(PromotionOptions.SectionName));
         services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<PromotionOptions>, PromotionOptionsValidator>();

@@ -13,10 +13,8 @@ namespace NetCommerce.Architecture.Tests;
 /// <para>
 ///     The basket pricing adapter depends on the narrow
 ///     <see cref="IReadOnlyRepository{T,TId}"/> view resolved over the catalog's
-///     cached <see cref="IProductRepository"/>. That resolution is a runtime cast:
-///     if the write interface ever stops being assignable to the read interface,
-///     every basket pricing call fails. These tests pin the hierarchy so the
-///     failure happens here, not in production.
+///     cached repository. These tests pin the hierarchy, and that the view stays
+///     read-only, so that a mistake fails here and not in production.
 /// </para>
 /// </remarks>
 public class RepositoryContractTests
@@ -24,7 +22,7 @@ public class RepositoryContractTests
     [Fact]
     public void WriteRepository_ShouldBeAssignableTo_ReadOnlyRepository()
     {
-        typeof(IProductRepository)
+        typeof(IRepository<Product, Guid>)
             .IsAssignableTo(typeof(IReadOnlyRepository<Product, Guid>))
             .Should().BeTrue(
                 "IRepository<T> must extend IReadOnlyRepository<T>; " +
@@ -39,5 +37,9 @@ public class RepositoryContractTests
             .Should().BeTrue(
                 "The cached decorator must satisfy the read-only contract " +
                 "the basket ACL depends on.");
+
+        typeof(CachedProductRepository)
+            .IsAssignableTo(typeof(IRepository<Product, Guid>))
+            .Should().BeFalse("a basket request must never be able to write to a product.");
     }
 }

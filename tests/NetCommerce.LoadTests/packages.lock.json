@@ -208,6 +208,14 @@
         "resolved": "10.2.1",
         "contentHash": "jMBztsVim+rYVrkNY23dMuOjTGXGQ9+je1xb3i17KgUof7OcBZtMMDduEWoCQ52SpTlYqKsuzgJyUMCMOFCBfg=="
       },
+      "Asp.Versioning.Mvc": {
+        "type": "Transitive",
+        "resolved": "10.2.1",
+        "contentHash": "fMzUraYZOAobKQn2PffrgPsULbCWFeWroYRYndPasxPsiQl1+i8x5qYRuMYZAbzDrBnymPUMBxT2gZG2PwbkcQ==",
+        "dependencies": {
+          "Asp.Versioning.Http": "10.2.1"
+        }
+      },
       "AspNetCore.HealthChecks.Azure.Storage.Blobs": {
         "type": "Transitive",
         "resolved": "9.0.0",
@@ -1236,7 +1244,6 @@
           "Catalog.Application": "[1.0.0, )",
           "Catalog.Domain": "[1.0.0, )",
           "FluentValidation.DependencyInjectionExtensions": "[12.2.0, )",
-          "MeiliSearch": "[0.20.0, )",
           "Microsoft.EntityFrameworkCore": "[11.0.1, )",
           "Microsoft.Extensions.Caching.Hybrid": "[11.1.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
@@ -1320,7 +1327,6 @@
       "netcommerce.api": {
         "type": "Project",
         "dependencies": {
-          "Asp.Versioning.Mvc": "[10.2.1, )",
           "Asp.Versioning.Mvc.ApiExplorer": "[10.2.1, )",
           "Aspire.Azure.Storage.Blobs": "[17.0.2, )",
           "Aspire.Npgsql.EntityFrameworkCore.PostgreSQL": "[17.0.2, )",
@@ -1330,18 +1336,15 @@
           "Basket.Infrastructure": "[1.0.0, )",
           "Catalog.Application": "[1.0.0, )",
           "Catalog.Infrastructure": "[1.0.0, )",
-          "CommunityToolkit.Aspire.Meilisearch": "[17.0.0, )",
           "Finance.Application": "[1.0.0, )",
           "Finance.Domain": "[1.0.0, )",
           "Finance.Infrastructure": "[1.0.0, )",
           "FluentValidation.DependencyInjectionExtensions": "[12.2.0, )",
-          "Hellang.Middleware.ProblemDetails": "[6.5.1, )",
           "Inventory.Application": "[1.0.0, )",
           "Inventory.Infrastructure": "[1.0.0, )",
           "Media.Application": "[1.0.0, )",
           "Media.Infrastructure": "[1.0.0, )",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[11.0.1, )",
-          "Microsoft.AspNetCore.Authentication.OpenIdConnect": "[11.0.1, )",
           "Microsoft.AspNetCore.DataProtection.StackExchangeRedis": "[11.0.1, )",
           "Microsoft.AspNetCore.OpenApi": "[11.0.1, )",
           "Microsoft.Extensions.Caching.Hybrid": "[11.1.0, )",
@@ -1362,7 +1365,6 @@
           "WolverineFx": "[7.2.0, )",
           "WolverineFx.EntityFrameworkCore": "[7.2.0, )",
           "WolverineFx.FluentValidation": "[7.2.0, )",
-          "WolverineFx.Http": "[7.2.0, )",
           "WolverineFx.Postgresql": "[7.2.0, )",
           "WolverineFx.RuntimeCompilation": "[7.2.0, )"
         }
@@ -1454,9 +1456,7 @@
           "OpenTelemetry.Instrumentation.Process": "[1.22.0-rc.1, )",
           "OpenTelemetry.Instrumentation.Runtime": "[1.22.0, )",
           "OpenTelemetry.Instrumentation.StackExchangeRedis": "[1.22.0-beta.1, )",
-          "OpenTelemetry.Resources.Process": "[1.22.0-rc.1, )",
-          "Polly": "[8.9.1, )",
-          "Polly.Extensions": "[8.9.1, )"
+          "OpenTelemetry.Resources.Process": "[1.22.0-rc.1, )"
         }
       },
       "ordering.application": {
@@ -1538,15 +1538,6 @@
         "contentHash": "tx/OIyp39OP2uM57MHn8GqRSCi7+XYFU3/KqcPeiqt8rQE+oiK4bRcMXZvShtiS+SbtifqXy4zg6vr5+LPubNQ==",
         "dependencies": {
           "Asp.Versioning.Abstractions": "10.2.1"
-        }
-      },
-      "Asp.Versioning.Mvc": {
-        "type": "CentralTransitive",
-        "requested": "[10.2.1, )",
-        "resolved": "10.2.1",
-        "contentHash": "fMzUraYZOAobKQn2PffrgPsULbCWFeWroYRYndPasxPsiQl1+i8x5qYRuMYZAbzDrBnymPUMBxT2gZG2PwbkcQ==",
-        "dependencies": {
-          "Asp.Versioning.Http": "10.2.1"
         }
       },
       "Asp.Versioning.Mvc.ApiExplorer": {
@@ -1644,16 +1635,6 @@
           "Azure.Storage.Common": "12.29.1"
         }
       },
-      "CommunityToolkit.Aspire.Meilisearch": {
-        "type": "CentralTransitive",
-        "requested": "[17.0.0, )",
-        "resolved": "17.0.0",
-        "contentHash": "7DR5jgXHzmQ2p43zTaFHuzpMgmIFpyfX9F3GBgNbHTShEQLKQiBeNoLQIZiUE5TJ1aJYlyG118QMpBXK/i9RCw==",
-        "dependencies": {
-          "MeiliSearch": "0.20.0",
-          "OpenTelemetry.Extensions.Hosting": "1.18.0"
-        }
-      },
       "FluentValidation": {
         "type": "CentralTransitive",
         "requested": "[12.2.0, )",
@@ -1669,35 +1650,11 @@
           "FluentValidation": "12.2.0"
         }
       },
-      "Hellang.Middleware.ProblemDetails": {
-        "type": "CentralTransitive",
-        "requested": "[6.5.1, )",
-        "resolved": "6.5.1",
-        "contentHash": "LgceF4mPguB/q3NWs6T3bitOFnYIANSRvfhASMgVb8ks7fSqY8jbdBHoVEuUDmxg3T7+kF21qSE0jQv9hdpLng=="
-      },
-      "MeiliSearch": {
-        "type": "CentralTransitive",
-        "requested": "[0.20.0, )",
-        "resolved": "0.20.0",
-        "contentHash": "vXE3+hRop/DF8a00BFQ4f/y2xdQ/14jGwQmxLjHh+tuqVl9qN+uMu5DrIAKL1qBSLFsDoYcmopf4M+nunPhMRA==",
-        "dependencies": {
-          "System.IdentityModel.Tokens.Jwt": "8.16.0"
-        }
-      },
       "Microsoft.AspNetCore.Authentication.JwtBearer": {
         "type": "CentralTransitive",
         "requested": "[11.0.1, )",
         "resolved": "11.0.1",
         "contentHash": "1n4TdS4No+kiXZVdsMvHFiotNBy0AowH7udkVm8yz43S4pcQdDq9LF2vjBrCASTvcToG9avxFWvynYJ/0oXx1g==",
-        "dependencies": {
-          "Microsoft.IdentityModel.Protocols.OpenIdConnect": "8.19.2"
-        }
-      },
-      "Microsoft.AspNetCore.Authentication.OpenIdConnect": {
-        "type": "CentralTransitive",
-        "requested": "[11.0.1, )",
-        "resolved": "11.0.1",
-        "contentHash": "vhIri2pdXuTsNlhREWD29VEj2SxrIzpDqV2dmoLbCfoqJlYxXVvOoreot5iTdx4z6VzpgGwPrKRS/UrVOQIsOA==",
         "dependencies": {
           "Microsoft.IdentityModel.Protocols.OpenIdConnect": "8.19.2"
         }
@@ -2081,19 +2038,6 @@
         "contentHash": "eC8R33Nr42no9VbS7Ec4/+8iT8T8DyCwYptk4n6Sd6qvAkPD0Q4OF0p3DnNeujUwTU9SV+6WsTdSTRc1qrDP8w==",
         "dependencies": {
           "FluentValidation": "12.0.0",
-          "WolverineFx": "7.2.0"
-        }
-      },
-      "WolverineFx.Http": {
-        "type": "CentralTransitive",
-        "requested": "[7.2.0, )",
-        "resolved": "7.2.0",
-        "contentHash": "ftn5mxrN0zrklCkSWnas8AYPdY/D0sX+DczljqjGUKKDMDNxXnnVSTApXRobgJ4sbc9mh+hMdTqa7aFnvXT7rg==",
-        "dependencies": {
-          "Asp.Versioning.Abstractions": "[10.0.0, 12.0.0)",
-          "JasperFx.SourceGenerator": "3.30.0",
-          "Microsoft.AspNetCore.OpenApi": "11.0.0",
-          "Microsoft.OpenApi": "3.11.0",
           "WolverineFx": "7.2.0"
         }
       },

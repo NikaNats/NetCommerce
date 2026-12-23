@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using NetCommerce.Integration.Tests.Fixtures;
+using NetCommerce.Inventory.Application.Stock.Mappers;
+using NetCommerce.Inventory.Application.Stock.Queries;
 using NetCommerce.Inventory.Domain.Stock;
+using NetCommerce.Inventory.Infrastructure.Handlers;
 using Shouldly;
 
 namespace NetCommerce.Integration.Tests.Inventory;
@@ -128,7 +131,7 @@ public class InventoryRepositoryTests : IntegrationTestBase
         await context.SaveChangesAsync();
 
         // Act - Add more stock
-        stock.AddStock(25, "Restocking");
+        stock.AddStock(25);
         await context.SaveChangesAsync();
 
         // Assert
@@ -262,27 +265,40 @@ public class InventoryRepositoryTests : IntegrationTestBase
         foundStock.Sku.ShouldBe("QUERY-001");
     }
 
+    /// <summary>The SQL filter must agree with <see cref="Stock.IsLowStock"/>, whatever holds the stock.</summary>
     [Fact]
-    public async Task QueryStock_LowStock_ShouldReturnBelowThreshold()
+    public async Task LowStockItems_ShouldCountOnlyWhatReservationsStillHold()
     {
-        // Arrange
+        // Arrange: 20 units each, threshold 10
         await using var context = Fixture.CreateInventoryDbContext();
 
-        context.Stocks.AddRange(
-            Stock.Create(Guid.NewGuid(), "HIGH-001", 100),
-            Stock.Create(Guid.NewGuid(), "LOW-001", 5),
-            Stock.Create(Guid.NewGuid(), "LOW-002", 8));
+        var untouched = Stock.Create(Guid.NewGuid(), "LOW-NONE", 20);
+        var empty = Stock.Create(Guid.NewGuid(), "LOW-EMPTY", 0);
+        var held = Stock.Create(Guid.NewGuid(), "LOW-HELD", 20);
+        held.Reserve(Guid.NewGuid(), 10);
+        var paying = Stock.Create(Guid.NewGuid(), "LOW-PAYING", 20);
+        paying.LockReservationForPayment(paying.Reserve(Guid.NewGuid(), 10).Id);
+        var released = Stock.Create(Guid.NewGuid(), "LOW-RELEASED", 20);
+        released.ReleaseReservation(released.Reserve(Guid.NewGuid(), 10).Id);
+        var expired = Stock.Create(Guid.NewGuid(), "LOW-EXPIRED", 20);
+        var expiredHold = expired.Reserve(Guid.NewGuid(), 10);
 
+        context.Stocks.AddRange(untouched, empty, held, paying, released, expired);
         await context.SaveChangesAsync();
+        await context.StockReservations
+            .Where(r => r.Id == expiredHold.Id || r.OrderId == paying.Reservations[0].OrderId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.ExpiresAt, DateTime.UtcNow.AddMinutes(-1)));
 
         // Act
-        var lowStockItems = await context.Stocks
-            .Where(s => s.Quantity <= s.LowStockThreshold)
-            .ToListAsync();
+        await using var readContext = Fixture.CreateInventoryDbContext();
+        var result = await GetLowStockItemsHandler.HandleAsync(
+            new GetLowStockItemsQuery(), readContext, new StockMapper(), CancellationToken.None);
 
         // Assert
-        lowStockItems.Count.ShouldBe(2);
-        lowStockItems.All(s => s.Sku.StartsWith("LOW")).ShouldBeTrue();
+        var skus = new[] { untouched, empty, held, paying, released, expired }.Select(s => s.Sku).ToHashSet();
+        result.Value.Select(s => s.Sku).Where(skus.Contains).Order()
+            .ShouldBe(["LOW-EMPTY", "LOW-HELD", "LOW-PAYING"]);
+        result.Value.Single(s => s.Sku == "LOW-HELD").AvailableQuantity.ShouldBe(10);
     }
 
     [Fact]

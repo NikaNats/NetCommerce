@@ -54,27 +54,17 @@ Auth:IntrospectionCacheSeconds = 60     # Cache introspection results
 
 The `TokenIntrospectionMiddleware` calls Keycloak's introspection endpoint to verify tokens are still active. Results are cached to amortize latency.
 
-### Token Exchange
-
-For downstream service calls, `TokenExchangeHandlerFactory` performs RFC 8693 token exchange:
-
-```csharp
-builder.Services.AddHttpClient("InventoryService")
-    .AddTokenExchange("inventory-service");
-```
-
-This exchanges the user's token for a narrowly-scoped token targeted at the downstream service.
-
 ### BFF Token Proxy
 
 `KeycloakTokenProxy` implements the Backend-for-Frontend pattern. All token lifecycle management (login, refresh, logout) is delegated to the server — the frontend never handles tokens directly. Resource Owner Password Credentials (ROPC) is rejected.
 
 Authentication endpoints:
-- `POST /api/v1/auth/login` — BFF login (exchanges credentials via Keycloak)
-- `POST /api/v1/auth/register` — User registration via Keycloak Admin API
-- `POST /api/v1/auth/refresh` — Token refresh (server-side)
-- `POST /api/v1/auth/logout` — Server-side logout (revokes tokens)
-- `GET /api/v1/auth/me` — Current user profile
+- `POST /api/v1/auth/token`: exchange the code from Keycloak for tokens
+- `POST /api/v1/auth/refresh`: new tokens
+- `POST /api/v1/auth/revoke`, `POST /api/v1/auth/logout`: end the session
+- `GET /api/v1/auth/session`: who is signed in, and with which roles
+
+People register and type their password only at Keycloak.
 
 All auth endpoints are rate-limited with the `AuthStrict` policy (20 requests/minute per visitor address) for the code exchange, and `AuthSession` (60 requests/minute) for refresh, revoke and logout.
 
@@ -86,30 +76,40 @@ Five authorization policies are configured:
 
 | Policy | Requirement | Usage |
 |---|---|---|
-| `AdminOnly` | `admin` role | Admin-only management |
-| `VendorOnly` | `admin` or `vendor` role | Product/category/inventory management |
+| `AdminOnly` | `admin` role | Orders, the low-stock list, manual reservations, deleting photos |
+| `VendorOnly` | `admin` or `vendor` role | Products, categories, stock, photo upload. A vendor can change only their own products and their stock; for others the answer is `404` |
 | `CustomerOnly` | `customer` role | Customer-specific operations |
 | `OwnerOnly` | Resource owner match | Users can only access their own resources |
-| `AdminElevated` | `admin` role + X-Admin-Api-Key header + IP allowlist | Destructive admin operations (DLQ, finance, saga recovery) |
+| `AdminElevated` | `admin` role + `X-Admin-Api-Key` header + recent sign-in | Dangerous admin operations (DLQ, finance, order recovery, erasing a customer's data) |
 
 ### Claims Transformation
 
 `OidcRoleClaimsTransformation` flattens nested Keycloak role claims (from `realm_access.roles` and `resource_access.{client}.roles`) into flat .NET `roles` claims, enabling standard `policy.RequireRole()` checks.
+
+### Second factor for administrators
+
+A password is not enough for the `admin` role. `OidcRoleClaimsTransformation` grants it only when the
+token's `amr` claim contains `otp`; otherwise the role is left out and `/auth/session` reports
+`second_factor_missing`, so the storefront can send the person to sign in again. The Keycloak flow that asks for
+the code is in `tools/keycloak/parts/admin-second-factor.json`. `Auth__AdminSecondFactor__Required` is on in
+every environment except Development and Testing, and cannot be turned off in Production or Staging.
 
 ### Admin Elevated Authorization
 
 The `AdminElevated` policy implements defense-in-depth for critical operations:
 
 1. **Role check** — must have `admin` role
-2. **API key** — must provide valid `X-Admin-Api-Key` header
-3. **IP allowlist** — request must originate from allowed IP range (configurable)
+2. **API key** — a valid `X-Admin-Api-Key` header, compared in constant time
+3. **Recent sign-in** — the `auth_time` of the token is at most `MaxAuthAgeMinutes` old
 
-Configuration:
 ```json
 {
-  "AdminApiKey": {
-    "Key": "your-secret-api-key",
-    "AllowedIpRanges": ["10.0.0.0/8", "172.16.0.0/12"]
+  "Auth": {
+    "AdminElevated": {
+      "ApiKey": "at least 32 characters",
+      "MaxAuthAgeMinutes": 15,
+      "SecurityMode": "Strict"
+    }
   }
 }
 ```
@@ -124,50 +124,13 @@ group.MapGet("/{userId}/orders", ...)
     .RequireAuthorization("OwnerOnly");
 ```
 
-## Data Protection
+## Personal data
 
-### PII Vault Architecture
-
-Personally Identifiable Information is encrypted at rest using a two-tier key hierarchy:
-
-```
-Cloud Master Key (KMS/HSM)
-    └── Data Encryption Key (DEK) — wrapped/unwrapped via IKeyManagementService
-            └── AES-256-GCM encryption of PII fields
-```
-
-#### Encryption Flow
-
-1. `IKeyManagementService.GetActiveEncryptedDekAsync()` retrieves the wrapped DEK
-2. `IKeyManagementService.UnwrapKeyAsync()` decrypts the DEK using the cloud master key
-3. `ICryptoProvider.Encrypt()` encrypts plaintext using AES-256-GCM with the DEK
-4. `EncryptedData` is stored in its self-describing format:
-
-```
-v1|aAES-256-GCM:1|k{keyId}|{iv}|{ciphertext}|{encryptedDek}
-```
-
-#### Blind Indexes
-
-For searchable encrypted fields, `BlindIndex` computes HMAC-SHA256 hashes:
-
-```csharp
-BlindIndex.Compute("user@example.com", salt);
-// Produces: deterministic hash for searching without decryption
-```
-
-**Salt management** via `IBlindIndexSaltProvider`:
-- `GetCurrentSaltAsync()` — active salt for new indexes
-- `GetSaltByVersionAsync(version)` — historical salts for searching
-- `GetCurrentSaltVersionAsync()` — tracks which salt version was used
-
-#### EF Core Integration
-
-PII fields are annotated with `[Pii]` attribute and automatically encrypted/decrypted via EF Core value converters:
-
-- `PiiEncryptionConverter` — encrypts/decrypts `EncryptedData` columns
-- `BlindIndexValueConverter` — converts `BlindIndex` value objects to/from strings
-- `PiiModelBuilderExtensions.ApplyPiiEncryption()` — auto-discovers and configures all PII properties
+- The shop never sees a card number: Stripe's form sends it straight to Stripe.
+- Names, addresses, phones and emails are erased from closed orders after `Ordering:Retention:Years` full calendar years
+  (3 by default), and on request with `POST /api/admin/customers/{id}/erase-personal-data`.
+- Passwords are only in Keycloak.
+- The database does not encrypt single columns. Protect the server's disk and the backups, see [The shop on one server](SERVER.md).
 
 ## Rate Limiting
 
@@ -192,15 +155,7 @@ The limiter runs after authentication, so a signed-in user is counted by user id
 
 ### Rate Limit Response
 
-```json
-{
-  "error": "Too many requests",
-  "message": "Rate limit exceeded. Please try again later.",
-  "retryAfter": 60
-}
-```
-
-HTTP status: `429 Too Many Requests`
+`429 Too Many Requests` with problem details, and a `Retry-After` header that says how many seconds to wait.
 
 ## Transport Security
 
@@ -212,24 +167,24 @@ HTTP status: `429 Too Many Requests`
 |---|---|---|
 | `AddServerHeader` | `false` | Hide server version |
 | `AllowResponseHeaderCompression` | `true` | Performance |
-| HTTP protocols | HTTP/1.1 + HTTP/2 + HTTP/3 | Modern transport |
-| `MaxRequestBodySize` | 50 MB | DoS prevention |
+| HTTP protocols | HTTP/1.1 + HTTP/2 | The proxy in front handles TLS | |
+| `MaxRequestBodySize` | 50 MB, 1 MB for webhooks | DoS prevention |
 | `RequestHeadersTimeout` | 30 seconds | Slowloris protection |
 
 ### HSTS
 
 HTTP Strict Transport Security is enabled in non-development environments via `UseEnterpriseWebHost()`.
 
+### Security headers
+
+Every answer of the API, errors included, carries the OWASP headers for APIs
+([`SecurityHeadersExtensions.cs`](../src/Kernel.Adapters/NetCommerce.Kernel.AspNetCore/SecurityHeadersExtensions.cs)). The
+storefront sets its own Content Security Policy in `next.config.ts`.
+
 ### CORS
 
-Two CORS policies:
-
-| Policy | Origins | Methods | Headers |
-|---|---|---|---|
-| `AllowConfigured` | From `Cors:AllowedOrigins` config | Any | Any + credentials |
-| `StrictSameOrigin` | Primary origin only | GET, POST | Content-Type, Authorization |
-
-Default allowed origins (dev): `https://localhost:5001`, `https://localhost:3000`.
+Only the addresses in `Cors:AllowedOrigins` may call the API from a browser. Outside Development and Testing the API does
+not start with an empty list.
 
 ## Build Hardening
 
@@ -243,15 +198,20 @@ From `Directory.Build.props`:
 | `ControlFlowGuard` | `true` | Control-flow integrity |
 | `Deterministic` | `true` | Reproducible builds |
 | `NuGetAudit` | `true` | Vulnerability scanning |
-| `NuGetAuditLevel` | `low` | Scan all severities |
+| `NuGetAuditLevel` | `moderate`, transitive packages included | A known vulnerability stops the build |
 
-### Native AOT Security
+### Checks in CI
 
-AOT compilation eliminates the JIT compiler from the deployed binary, reducing the attack surface:
-- No `System.Reflection.Emit` available at runtime
-- No dynamic code generation
-- Smaller binary footprint
-- `chiseled` Docker images: no shell, no package manager, non-root UID 1654
+| Check | When | Stops |
+|---|---|---|
+| CodeQL (C#, TypeScript, workflows) | Pull requests, `main`, weekly | Reports to GitHub's Security tab |
+| NuGet audit, locked restore | Every build | The build |
+| Trivy scan of the API image | Image build and release | Known HIGH or CRITICAL vulnerabilities that have a fix |
+| SBOM and provenance | Release | Attached to the image |
+| Actions pinned to a commit, read-only token by default | Always | |
+| Dependabot | Weekly | Opens grouped updates |
+
+The container image has no shell and no package manager, and runs without root rights (UID 1654).
 
 ## Webhook Security
 
@@ -267,7 +227,7 @@ var stripeEvent = EventUtility.ConstructEvent(
 );
 ```
 
-Invalid signatures return `400 Bad Request` immediately.
+Invalid signatures return `400 Bad Request` immediately. A body over 1 MB is refused before it is read.
 
 ### Webhook Idempotency
 
@@ -288,7 +248,8 @@ Antiforgery protection is enabled via `builder.Services.AddAntiforgery()` and `a
 
 ## Tenant Isolation
 
-Multi-tenancy is implemented via `ITenantContext` and EF Core global query filters. Each `BaseDbContext` applies tenant isolation filters ensuring one tenant cannot access another tenant's data, even if direct SQL access were obtained.
+Orders belong to a tenant. The tenant comes only from the signed token, never from a header, and an EF Core filter on every
+query keeps the tenants apart. The filter works in the application: someone with direct SQL access sees all rows.
 
 ## Security Checklist
 
@@ -298,16 +259,15 @@ Multi-tenancy is implemented via `ITenantContext` and EF Core global query filte
 | Token introspection (instant revocation) | Optional, configurable |
 | Role-based access control (5 policies) | Implemented |
 | Resource owner authorization | Implemented |
-| Admin elevated authorization (role + key + IP) | Implemented |
-| PII encryption at rest (AES-256-GCM) | Implemented |
-| Blind indexes for searchable encrypted data | Implemented |
+| Admin elevated authorization (role + key + recent sign-in) | Implemented |
+| One-time code for administrators | Implemented, mandatory in Production |
+| Erasure of old personal data | Implemented |
 | Rate limiting (5 policies) | Implemented |
 | Server header suppressed | Implemented |
 | HSTS in production | Implemented |
 | CORS with allowlist | Implemented |
-| Request body size limits | 50 MB |
+| Request body size limits | 50 MB, webhooks 1 MB |
 | Header timeout protection | 30 seconds |
-| HTTP/3 support | Enabled |
 | Antiforgery protection | Enabled |
 | Webhook signature verification | Implemented |
 | Webhook idempotency | Implemented |
@@ -316,6 +276,7 @@ Multi-tenancy is implemented via `ITenantContext` and EF Core global query filte
 | NuGet vulnerability auditing | Enabled |
 | TreatWarningsAsErrors (CI) | Enabled |
 | Tenant data isolation | Implemented |
+| Code, image and dependency scanning | Implemented |
 
 ## Related Documentation
 

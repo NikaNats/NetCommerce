@@ -13,9 +13,9 @@ All authenticated endpoints require a Bearer JWT token in the `Authorization` he
 | `AllowAnonymous` | No authentication required | — |
 | `RequireAuthorization` | Any authenticated user | Any valid JWT |
 | `CustomerOnly` | Customer role required | `customer` realm role |
-| `VendorOnly` | Vendor/seller role required | `vendor` realm role |
+| `VendorOnly` | Vendor or administrator | `vendor` or `admin` realm role |
 | `AdminOnly` | Administrator role required | `admin` realm role |
-| `AdminElevated` | Elevated admin role required | `admin` + elevated claim |
+| `AdminElevated` | Dangerous admin work | `admin` + `X-Admin-Api-Key` + a recent sign-in |
 
 ### Rate Limiting
 
@@ -101,7 +101,7 @@ Create a new product.
 
 **Auth:** VendorOnly
 
-**Request Body:** `CreateProductCommand` (flat price — verified live 2026-10-03)
+**Request Body:** `CreateProductCommand`
 
 ```json
 {
@@ -113,6 +113,8 @@ Create a new product.
   "categoryId": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 }
 ```
+
+The address (`slug`) is made from the name and the SKU. Georgian letters are romanized.
 
 **Response:** `201 Created` with `{"id":"..."}` and a Location header
 
@@ -130,7 +132,7 @@ Update an existing product.
 
 **Request Body:** `UpdateProductCommand`
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 ---
 
@@ -153,7 +155,7 @@ Update product price. Uses `application/merge-patch+json` content type.
 }
 ```
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 ---
 
@@ -167,7 +169,7 @@ Publish a draft product.
 
 **Auth:** VendorOnly
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 ---
 
@@ -191,7 +193,7 @@ Add an image to a product.
 }
 ```
 
-**Response:** `200 OK`
+**Response:** `201 Created`
 
 ---
 
@@ -205,7 +207,7 @@ Archive (soft delete) a product.
 
 **Auth:** VendorOnly
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 ---
 
@@ -271,7 +273,7 @@ Create a category.
 
 **Auth:** VendorOnly
 
-**Request Body:** `CreateCategoryCommand` (verified live 2026-10-03)
+**Request Body:** `CreateCategoryCommand`
 
 ```json
 {
@@ -282,7 +284,7 @@ Create a category.
 }
 ```
 
-**Response:** `201 Created` with `{"id":"..."}`
+**Response:** `422` when the name has no letter or digit to make an address from; otherwise `201 Created` with `{"id":"..."}`
 
 ---
 
@@ -296,7 +298,7 @@ Update a category.
 
 **Auth:** VendorOnly
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 ---
 
@@ -310,41 +312,7 @@ Delete a category.
 
 **Auth:** VendorOnly
 
-**Response:** `200 OK`
-
----
-
-### Search
-
-Base path: `/api/v1/products/search`
-
-#### GET /api/v1/products/search
-
-Full-text product search via MeiliSearch.
-
-| Parameter | Type | Source | Required | Default |
-|---|---|---|---|---|
-| `query` | `string` | Query | No | — |
-| `filter` | `string` | Query | No | — |
-| `limit` | `int` | Query | No | 20 |
-| `offset` | `int` | Query | No | 0 |
-
-**Response:** `200 OK`
-
-```json
-{
-  "query": "widget",
-  "totalHits": 42,
-  "limit": 20,
-  "offset": 0,
-  "processingTimeMs": 3,
-  "results": [...],
-  "facets": {
-    "categories": { "Electronics": 15, "Tools": 27 },
-    "price": { "0-50": 30, "50-100": 12 }
-  }
-}
-```
+**Response:** `204 No Content`
 
 ---
 
@@ -360,7 +328,7 @@ Get the current user's shopping basket.
 
 **Auth:** RequireAuthorization
 
-**Response:** `200 OK` — `ShoppingBasketDto`
+**Response:** `200 OK` — `BasketDto`
 
 ---
 
@@ -375,15 +343,13 @@ Add an item to the basket.
 ```json
 {
   "productId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "productName": "Premium Widget",
-  "sku": "WDG-001",
-  "quantity": 2,
-  "unitPrice": 49.99,
-  "imageUrl": "https://cdn.example.com/products/wdg-001.jpg"
+  "quantity": 2
 }
 ```
 
-**Response:** `200 OK`
+The name, price and photo come from the catalog. Anything else in the request is ignored.
+
+**Response:** `200 OK` — `BasketDto`. `404` when the product is not for sale
 
 ---
 
@@ -429,7 +395,7 @@ Clear the entire basket.
 
 **Auth:** RequireAuthorization
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 ---
 
@@ -452,6 +418,26 @@ Create a new order. Requires an idempotency key to prevent duplicate submissions
 **Response:** `202 Accepted` — Order ID
 
 The `IdempotencyFilter` validates the header is present and is a valid GUID. The key is injected into the `CreateOrderCommand` for duplicate detection.
+
+---
+
+#### GET /api/v1/shop
+
+Who sells, where the shop delivers, and whether it is a VAT payer. The storefront builds its legal pages from this.
+
+**Auth:** None
+
+**Response:** `200 OK` — `vatRegistered`, `deliveryCountries` (ISO codes), `retentionYears`, `seller`
+
+---
+
+#### GET /api/admin/shop/turnover
+
+What customers paid in the last 12 months, less refunds, next to the VAT registration limit.
+
+**Auth:** AdminOnly
+
+**Response:** `200 OK` — `amount`, `warningAmount`, `registrationAmount`, `currency`
 
 ---
 
@@ -487,7 +473,7 @@ Get stock information for a product.
 
 List items below their low-stock threshold.
 
-**Auth:** VendorOnly
+**Auth:** AdminOnly
 
 **Response:** `200 OK` — `StockDto[]`
 
@@ -497,7 +483,7 @@ List items below their low-stock threshold.
 
 Create a stock entry.
 
-**Auth:** VendorOnly
+**Auth:** VendorOnly. A vendor can do this only for their own products; for any other product the answer is `404`
 
 **Request Body:**
 
@@ -523,7 +509,7 @@ Adjust stock quantity.
 |---|---|---|---|
 | `stockId` | `Guid` | Route | Yes |
 
-**Auth:** VendorOnly
+**Auth:** VendorOnly. A vendor can do this only for their own products; for any other product the answer is `404`
 
 **Request Body:**
 
@@ -534,7 +520,7 @@ Adjust stock quantity.
 }
 ```
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 ---
 
@@ -542,11 +528,11 @@ Adjust stock quantity.
 
 Reserve stock for an order.
 
-**Auth:** RequireAuthorization
+**Auth:** AdminOnly
 
 **Request Body:** `ReserveStockCommand`
 
-**Response:** `200 OK`
+**Response:** `200 OK` — the id of the reservation
 
 ---
 
@@ -559,9 +545,9 @@ Confirm a stock reservation (permanent deduction).
 | `productId` | `Guid` | Route | Yes |
 | `reservationId` | `Guid` | Route | Yes |
 
-**Auth:** RequireAuthorization
+**Auth:** AdminOnly
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 ---
 
@@ -574,9 +560,9 @@ Release a stock reservation.
 | `productId` | `Guid` | Route | Yes |
 | `reservationId` | `Guid` | Route | Yes |
 
-**Auth:** RequireAuthorization
+**Auth:** AdminOnly
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 ---
 
@@ -616,7 +602,7 @@ Upload a file directly.
 - Maximum file size: 10 MB
 - Allowed types: `image/jpeg`, `image/png`, `image/webp`, `image/gif`
 
-**Response:** `200 OK` — Upload result with blob key
+**Response:** `201 Created` — Upload result with blob key
 
 ---
 
@@ -628,9 +614,9 @@ Delete a media file.
 |---|---|---|---|
 | `key` | `string` | Query | Yes |
 
-**Auth:** VendorOnly
+**Auth:** AdminOnly
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 ---
 
@@ -1042,11 +1028,12 @@ All endpoints return RFC 9457 Problem Details for errors:
 
 ```json
 {
-  "type": "https://netcommerce.example.com/errors/validation",
-  "title": "Validation Error",
+  "type": "https://netcommerce.io/problems/order-couponunknown",
+  "title": "CouponUnknown",
   "status": 422,
-  "detail": "Title is required",
-  "code": "Validation.Error"
+  "detail": "There is no such coupon.",
+  "code": "Order.CouponUnknown",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
 }
 ```
 
@@ -1076,7 +1063,7 @@ for developers.
 | 404 | Not Found | Resource does not exist |
 | 409 | Conflict | Concurrency conflict (stale xmin) |
 | 422 | Validation Error | Business rule violation |
-| 429 | Too Many Requests | Rate limit exceeded |
+| 429 | Too Many Requests | Rate limit exceeded. `Retry-After` says how many seconds to wait |
 | 500 | Internal Error | Unexpected server error |
 
 ## Health Endpoints

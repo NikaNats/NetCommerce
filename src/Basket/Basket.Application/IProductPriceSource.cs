@@ -14,7 +14,7 @@ using NetCommerce.Domain.Shared;
 ///     Catalog would couple their release and make the boundary unenforceable.
 /// </para>
 /// <para>
-///     The API layer implements this over <c>IProductRepository</c>. Basket
+///     The API layer implements this over the catalog. Basket
 ///     depends only on this contract, so it cannot learn anything about how
 ///     products are stored, and the catalog can change its model without touching
 ///     a basket test.

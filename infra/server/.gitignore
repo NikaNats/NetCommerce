@@ -1,0 +1,7 @@
+.env
+api.env
+.version
+.version.previous
+.last-backup
+restore.log
+.migrate.log

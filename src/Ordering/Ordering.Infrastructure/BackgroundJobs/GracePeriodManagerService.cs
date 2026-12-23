@@ -11,9 +11,8 @@ using Wolverine;
 namespace NetCommerce.Ordering.Infrastructure.BackgroundJobs;
 
 /// <summary>
-///     Background service that processes orders whose grace period has expired.
-///     Runs periodically to find orders in Submitted status that have exceeded
-///     the grace period duration and transitions them to AwaitingValidation.
+///     Safety net for orders whose fulfilment saga lost its timer message: finds orders that
+///     are still Submitted after the grace period and closes their free-cancellation window.
 /// </summary>
 public sealed class GracePeriodManagerService : BackgroundService
 {
@@ -84,13 +83,6 @@ public sealed class GracePeriodManagerService : BackgroundService
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
-        // The confirmation itself runs in Wolverine (ConfirmGracePeriodCommand →
-        // GracePeriodConfirmationHandler): status transition + integration event in
-        // ONE outbox transaction, which cascades into GracePeriodConfirmedSagaInitiator.
-        // The previous implementation called ConfirmGracePeriod() + a bare
-        // SaveChangesAsync here: the raised domain event was never dispatched (no
-        // scraper/interceptor runs on a background SaveChanges) and the integration
-        // event was constructed nowhere, so NO order ever started fulfilment.
         var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
 
         var graceThreshold = DateTime.UtcNow.AddMinutes(-_options.GracePeriodMinutes);

@@ -1,4 +1,7 @@
 #nullable enable
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetCommerce.Domain.Shared;
 using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Integration.Tests.Fixtures;
@@ -133,5 +136,59 @@ public sealed class WolverineSagaStateReaderTests : IntegrationTestBase
         // Second delete is a no-op (idempotent admin retries).
         var deletedAgain = await WolverineSagaStateReader.DeleteSagaAsync(orderingDb, orderId);
         deletedAgain.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task QuerySagas_WithLimit_ShouldReturnTheOldest_InUtc()
+    {
+        await using var db = Fixture.CreateOrderingDbContext();
+        var oldestStart = new DateTime(2001, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var newer = await InsertSagaAsync(db, StoredState(oldestStart.AddHours(2)));
+        var oldest = await InsertSagaAsync(db, StoredState(oldestStart));
+        var middle = await InsertSagaAsync(db, StoredState(oldestStart.AddHours(1)));
+
+        try
+        {
+            var rows = await WolverineSagaStateReader.QuerySagasAsync(
+                db, OrderFulfillmentState.Compensating, maxRows: 2);
+
+            rows.Select(r => r.OrderId).ShouldBe([oldest, middle]);
+            rows[0].StartedAt.ShouldBe(oldestStart);
+            rows[0].StartedAt.Kind.ShouldBe(DateTimeKind.Utc);
+        }
+        finally
+        {
+            foreach (var id in new[] { newer, oldest, middle })
+                await WolverineSagaStateReader.DeleteSagaAsync(db, id);
+        }
+    }
+
+    /// <summary>
+    ///     "Not alive" makes the cancel path refund by itself, next to the saga's own refund.
+    /// </summary>
+    [Fact]
+    public async Task IsSagaAlive_ShouldBeTrue_WhenTheStoredStateCannotBeRead()
+    {
+        await using var db = Fixture.CreateOrderingDbContext();
+        var orderId = await InsertSagaAsync(db, "{}");
+
+        (await WolverineSagaStateReader.IsSagaAliveAsync(db, orderId, NullLogger.Instance, default)).ShouldBeTrue();
+
+        await WolverineSagaStateReader.DeleteSagaAsync(db, orderId);
+        (await WolverineSagaStateReader.IsSagaAliveAsync(db, orderId, NullLogger.Instance, default)).ShouldBeFalse();
+    }
+
+    private static string StoredState(DateTime startedAt) => JsonSerializer.Serialize(new
+    {
+        State = nameof(OrderFulfillmentState.Compensating),
+        StartedAt = startedAt
+    });
+
+    private static async Task<Guid> InsertSagaAsync(OrderingDbContext db, string body)
+    {
+        var id = Guid.NewGuid();
+        await db.Database.ExecuteSqlAsync(
+            $"INSERT INTO wolverine.orderfulfillmentsaga_saga (id, body, version) VALUES ({id}, {body}::jsonb, 1)");
+        return id;
     }
 }

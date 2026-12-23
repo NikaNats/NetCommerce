@@ -47,11 +47,6 @@ public abstract class Entity<TId> : IEquatable<Entity<TId>>, IHasDomainEvents, I
         _domainEvents.Add(domainEvent);
     }
 
-    public void RemoveDomainEvent(IDomainEvent domainEvent)
-    {
-        _domainEvents.Remove(domainEvent);
-    }
-
     public override bool Equals(object? obj)
     {
         return obj is Entity<TId> entity && Equals(entity);

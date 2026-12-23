@@ -29,7 +29,40 @@ public sealed record ProcessExternalPaymentConfirmation(
     // handler must refuse to complete a payment whose captured amount or
     // currency differs from the ledger amount.
     long? AmountSubunits = null,
-    string? Currency = null) : ICommand;
+    string? Currency = null,
+    // The order the provider was charging for. Finds the payment when the answer that carried
+    // its external id was lost.
+    Guid? OrderId = null) : ICommand;
+
+/// <summary>
+///     Asks the payment provider how the payment of an order ended, and reports a final answer as
+///     <see cref="PaymentSucceeded"/> or <see cref="PaymentFailed"/>. Without a final answer nothing
+///     is reported. This is also what a bank's notification turns into: some of them say only that
+///     something changed, so the provider is always asked.
+/// </summary>
+/// <param name="OrderId">The order that was being paid.</param>
+/// <param name="Amount">What the order should have been charged.</param>
+/// <param name="GiveUp">Close the payment at the provider if the buyer has still not completed it.</param>
+public sealed record ResolvePaymentOutcomeCommand(
+    Guid OrderId,
+    Money Amount,
+    bool GiveUp = false) : ICommand;
+
+/// <summary>Returns part of an order's money to the buyer.</summary>
+/// <param name="OrderId">The order.</param>
+/// <param name="RefundId">Identifies this refund. Repeating the command with the same id returns the money once.</param>
+/// <param name="PaymentTransactionId">The provider's id of the payment.</param>
+/// <param name="Amount">How much to return.</param>
+/// <param name="Reason">Why, for the shop's records.</param>
+public sealed record RefundOrderPartCommand(
+    Guid OrderId,
+    Guid RefundId,
+    string PaymentTransactionId,
+    Money Amount,
+    string Reason) : ICommand;
+
+/// <summary>Asks the provider what became of a partial refund that has no final result yet.</summary>
+public sealed record ResolveRefundOutcomeCommand(Guid RefundId) : ICommand;
 
 /// <summary>
 ///     Command sent by the OrderSaga to reserve inventory.
@@ -185,6 +218,17 @@ public sealed record RefundCompleted(
 /// </summary>
 public sealed record RefundFailed(
     [property: SagaIdentity] Guid OrderId,
+    string Reason) : IntegrationEvent;
+
+/// <summary>The provider confirmed a partial refund.</summary>
+public sealed record OrderPartRefunded(
+    Guid OrderId,
+    Guid RefundId) : IntegrationEvent;
+
+/// <summary>A partial refund did not reach the buyer.</summary>
+public sealed record OrderPartRefundFailed(
+    Guid OrderId,
+    Guid RefundId,
     string Reason) : IntegrationEvent;
 
 #endregion
@@ -400,6 +444,14 @@ public sealed record ProcessStripeRefundFailed(
     string StripeEventId) : ICommand;
 
 /// <summary>
+///     The provider reported the final result of a refund it had accepted earlier.
+/// </summary>
+public sealed record ExternalRefundSettled(
+    string ExternalRefundId,
+    bool Succeeded,
+    string? FailureReason) : IntegrationEvent;
+
+/// <summary>
 ///     Sent by Ordering to return stock for an order whose reservations were
 ///     already confirmed (deducted): a paid order cancelled before shipping,
 ///     a lost dispute, an external refund. Inventory adds the confirmed
@@ -408,6 +460,18 @@ public sealed record ProcessStripeRefundFailed(
 public sealed record RestockOrderInventoryCommand(
     Guid OrderId,
     string Reason) : ICommand;
+
+/// <summary>
+///     Puts refunded units back on the shelf. The quantities are totals for the order, not
+///     additions, so the message can arrive twice or out of order.
+/// </summary>
+public sealed record RestockRefundedItemsCommand(
+    Guid OrderId,
+    Guid RefundId,
+    IReadOnlyList<RefundedItem> Items) : ICommand;
+
+/// <summary>Units of one product that came back.</summary>
+public sealed record RefundedItem(Guid ProductId, int Quantity);
 
 /// <summary>
 ///     Admin "retry" of a stuck saga step. The saga re-sends the command of

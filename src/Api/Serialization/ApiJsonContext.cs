@@ -86,15 +86,17 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(OrderResponse))]
 [JsonSerializable(typeof(PaginatedResponse<OrderSummaryDto>))]
 [JsonSerializable(typeof(OrderQuoteDto))]
+[JsonSerializable(typeof(ShopResponse))]
+[JsonSerializable(typeof(ShopTurnoverDto))]
 [JsonSerializable(typeof(OrderQuoteRequest))]
 [JsonSerializable(typeof(AdminOrderDetailsDto))]
 [JsonSerializable(typeof(ShipOrderRequest))]
 [JsonSerializable(typeof(CancelOrderRequest))]
 [JsonSerializable(typeof(RefundOrderRequest))]
+[JsonSerializable(typeof(RefundOrderItemsRequest))]
 [JsonSerializable(typeof(AddProductImageResponse))]
 [JsonSerializable(typeof(CancelOrderResponse))]
 [JsonSerializable(typeof(WebhookEventResponse))]
-[JsonSerializable(typeof(DlqNotFoundResponse))]
 [JsonSerializable(typeof(MarkReplayableResponse))]
 [JsonSerializable(typeof(ReconciliationStartedResponse))]
 [JsonSerializable(typeof(DiscrepancyResolutionResponse))]
@@ -133,9 +135,6 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(ProductAttributeDto))]
 [JsonSerializable(typeof(ProductListItemDto))]
 [JsonSerializable(typeof(CategoryDto))]
-[JsonSerializable(typeof(SearchResponse))]
-[JsonSerializable(typeof(ProductSearchResult))]
-[JsonSerializable(typeof(ProductSearchResult[]))]
 
 // Basket
 // PEAA Remote Facade: endpoints return BasketDto/BasketItemDto. ShoppingBasket
@@ -165,7 +164,6 @@ namespace NetCommerce.Api.Serialization;
 // Media (Direct Upload & Presigned)
 [JsonSerializable(typeof(PresignedUploadUrl))]
 [JsonSerializable(typeof(UploadMediaResponse))]
-[JsonSerializable(typeof(MediaUploadError))]
 [JsonSerializable(typeof(PublicUrlResponse))]
 
 // Payments
@@ -186,7 +184,6 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(BulkReplayResponse))]
 
 // Admin Search Endpoints
-[JsonSerializable(typeof(RebuildSearchIndexResponse))]
 
 // Admin Finance Endpoints
 [JsonSerializable(typeof(TriggerReconciliationRequest))]
@@ -217,9 +214,6 @@ namespace NetCommerce.Api.Serialization;
 [JsonSerializable(typeof(TokenResponse))]
 [JsonSerializable(typeof(SessionInfoResponse))]
 [JsonSerializable(typeof(AuthErrorResponse))]
-
-// Rate Limiting
-[JsonSerializable(typeof(RateLimitResponse))]
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

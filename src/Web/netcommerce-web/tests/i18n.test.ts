@@ -7,7 +7,16 @@ import { en } from '@/lib/i18n/messages/en';
 import { ka } from '@/lib/i18n/messages/ka';
 import { cardErrorMessage } from '@/lib/orders/card-error';
 
-const SHOP = { legalName: 'შპს მაღაზია', address: 'თბილისი', email: 'a@shop.test', phone: '1' };
+const SHOP = {
+  legalName: 'შპს მაღაზია',
+  identificationNumber: '404000000',
+  address: 'თბილისი',
+  email: 'a@shop.test',
+  phone: '1',
+  vatRegistered: true,
+  retentionYears: 3,
+  deliveryCountries: 'GE',
+};
 
 /** Every text as `path -> value`; functions are called with sample arguments. */
 function texts(node: unknown, path = ''): Map<string, string> {
@@ -46,6 +55,20 @@ describe('message catalog', () => {
     for (const [path, text] of english) {
       expect(text.replace(SHOP.legalName, '').replace(SHOP.address, ''), path).not.toMatch(/[ა-ჰ]/);
     }
+  });
+});
+
+describe('VAT', () => {
+  const pages = (vatRegistered: boolean) =>
+    [ka, en].flatMap(({ legal }) =>
+      [legal.terms, legal.returns, legal.privacy].flatMap(({ sections }) =>
+        sections({ ...SHOP, vatRegistered }).flatMap((section) => section.body ?? []),
+      ),
+    ).join(' ');
+
+  it('is not mentioned on the legal pages of a shop that is not a VAT payer', () => {
+    expect(pages(false)).not.toMatch(/დღგ|VAT/);
+    expect(pages(true)).toMatch(/დღგ[^]*VAT/);
   });
 });
 

@@ -26,15 +26,4 @@ public static class OrderCancellationPolicy
     public static bool CanCancel(OrderStatus status) =>
         status is not OrderStatus.Shipped and not OrderStatus.Delivered and not OrderStatus.Cancelled
             and not OrderStatus.OnHold;
-
-    /// <summary>
-    ///     Whether cancelling from <paramref name="previousStatus"/> requires
-    ///     refund/compensation (payment was or may have been taken).
-    /// </summary>
-    public static bool RequiresRefund(OrderStatus previousStatus) =>
-        previousStatus is not OrderStatus.Submitted;
-
-    /// <summary>Whether the cancel happened inside the free grace-period window.</summary>
-    public static bool IsGracePeriodCancel(OrderStatus previousStatus) =>
-        previousStatus == OrderStatus.Submitted;
 }

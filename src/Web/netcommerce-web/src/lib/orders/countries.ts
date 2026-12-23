@@ -41,16 +41,24 @@ export function isCountryCode(value: string): boolean {
   return CODE_SET.has(value.trim().toUpperCase());
 }
 
-/** Code + display name pairs, sorted by name, for a select. */
-export function countryOptions(locale: Locale): CountryOption[] {
+/** Names countries in one language; an unknown code stays as it is. */
+export function countryNamer(locale: Locale): (code: string) => string {
   let names: Intl.DisplayNames | null = null;
   try {
     names = new Intl.DisplayNames([locale], { type: 'region' });
   } catch {
     names = null;
   }
+  return (code) => names?.of(code) ?? code;
+}
 
-  return COUNTRY_CODES.map((code) => ({ code, name: names?.of(code) ?? code })).sort((a, b) =>
-    a.name.localeCompare(b.name, locale),
-  );
+/** Code + display name pairs, sorted by name, for a select. */
+export function countryOptions(
+  locale: Locale,
+  codes: readonly string[] = COUNTRY_CODES,
+): CountryOption[] {
+  const nameOf = countryNamer(locale);
+  return codes
+    .map((code) => ({ code, name: nameOf(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name, locale));
 }

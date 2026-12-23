@@ -17,6 +17,8 @@ internal abstract record OrderEmailTexts(
     string Questions,
     string Automated)
 {
+    public abstract ConfirmationTexts Confirmation { get; }
+
     public static OrderEmailTexts For(string? language) =>
         OrderLanguage.Normalize(language) == OrderLanguage.English ? new EnglishTexts() : new GeorgianTexts();
 
@@ -26,7 +28,7 @@ internal abstract record OrderEmailTexts(
     public abstract string Greeting(string name);
     public abstract string Subject(OrderEmailKind kind, string number);
     public abstract string Headline(OrderEmailKind kind);
-    public abstract string Message(OrderEmailKind kind, string number, string amount, string trackingNumber);
+    public abstract string Message(OrderEmailKind kind, string number, string amount, string detail);
 
     // "Received", not "confirmed": the card is not charged yet, and the customer can still
     // cancel for a few minutes.
@@ -40,6 +42,25 @@ internal abstract record OrderEmailTexts(
         Questions: "If you have any questions, please contact our support team.",
         Automated: "This is an automated message from NetCommerce. Please do not reply.")
     {
+        public override ConfirmationTexts Confirmation { get; } = new(
+            Items: "Items",
+            Delivery: "Delivery",
+            Free: "Free",
+            VatPart: "Including VAT",
+            DeliveryAddress: "Delivery address:",
+            Terms: "We deliver within 30 calendar days of the order at the latest. You can cancel on the order page until the order is shipped.",
+            Payment: "You pay by card. The card is charged a few minutes after you place the order.",
+            WithdrawalTitle: "14 days to change your mind",
+            Withdrawal: "You may withdraw from the purchase within 14 calendar days of receiving the goods, without giving a reason. Send us the form below, or say the same in your own words, and send the goods back within 7 calendar days of that. We refund the full amount, including standard delivery, within 14 calendar days of your message. You pay for sending the goods back. Some goods cannot be returned, such as opened goods sealed for hygiene reasons: the shop's returns page lists them.",
+            FormTitle: "Withdrawal form",
+            FormTo: "To:",
+            FormStatement: "I withdraw from the purchase of the goods in this order.",
+            FormFields: ["Date of the order:", "Date the goods were received:", "Name of the consumer:", "Address of the consumer:", "Signature (only on paper):", "Date:"],
+            SellerTitle: "Seller",
+            IdentificationNumber: "Identification number:",
+            ReturnsPage: "Returns and refunds",
+            TermsPage: "Terms of sale");
+
         public override string ReceivedSubject(string number) => $"Order received - {number}";
 
         public override string ReceivedHeadline(string name) => $"Thank you for your order, {name}!";
@@ -56,6 +77,7 @@ internal abstract record OrderEmailTexts(
             OrderEmailKind.Delivered => $"Your order {number} was delivered",
             OrderEmailKind.Cancelled => $"Order {number} cancelled",
             OrderEmailKind.Refunded => $"Order {number} refunded",
+            OrderEmailKind.PartiallyRefunded => $"Partial refund - order {number}",
             _ => $"Update on order {number}"
         };
 
@@ -66,22 +88,25 @@ internal abstract record OrderEmailTexts(
             OrderEmailKind.Delivered => "Your order was delivered",
             OrderEmailKind.Cancelled => "Your order was cancelled",
             OrderEmailKind.Refunded => "Your order was refunded",
+            OrderEmailKind.PartiallyRefunded => "Part of your money was refunded",
             _ => "Order update"
         };
 
-        public override string Message(OrderEmailKind kind, string number, string amount, string trackingNumber) => kind switch
+        public override string Message(OrderEmailKind kind, string number, string amount, string detail) => kind switch
         {
             OrderEmailKind.PaymentConfirmed =>
                 $"We have charged <strong>{amount}</strong> for order <strong>{number}</strong>. We are preparing it for shipping now.",
             OrderEmailKind.Shipped =>
                 $"Order <strong>{number}</strong> has been handed to the courier."
-                + (trackingNumber.Length > 0 ? $" Tracking number: <strong>{trackingNumber}</strong>." : string.Empty),
+                + (detail.Length > 0 ? $" Tracking number: <strong>{detail}</strong>." : string.Empty),
             OrderEmailKind.Delivered =>
                 $"The courier reports that order <strong>{number}</strong> has been delivered.",
             OrderEmailKind.Cancelled =>
                 $"Order <strong>{number}</strong> was cancelled. If you were charged, the money is returned to your card; banks usually show it within 5-10 business days.",
             OrderEmailKind.Refunded =>
                 $"We have refunded order <strong>{number}</strong>. Banks usually show the refund within 5-10 business days.",
+            OrderEmailKind.PartiallyRefunded =>
+                $"We have refunded <strong>{detail}</strong> of order <strong>{number}</strong>. Banks usually show the refund within 5-10 business days.",
             _ => $"There is an update on order <strong>{number}</strong>."
         };
     }
@@ -96,6 +121,25 @@ internal abstract record OrderEmailTexts(
         Questions: "თუ კითხვები გაქვთ, დაუკავშირდით ჩვენს მხარდაჭერის გუნდს.",
         Automated: "ეს არის NetCommerce-ის ავტომატური წერილი. გთხოვთ, არ უპასუხოთ.")
     {
+        public override ConfirmationTexts Confirmation { get; } = new(
+            Items: "ნივთები",
+            Delivery: "მიწოდება",
+            Free: "უფასო",
+            VatPart: "მათ შორის დღგ",
+            DeliveryAddress: "მიწოდების მისამართი:",
+            Terms: "შეკვეთას მოგიტანთ არაუგვიანეს 30 კალენდარული დღისა შეკვეთიდან. გაგზავნამდე შეკვეთის გაუქმება მისივე გვერდზე შეგიძლიათ.",
+            Payment: "იხდით ბარათით. თანხა ბარათიდან შეკვეთის გაფორმებიდან რამდენიმე წუთში ჩამოიჭრება.",
+            WithdrawalTitle: "14 დღე გადასაფიქრებლად",
+            Withdrawal: "ნივთის მიღებიდან 14 კალენდარული დღის განმავლობაში შეგიძლიათ შენაძენზე უარი თქვათ მიზეზის დაუსახელებლად. გამოგვიგზავნეთ ქვემოთ მოცემული ფორმა, ან იგივე თქვენი სიტყვებით მოგვწერეთ, და ნივთი გამოგვიგზავნეთ წერილიდან 7 კალენდარულ დღეში. სრულ თანხას, სტანდარტული მიწოდების ფასის ჩათვლით, დაგიბრუნებთ თქვენი წერილიდან 14 კალენდარულ დღეში. ნივთის უკან გამოგზავნის ხარჯი თქვენია. ზოგი ნივთი არ ბრუნდება, მაგალითად, ჰიგიენის გამო დალუქული ნივთი, თუ გახსენით: სრული სია დაბრუნების გვერდზეა.",
+            FormTitle: "უარის თქმის ფორმა",
+            FormTo: "ვის:",
+            FormStatement: "უარს ვამბობ ამ შეკვეთით შეძენილ ნივთებზე.",
+            FormFields: ["შეკვეთის თარიღი:", "ნივთის მიღების თარიღი:", "მომხმარებლის სახელი:", "მომხმარებლის მისამართი:", "ხელმოწერა (მხოლოდ ქაღალდზე):", "თარიღი:"],
+            SellerTitle: "გამყიდველი",
+            IdentificationNumber: "საიდენტიფიკაციო კოდი:",
+            ReturnsPage: "დაბრუნების წესი",
+            TermsPage: "ყიდვის პირობები");
+
         public override string ReceivedSubject(string number) => $"შეკვეთა მიღებულია: {number}";
 
         public override string ReceivedHeadline(string name) => $"გმადლობთ შეკვეთისთვის, {name}!";
@@ -112,6 +156,7 @@ internal abstract record OrderEmailTexts(
             OrderEmailKind.Delivered => $"შეკვეთა {number} ჩაბარებულია",
             OrderEmailKind.Cancelled => $"შეკვეთა {number} გაუქმებულია",
             OrderEmailKind.Refunded => $"თანხა დაბრუნებულია: შეკვეთა {number}",
+            OrderEmailKind.PartiallyRefunded => $"თანხის ნაწილი დაბრუნებულია: შეკვეთა {number}",
             _ => $"სიახლე შეკვეთაზე {number}"
         };
 
@@ -122,23 +167,46 @@ internal abstract record OrderEmailTexts(
             OrderEmailKind.Delivered => "თქვენი შეკვეთა ჩაბარებულია",
             OrderEmailKind.Cancelled => "თქვენი შეკვეთა გაუქმებულია",
             OrderEmailKind.Refunded => "შეკვეთის თანხა დაბრუნებულია",
+            OrderEmailKind.PartiallyRefunded => "თანხის ნაწილი დაბრუნებულია",
             _ => "სიახლე შეკვეთაზე"
         };
 
-        public override string Message(OrderEmailKind kind, string number, string amount, string trackingNumber) => kind switch
+        public override string Message(OrderEmailKind kind, string number, string amount, string detail) => kind switch
         {
             OrderEmailKind.PaymentConfirmed =>
                 $"შეკვეთისთვის <strong>{number}</strong> ბარათიდან ჩამოგეჭრათ <strong>{amount}</strong>. შეკვეთას უკვე ვამზადებთ გასაგზავნად.",
             OrderEmailKind.Shipped =>
                 $"შეკვეთა <strong>{number}</strong> კურიერს გადავეცით."
-                + (trackingNumber.Length > 0 ? $" გზავნილის ნომერი: <strong>{trackingNumber}</strong>." : string.Empty),
+                + (detail.Length > 0 ? $" გზავნილის ნომერი: <strong>{detail}</strong>." : string.Empty),
             OrderEmailKind.Delivered =>
                 $"კურიერის ინფორმაციით, შეკვეთა <strong>{number}</strong> ჩაბარებულია.",
             OrderEmailKind.Cancelled =>
                 $"შეკვეთა <strong>{number}</strong> გაუქმდა. თუ თანხა უკვე ჩამოგეჭრათ, ის ბარათზე დაგიბრუნდებათ. ბანკში ამას ჩვეულებრივ 5-10 სამუშაო დღე სჭირდება.",
             OrderEmailKind.Refunded =>
                 $"შეკვეთის <strong>{number}</strong> თანხა დაგიბრუნეთ. ბანკში ამას ჩვეულებრივ 5-10 სამუშაო დღე სჭირდება.",
+            OrderEmailKind.PartiallyRefunded =>
+                $"შეკვეთიდან <strong>{number}</strong> დაგიბრუნეთ <strong>{detail}</strong>. ბანკში ამას ჩვეულებრივ 5-10 სამუშაო დღე სჭირდება.",
             _ => $"შეკვეთაზე <strong>{number}</strong> სიახლეა."
         };
     }
 }
+
+/// <summary>What the first email adds to the order itself: the terms the law wants in writing.</summary>
+internal sealed record ConfirmationTexts(
+    string Items,
+    string Delivery,
+    string Free,
+    string VatPart,
+    string DeliveryAddress,
+    string Terms,
+    string Payment,
+    string WithdrawalTitle,
+    string Withdrawal,
+    string FormTitle,
+    string FormTo,
+    string FormStatement,
+    IReadOnlyList<string> FormFields,
+    string SellerTitle,
+    string IdentificationNumber,
+    string ReturnsPage,
+    string TermsPage);

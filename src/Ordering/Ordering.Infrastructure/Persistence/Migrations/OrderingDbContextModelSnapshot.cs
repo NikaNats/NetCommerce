@@ -16,7 +16,7 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222172737_AddTaxInclusivePricingAndOrderLanguage";
+    public override string LastMigrationId => "20261223102907_IndexOrdersByDate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -209,6 +209,13 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("shipped_at");
 
+                b.Property<decimal>("ShippingTaxAmount")
+                    .ValueGeneratedOnAdd()
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasDefaultValue(0m)
+                    .HasColumnName("shipping_tax_amount");
+
                 b.Property<bool>("ShowCancellationReason")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("boolean")
@@ -249,13 +256,18 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("CustomerId");
+                b.HasIndex("CreatedAt");
 
                 b.HasIndex("OrderNumber")
                     .IsUnique();
 
+                b.HasIndex("PaidAt")
+                    .HasFilter("paid_at IS NOT NULL");
+
                 b.HasIndex("TenantId")
                     .HasDatabaseName("IX_Orders_TenantId");
+
+                b.HasIndex("CustomerId", "CreatedAt");
 
                 b.HasIndex("IdempotencyKey", "CustomerId")
                     .IsUnique()
@@ -309,6 +321,61 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("order_id");
 
                 b.ToTable("order_items", "ordering");
+            });
+
+        modelBuilder.Entity("NetCommerce.Ordering.Domain.Orders.OrderRefund", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("amount");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("FailureReason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("failure_reason");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("reason");
+
+                b.Property<bool>("Restock")
+                    .HasColumnType("boolean")
+                    .HasColumnName("restock");
+
+                b.Property<DateTime?>("SettledAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("settled_at");
+
+                b.Property<decimal>("ShippingAmount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("shipping_amount");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("order_id")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("order_id");
+
+                b.ToTable("order_refunds", "ordering");
             });
 
         modelBuilder.Entity("Wolverine.EntityFrameworkCore.Internals.IncomingMessage", b =>
@@ -688,9 +755,48 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("NetCommerce.Ordering.Domain.Orders.OrderRefund", b =>
+            {
+                b.HasOne("NetCommerce.Ordering.Domain.Orders.Order", null)
+                    .WithMany("Refunds")
+                    .HasForeignKey("order_id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.OwnsMany("NetCommerce.Ordering.Domain.Orders.OrderRefundLine", "Lines", b1 =>
+                    {
+                        b1.Property<Guid>("order_refund_id")
+                            .HasColumnType("uuid");
+
+                        b1.Property<Guid>("ProductId")
+                            .HasColumnType("uuid")
+                            .HasColumnName("product_id");
+
+                        b1.Property<decimal>("Amount")
+                            .HasPrecision(18, 2)
+                            .HasColumnType("numeric(18,2)")
+                            .HasColumnName("amount");
+
+                        b1.Property<int>("Quantity")
+                            .HasColumnType("integer")
+                            .HasColumnName("quantity");
+
+                        b1.HasKey("order_refund_id", "ProductId");
+
+                        b1.ToTable("order_refund_lines", "ordering");
+
+                        b1.WithOwner()
+                            .HasForeignKey("order_refund_id");
+                    });
+
+                b.Navigation("Lines");
+            });
+
         modelBuilder.Entity("NetCommerce.Ordering.Domain.Orders.Order", b =>
             {
                 b.Navigation("Items");
+
+                b.Navigation("Refunds");
             });
 #pragma warning restore 612, 618
     }

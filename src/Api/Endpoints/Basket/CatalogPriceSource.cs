@@ -17,11 +17,9 @@ namespace NetCommerce.Api.Endpoints.Basket;
 ///     no edge from Basket to Catalog, so the bounded contexts stay independent.
 /// </para>
 /// <para>
-///     It reads through <see cref="IReadOnlyRepository{TAggregate,TId}"/> rather
-///     than the catalog's own <c>IProductRepository</c>, because the endpoint needs
-///     exactly one lookup by id. Depending on the narrowest available abstraction
-///     also means this cannot accidentally mutate a catalog aggregate from a basket
-///     request.
+///     It reads through <see cref="IReadOnlyRepository{TAggregate,TId}"/>, because the
+///     endpoint needs exactly one lookup by id and must not be able to change a catalog
+///     aggregate from a basket request.
 /// </para>
 /// </remarks>
 internal sealed class CatalogPriceSource(IReadOnlyRepository<Product, Guid> products)

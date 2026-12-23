@@ -116,6 +116,12 @@ public sealed class RateLimitPartitioningTests : IntegrationTestBase
                 pending.Remove(done);
                 using var response = await done;
                 limited = response.StatusCode == HttpStatusCode.TooManyRequests;
+                if (limited)
+                {
+                    // The caller must learn from the answer itself how long to wait.
+                    response.Headers.RetryAfter!.Delta!.Value.ShouldBeGreaterThan(TimeSpan.Zero);
+                    response.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
+                }
             }
         }
         catch (OperationCanceledException)

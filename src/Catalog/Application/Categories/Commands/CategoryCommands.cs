@@ -26,23 +26,3 @@ public record UpdateCategoryCommand(
 /// </summary>
 public record DeleteCategoryCommand(Guid CategoryId) : ICommand;
 
-/// <summary>
-///     Command to set parent category.
-/// </summary>
-public record SetCategoryParentCommand(
-    Guid CategoryId,
-    Guid? ParentCategoryId) : ICommand;
-
-/// <summary>
-///     Command to activate or deactivate a category.
-/// </summary>
-public record SetCategoryActiveCommand(
-    Guid CategoryId,
-    bool IsActive) : ICommand;
-
-/// <summary>
-///     Command to set category image.
-/// </summary>
-public record SetCategoryImageCommand(
-    Guid CategoryId,
-    string? ImageKey) : ICommand;

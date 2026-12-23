@@ -16,7 +16,7 @@ partial class PaymentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222100856_UseSharedEnvelopeTables";
+    public override string LastMigrationId => "20261223102858_IndexPaymentsByStatusAndDate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -114,6 +114,64 @@ partial class PaymentsDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("NetCommerce.Payments.Domain.Transactions.PaymentRefund", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("amount");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("ExternalRefundId")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("external_refund_id");
+
+                b.Property<string>("FailureReason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("failure_reason");
+
+                b.Property<Guid>("PaymentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("payment_id");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTime?>("SettledAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("settled_at");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("status");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CreatedAt")
+                    .HasFilter("status = 'Requested'");
+
+                b.HasIndex("ExternalRefundId")
+                    .HasFilter("external_refund_id IS NOT NULL");
+
+                b.HasIndex("PaymentId");
+
+                b.ToTable("payment_refunds", "payments");
+            });
+
         modelBuilder.Entity("NetCommerce.Payments.Domain.Transactions.PaymentTransaction", b =>
             {
                 b.Property<Guid>("Id")
@@ -157,6 +215,18 @@ partial class PaymentsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(50)")
                     .HasColumnName("provider");
 
+                b.Property<string>("RedirectUrl")
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("redirect_url");
+
+                b.Property<decimal>("RefundedAmount")
+                    .ValueGeneratedOnAdd()
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasDefaultValue(0m)
+                    .HasColumnName("refunded_amount");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(50)
@@ -171,6 +241,9 @@ partial class PaymentsDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("CompletedAt")
+                    .HasFilter("completed_at IS NOT NULL");
+
                 b.HasIndex("ExternalTransactionId")
                     .HasFilter("external_transaction_id IS NOT NULL");
 
@@ -179,6 +252,8 @@ partial class PaymentsDbContextModelSnapshot : ModelSnapshot
                     .HasFilter("idempotency_key IS NOT NULL");
 
                 b.HasIndex("OrderId");
+
+                b.HasIndex("Status", "CreatedAt");
 
                 b.ToTable("payment_transactions", "payments");
             });
@@ -279,6 +354,15 @@ partial class PaymentsDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("NetCommerce.Payments.Domain.Transactions.PaymentRefund", b =>
+            {
+                b.HasOne("NetCommerce.Payments.Domain.Transactions.PaymentTransaction", null)
+                    .WithMany("Refunds")
+                    .HasForeignKey("PaymentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("NetCommerce.Payments.Domain.Transactions.PaymentTransaction", b =>
             {
                 b.OwnsOne("NetCommerce.Domain.Shared.Money", "Amount", b1 =>
@@ -307,6 +391,11 @@ partial class PaymentsDbContextModelSnapshot : ModelSnapshot
 
                 b.Navigation("Amount")
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("NetCommerce.Payments.Domain.Transactions.PaymentTransaction", b =>
+            {
+                b.Navigation("Refunds");
             });
 #pragma warning restore 612, 618
     }

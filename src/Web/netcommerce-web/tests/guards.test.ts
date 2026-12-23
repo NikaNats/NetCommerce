@@ -158,3 +158,23 @@ describe('requireRole', () => {
     expect(await redirectLocation(requireRole('/admin', 'admin'))).toContain('/login');
   });
 });
+
+describe('an administrator who signed in without a one-time code', () => {
+  beforeEach(() => {
+    getSessionMock.mockResolvedValue(fakeSession() as never);
+    fetchSessionInfoMock.mockResolvedValue({
+      realm_roles: ['customer'],
+      client_roles: [],
+      second_factor_missing: true,
+    } as never);
+  });
+
+  it('is sent to the page that explains it, not to a 404', async () => {
+    const location = await redirectLocation(requireRole('/admin/products', 'admin'));
+    expect(location).toContain('/second-factor?returnTo=%2Fadmin%2Fproducts');
+  });
+
+  it('can still use what a customer can', async () => {
+    await expect(requireRole('/orders', 'customer')).resolves.toBeUndefined();
+  });
+});

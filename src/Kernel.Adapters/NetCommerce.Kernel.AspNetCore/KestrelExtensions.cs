@@ -9,6 +9,16 @@ using Microsoft.Extensions.Hosting;
 
 namespace NetCommerce.Kernel.AspNetCore;
 
+/// <summary>Names of the output cache policies.</summary>
+public static class OutputCachePolicies
+{
+    /// <summary>
+    ///     30 seconds for answers that are the same for every visitor. Calls that carry an
+    ///     Authorization header are never stored, so staff always see their own changes.
+    /// </summary>
+    public const string Public = "Public";
+}
+
 /// <summary>
 ///     Kestrel configuration extensions for enterprise-hardened web hosting.
 /// </summary>
@@ -36,14 +46,10 @@ public static class KestrelExtensions
             options.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(30);
         });
 
-        // 2. Modern Output Caching (For Catalog/Search UI)
+        // 2. Output caching, only for the endpoints that ask for it. As a policy for every GET
+        // it also stored health probes, so a broken server looked healthy for 30 more seconds.
         builder.Services.AddOutputCache(options =>
-        {
-            options.AddBasePolicy(builder => builder
-                .With(c => c.HttpContext.Request.Method == "GET") // Only cache GET
-                .Expire(TimeSpan.FromSeconds(30))
-                .SetVaryByQuery("*"));
-        });
+            options.AddPolicy(OutputCachePolicies.Public, policy => policy.Expire(TimeSpan.FromSeconds(30))));
 
         // 3. Hardened Form Options
         builder.Services.Configure<FormOptions>(o =>
@@ -57,7 +63,7 @@ public static class KestrelExtensions
         {
             // A registered-without-policy AddRequestTimeouts is a no-op: every
             // request ran unbounded. The default bound converts a hung
-            // downstream (Stripe, Keycloak, Meili, a wedged query) into a 503
+            // downstream (Stripe, Keycloak, a wedged query) into a 503
             // instead of a held thread. Npgsql commands already bound tighter
             // (15s), HttpClients carry their own timeouts — this is the outer
             // backstop. Long-lived endpoints opt OUT explicitly at the map site
@@ -78,7 +84,6 @@ public static class KestrelExtensions
     public static WebApplication UseEnterpriseWebHost(this WebApplication app)
     {
         app.UseRequestTimeouts();
-        app.UseOutputCache();
 
         // Ensure HSTS is only used in Production
         if (app.Environment.EnvironmentName != Environments.Development)

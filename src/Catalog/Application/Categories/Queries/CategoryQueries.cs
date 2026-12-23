@@ -23,7 +23,3 @@ public record GetCategoryBySlugQuery(string Slug) : IQuery<CategoryDto>;
 /// </summary>
 public record GetChildCategoriesQuery(Guid ParentId) : IQuery<IReadOnlyList<CategoryDto>>;
 
-/// <summary>
-///     Query to get root categories (no parent).
-/// </summary>
-public record GetRootCategoriesQuery : IQuery<IReadOnlyList<CategoryDto>>;
