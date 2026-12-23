@@ -8,8 +8,6 @@ NetCommerce is an online shop for the Georgian market: a storefront in Georgian 
 Stripe, and an admin area for orders and products. The backend is a .NET 11 modular monolith, the storefront is
 Next.js, and the whole shop runs on one server.
 
-![Storefront home page in Georgian, with sample products priced in lari](docs/images/storefront.png)
-
 > [!NOTE]
 > The shop has not been launched yet. Automated tests and an install-and-restore drill run in CI. Live Stripe payments,
 > a restore on a real server and load on a real server have not been tested.
