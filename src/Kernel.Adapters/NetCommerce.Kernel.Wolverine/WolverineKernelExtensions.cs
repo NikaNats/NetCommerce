@@ -75,42 +75,4 @@ public static class WolverineKernelExtensions
 
         return opts;
     }
-
-    /// <summary>
-    /// Development optimization to bypass leader election delays during debugging.
-    /// </summary>
-    public static WolverineOptions ConfigureDevelopmentMode(this WolverineOptions opts)
-    {
-        opts.Durability.Mode = DurabilityMode.Solo; // Fast cold-starts for developers
-        return opts;
-    }
-
-    /// <summary>
-    ///     Configures kernel middlewares for audit logging and request logging.
-    /// </summary>
-    public static WolverineOptions ConfigureKernelMiddlewares(this WolverineOptions opts)
-    {
-        opts.Policies.AddMiddleware(typeof(AuditMiddleware));
-        opts.Policies.AddMiddleware(typeof(LoggingMiddleware));
-
-        return opts;
-    }
-
-    /// <summary>
-    ///     Configures only the audit middleware.
-    /// </summary>
-    public static WolverineOptions ConfigureAuditMiddleware(this WolverineOptions opts)
-    {
-        opts.Policies.AddMiddleware(typeof(AuditMiddleware));
-        return opts;
-    }
-
-    /// <summary>
-    ///     Configures only the logging middleware.
-    /// </summary>
-    public static WolverineOptions ConfigureLoggingMiddleware(this WolverineOptions opts)
-    {
-        opts.Policies.AddMiddleware(typeof(LoggingMiddleware));
-        return opts;
-    }
 }

@@ -10,32 +10,6 @@ using Wolverine.Attributes;
 
 namespace NetCommerce.Ordering.Infrastructure.Handlers;
 
-/// <summary>Marks an order as paid.</summary>
-[WolverineHandler]
-public static class ConfirmOrderHandler
-{
-    public static async Task<Result> HandleAsync(
-        ConfirmOrderCommand command,
-        OrderingDbContext db,
-        ILogger<ConfirmOrderCommand> logger,
-        CancellationToken cancellationToken)
-    {
-        var order = await db.Orders.FindAsync([command.OrderId], cancellationToken);
-        if (order is null)
-            return Result.Failure(Error.NotFound("Order", command.OrderId));
-
-        var paid = OrderHandlerHelpers.TryApply(() => order.MarkAsPaid(command.PaymentTransactionId));
-        if (paid.IsFailure)
-            return paid;
-
-        logger.LogInformation(
-            "Order {OrderId} confirmed with payment {PaymentTransactionId}",
-            command.OrderId, command.PaymentTransactionId);
-
-        return Result.Success();
-    }
-}
-
 /// <summary>Marks an order as shipped once its label exists.</summary>
 [WolverineHandler]
 public static class ShipOrderHandler

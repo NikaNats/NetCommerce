@@ -23,11 +23,6 @@ public class Result(bool isSuccess, Error error)
     {
         return new Result<TValue>(default, false, error);
     }
-
-    public static Result<TValue> Create<TValue>(TValue? value)
-    {
-        return value is not null ? Success(value) : Failure<TValue>(Error.NullValue);
-    }
 }
 
 /// <summary>
@@ -84,31 +79,3 @@ public sealed record Error(string Code, string Description, int StatusCode = 500
     }
 }
 
-/// <summary>
-/// RFC 9457 Compliant Error Model.
-/// </summary>
-public sealed record Rfc9457Error(
-    string Type,          // URI reference (default: "about:blank")
-    string Title,         // Short, human-readable summary
-    int Status,           // HTTP status code
-    string Detail,        // Specific explanation for this occurrence
-    string? Instance = null, // URI for specific occurrence
-    Dictionary<string, object>? Extensions = null) // Extension members (e.g., validation errors)
-{
-    public static readonly Rfc9457Error None = new("about:blank", "Success", 200, "Operation successful");
-
-    // Predefined Factory methods for common types
-    public static Rfc9457Error NotFound(string detail, string? instance = null) =>
-        new("https://netcommerce.io/probs/not-found", "Resource Not Found", 404, detail, instance);
-
-    public static Rfc9457Error Validation(string detail, Dictionary<string, object> validationErrors) =>
-        new("https://netcommerce.io/probs/validation-error", "Your request is not valid.", 422, detail, null, validationErrors);
-
-    public static Rfc9457Error Conflict(string detail) =>
-        new("https://netcommerce.io/probs/conflict", "A conflict occurred.", 409, detail);
-}
-
-/// <summary>
-///     RFC 9457 Problem Details representation.
-/// </summary>
-public record ProblemResult(string Type, string Title, int Status, string Detail, string? Instance = null);

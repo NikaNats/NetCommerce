@@ -57,10 +57,7 @@ public static class SagaOrderCompletionHandlers
         // The saga confirms the grace period when its timer fires; if that
         // message is still queued, close the window here so a paid order is
         // never left Submitted (freely cancellable without a refund).
-        if (order.Status == OrderStatus.Submitted && order.TryConfirmGracePeriod())
-        {
-            order.ClearDomainEvents();
-        }
+        order.ConfirmGracePeriod();
 
         if (order.Status == OrderStatus.AwaitingValidation)
         {

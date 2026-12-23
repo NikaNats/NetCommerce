@@ -33,9 +33,4 @@ public sealed class ProductImage : Entity<Guid>
     {
         IsPrimary = isPrimary;
     }
-
-    public void UpdateDisplayOrder(int order)
-    {
-        DisplayOrder = order;
-    }
 }

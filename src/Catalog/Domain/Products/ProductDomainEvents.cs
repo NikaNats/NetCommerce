@@ -5,11 +5,6 @@ namespace NetCommerce.Catalog.Domain.Products;
 
 // Domain Events for Product aggregate
 
-public sealed record ProductCreatedDomainEvent(
-    Guid ProductId,
-    string Name,
-    string Sku) : DomainEvent;
-
 public sealed record ProductUpdatedDomainEvent(
     Guid ProductId,
     string Name,

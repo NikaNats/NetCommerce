@@ -74,20 +74,6 @@ public class OrderTests
         order.TotalAmount.Amount.ShouldBe(0);
     }
 
-    [Fact]
-    public void Create_ShouldRaise_OrderSubmittedDomainEvent()
-    {
-        // Act
-        var order = OrderFaker.Generate();
-
-        // Assert
-        order.DomainEvents.ShouldContain(e => e is OrderSubmittedDomainEvent);
-
-        var submittedEvent = order.DomainEvents.OfType<OrderSubmittedDomainEvent>().Single();
-        submittedEvent.OrderId.ShouldBe(order.Id);
-        submittedEvent.OrderNumber.ShouldBe(order.OrderNumber);
-    }
-
     #endregion
 
     #region AddItem Tests (Price Snapshotting)
@@ -174,31 +160,12 @@ public class OrderTests
     {
         // Arrange
         var order = OrderFaker.GenerateWithItems();
-        order.ClearDomainEvents();
 
         // Act
         order.ConfirmGracePeriod();
 
         // Assert
         order.Status.ShouldBe(OrderStatus.AwaitingValidation);
-        order.DomainEvents.ShouldContain(e => e is OrderGracePeriodConfirmedDomainEvent);
-    }
-
-    [Fact]
-    public void ConfirmGracePeriod_ShouldRaise_OrderGracePeriodConfirmedDomainEvent()
-    {
-        // Arrange
-        var order = OrderFaker.GenerateWithItems();
-        order.ClearDomainEvents();
-
-        // Act
-        order.ConfirmGracePeriod();
-
-        // Assert
-        var confirmedEvent = order.DomainEvents.OfType<OrderGracePeriodConfirmedDomainEvent>().Single();
-        confirmedEvent.OrderId.ShouldBe(order.Id);
-        confirmedEvent.OrderNumber.ShouldBe(order.OrderNumber);
-        confirmedEvent.TotalAmount.ShouldBe(order.TotalAmount);
     }
 
     [Fact]
@@ -207,14 +174,12 @@ public class OrderTests
         // Arrange
         var order = OrderFaker.GenerateWithItems();
         order.ConfirmGracePeriod();
-        order.ClearDomainEvents();
 
         // Act - calling again should be idempotent
         order.ConfirmGracePeriod();
 
         // Assert
         order.Status.ShouldBe(OrderStatus.AwaitingValidation);
-        order.DomainEvents.ShouldBeEmpty(); // No new events raised
     }
 
     [Fact]
@@ -248,7 +213,6 @@ public class OrderTests
         // Arrange
         var order = OrderFaker.GenerateWithItems();
         order.ConfirmGracePeriod();
-        order.ClearDomainEvents();
 
         // Act
         order.MarkAsPaid(Guid.NewGuid().ToString());
@@ -256,7 +220,6 @@ public class OrderTests
         // Assert
         order.Status.ShouldBe(OrderStatus.Paid);
         order.PaidAt.ShouldNotBeNull();
-        order.DomainEvents.ShouldContain(e => e is OrderPaidDomainEvent);
     }
 
     [Fact]
@@ -276,7 +239,6 @@ public class OrderTests
         var order = OrderFaker.GenerateWithItems();
         order.ConfirmGracePeriod();
         order.MarkAsPaid(Guid.NewGuid().ToString());
-        order.ClearDomainEvents();
 
         // Act
         order.MarkAsShipped("TRACK-123");
@@ -285,8 +247,7 @@ public class OrderTests
         order.Status.ShouldBe(OrderStatus.Shipped);
         order.ShippedAt.ShouldNotBeNull();
 
-        var shippedEvent = order.DomainEvents.OfType<OrderShippedDomainEvent>().Single();
-        shippedEvent.TrackingNumber.ShouldBe("TRACK-123");
+        order.TrackingNumber.ShouldBe("TRACK-123");
     }
 
     [Fact]
@@ -297,7 +258,6 @@ public class OrderTests
         order.ConfirmGracePeriod();
         order.MarkAsPaid(Guid.NewGuid().ToString());
         order.MarkAsShipped();
-        order.ClearDomainEvents();
 
         // Act
         order.MarkAsDelivered();
@@ -305,7 +265,6 @@ public class OrderTests
         // Assert
         order.Status.ShouldBe(OrderStatus.Delivered);
         order.DeliveredAt.ShouldNotBeNull();
-        order.DomainEvents.ShouldContain(e => e is OrderDeliveredDomainEvent);
     }
 
     #endregion
@@ -317,7 +276,6 @@ public class OrderTests
     {
         // Arrange
         var order = OrderFaker.GenerateWithItems();
-        order.ClearDomainEvents();
         var reason = "Customer requested cancellation";
 
         // Act
@@ -327,54 +285,6 @@ public class OrderTests
         order.Status.ShouldBe(OrderStatus.Cancelled);
         order.CancelledAt.ShouldNotBeNull();
         order.CancellationReason.ShouldBe(reason);
-    }
-
-    [Fact]
-    public void Cancel_DuringGracePeriod_ShouldRaise_OrderCancelledDomainEvent_WithSubmittedStatus()
-    {
-        // Arrange - Order is in Submitted status (grace period)
-        var order = OrderFaker.GenerateWithItems();
-        order.ClearDomainEvents();
-
-        // Act
-        order.Cancel("Changed my mind");
-
-        // Assert
-        var cancelledEvent = order.DomainEvents.OfType<OrderCancelledDomainEvent>().Single();
-        cancelledEvent.PreviousStatus.ShouldBe(OrderStatus.Submitted);
-    }
-
-    [Fact]
-    public void Cancel_AfterGracePeriod_ShouldRaise_OrderCancelledDomainEvent_WithAwaitingValidationStatus()
-    {
-        // Arrange - Order is past grace period
-        var order = OrderFaker.GenerateWithItems();
-        order.ConfirmGracePeriod();
-        order.ClearDomainEvents();
-
-        // Act
-        order.Cancel("Found a better deal");
-
-        // Assert
-        var cancelledEvent = order.DomainEvents.OfType<OrderCancelledDomainEvent>().Single();
-        cancelledEvent.PreviousStatus.ShouldBe(OrderStatus.AwaitingValidation);
-    }
-
-    [Fact]
-    public void Cancel_WhenPaid_ShouldRaise_OrderCancelledDomainEvent_WithPaidStatus()
-    {
-        // Arrange
-        var order = OrderFaker.GenerateWithItems();
-        order.ConfirmGracePeriod();
-        order.MarkAsPaid(Guid.NewGuid().ToString());
-        order.ClearDomainEvents();
-
-        // Act
-        order.Cancel("Out of stock");
-
-        // Assert
-        var cancelledEvent = order.DomainEvents.OfType<OrderCancelledDomainEvent>().Single();
-        cancelledEvent.PreviousStatus.ShouldBe(OrderStatus.Paid);
     }
 
     [Fact]

@@ -1,71 +1,67 @@
 #nullable enable
+using System.Collections.Frozen;
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace NetCommerce.Kernel.Core.Domain;
 
 /// <summary>
-///     Centralized slug generation utility following DRY principle.
-///     Generates URL-friendly slugs from input strings.
+///     Turns a name into the readable part of a URL.
 /// </summary>
 public static partial class SlugGenerator
 {
+    /// <summary>Longer names are cut here, so that every slug fits its database column.</summary>
+    public const int MaxLength = 120;
+
     /// <summary>
-    ///     Generates a URL-friendly slug from the given text.
+    ///     The national romanization of Georgian, without its apostrophes. Without it a Georgian
+    ///     name has no slug at all, and two Georgian categories collide on the empty one.
     /// </summary>
-    /// <param name="text">The text to convert to a slug.</param>
-    /// <returns>A lowercase, hyphenated slug.</returns>
+    private static readonly FrozenDictionary<char, string> Georgian = new Dictionary<char, string>
+    {
+        ['ა'] = "a", ['ბ'] = "b", ['გ'] = "g", ['დ'] = "d", ['ე'] = "e", ['ვ'] = "v", ['ზ'] = "z",
+        ['თ'] = "t", ['ი'] = "i", ['კ'] = "k", ['ლ'] = "l", ['მ'] = "m", ['ნ'] = "n", ['ო'] = "o",
+        ['პ'] = "p", ['ჟ'] = "zh", ['რ'] = "r", ['ს'] = "s", ['ტ'] = "t", ['უ'] = "u", ['ფ'] = "p",
+        ['ქ'] = "k", ['ღ'] = "gh", ['ყ'] = "q", ['შ'] = "sh", ['ჩ'] = "ch", ['ც'] = "ts",
+        ['ძ'] = "dz", ['წ'] = "ts", ['ჭ'] = "ch", ['ხ'] = "kh", ['ჯ'] = "j", ['ჰ'] = "h"
+    }.ToFrozenDictionary();
+
+    /// <summary>
+    ///     Generates a lowercase, hyphenated slug. Georgian letters are romanized and accents are
+    ///     dropped; the result is empty when the text has no letter or digit left.
+    /// </summary>
     public static string Generate(string text)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
 
-        // Convert to lowercase
-        var slug = text.ToLowerInvariant();
-
-        // Replace common special characters with words
-        slug = slug.Replace("&", "and");
-
-        // Remove quotes and apostrophes
-        slug = slug.Replace("'", "")
-            .Replace("\"", "");
-
-        // Replace spaces and underscores with hyphens
-        slug = slug.Replace(" ", "-")
+        var slug = Romanize(text.ToLowerInvariant())
+            .Replace("&", "and")
+            .Replace("'", "")
+            .Replace("\"", "")
+            .Replace(" ", "-")
             .Replace("_", "-");
 
-        // Remove any characters that are not alphanumeric or hyphens
         slug = NonAlphanumericRegex().Replace(slug, "");
-
-        // Replace multiple consecutive hyphens with a single hyphen
         slug = MultipleHyphensRegex().Replace(slug, "-");
 
-        // Trim hyphens from start and end
         slug = slug.Trim('-');
-
-        return slug;
+        return slug.Length <= MaxLength ? slug : slug[..MaxLength].TrimEnd('-');
     }
 
-    /// <summary>
-    ///     Generates a unique slug by appending a suffix if needed.
-    /// </summary>
-    /// <param name="text">The text to convert to a slug.</param>
-    /// <param name="existingSlugs">Collection of already existing slugs to check against.</param>
-    /// <returns>A unique slug.</returns>
-    public static string GenerateUnique(string text, IReadOnlyCollection<string> existingSlugs)
+    private static string Romanize(string text)
     {
-        var baseSlug = Generate(text);
-
-        if (!existingSlugs.Contains(baseSlug))
-            return baseSlug;
-
-        var counter = 1;
-        string uniqueSlug;
-        do
+        var result = new StringBuilder(text.Length);
+        // FormD splits "é" into "e" and its accent, so the accent alone can be left out.
+        foreach (var letter in text.Normalize(NormalizationForm.FormD))
         {
-            uniqueSlug = $"{baseSlug}-{counter}";
-            counter++;
-        } while (existingSlugs.Contains(uniqueSlug));
+            if (Georgian.TryGetValue(letter, out var latin))
+                result.Append(latin);
+            else if (CharUnicodeInfo.GetUnicodeCategory(letter) != UnicodeCategory.NonSpacingMark)
+                result.Append(letter);
+        }
 
-        return uniqueSlug;
+        return result.ToString();
     }
 
     [GeneratedRegex("[^a-z0-9-]")]

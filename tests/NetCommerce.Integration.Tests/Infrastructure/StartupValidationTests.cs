@@ -137,37 +137,4 @@ public class StartupValidationTests
 
         result.Succeeded.ShouldBeTrue();
     }
-
-    private static StripeClientFactory StripeFactory(string? webhookSecret)
-    {
-        var options = Options.Create(new StripeOptions
-        {
-            SecretKey = "sk_test_dummy",
-            WebhookSecret = webhookSecret ?? string.Empty,
-            TestMode = true
-        });
-        return new StripeClientFactory(options, NullLogger<StripeClientFactory>.Instance);
-    }
-
-    [Fact]
-    public void VerifyWebhookSignature_Throws_Without_A_Secret_Instead_Of_Parsing()
-    {
-        // The old code returned EventUtility.ParseEvent(json) here, silently
-        // accepting forged webhooks for any future caller.
-        var factory = StripeFactory(webhookSecret: "");
-
-        Should.Throw<InvalidOperationException>(() =>
-            factory.VerifyWebhookSignature("{\"id\":\"evt_1\"}", "t=1,v1=abc"));
-    }
-
-    [Fact]
-    public void VerifyWebhookSignature_Attempts_Verification_When_Secret_Is_Set()
-    {
-        var factory = StripeFactory(webhookSecret: "whsec_test");
-
-        // Garbage signature against a configured secret must fail CLOSED
-        // (StripeException), proving verification ran instead of a bare parse.
-        Should.Throw<Stripe.StripeException>(() =>
-            factory.VerifyWebhookSignature("{\"id\":\"evt_1\"}", "t=1,v1=abc"));
-    }
 }

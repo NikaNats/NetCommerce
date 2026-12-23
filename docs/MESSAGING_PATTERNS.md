@@ -9,15 +9,11 @@ Wolverine serves as the in-process message bus with PostgreSQL-backed transactio
 ```csharp
 builder.UseWolverineMessaging(opts =>
 {
-    opts.CodeGeneration.TypeLoadMode = TypeLoadMode.Static; // Native AOT
+    opts.CodeGeneration.TypeLoadMode = TypeLoadMode.Static; // handler code is generated and committed
 }, additionalConfig: opts =>
 {
-    // Handler assembly discovery
-    opts.Discovery.IncludeAssembly(typeof(CreateProductCommand).Assembly);   // Catalog
-    opts.Discovery.IncludeAssembly(typeof(ReserveStockCommand).Assembly);    // Inventory
-    opts.Discovery.IncludeAssembly(typeof(CreateOrderCommand).Assembly);     // Ordering
-    opts.Discovery.IncludeAssembly(typeof(RefundPaymentTransactionCommand).Assembly); // Payments
-    opts.Discovery.IncludeAssembly(typeof(CheckDailyReconciliation).Assembly);        // Finance
+    opts.Discovery.IncludeAssembly(typeof(CreateProductCommand).Assembly);   // one line per module
+    // ...
 });
 ```
 
@@ -34,30 +30,24 @@ builder.UseWolverineMessaging(opts =>
 
 ## Integration Events
 
-Integration events flow between bounded contexts via the Wolverine transactional outbox. All events are defined in `src/Domain.Shared/NetCommerce.Domain.Shared/Events/`.
+Modules never reference each other's code. What one module must tell another is a message in
+`src/Domain.Shared/NetCommerce.Domain.Shared/Events/`. A message exists only when something handles it.
 
-### Event Catalog
+Next to the [saga messages](#saga-messages), these cross a module boundary:
 
-| Event | Publisher | Consumers | Payload |
+| Message | From | Handled by | Why |
 |---|---|---|---|
-| `OrderSubmittedIntegrationEvent` | Ordering | Inventory | OrderId, OrderNumber, CustomerId |
-| `OrderGracePeriodConfirmedIntegrationEvent` | Ordering | Inventory | OrderId, OrderNumber, CustomerId, TotalAmount (Money) |
-| `OrderStockConfirmedIntegrationEvent` | Ordering | Payments | OrderId |
-| `OrderPaidIntegrationEvent` | Payments | Inventory, Shipping | OrderId, OrderNumber, TotalAmount (Money) |
-| `OrderPlacedIntegrationEvent` | Ordering | Notifications | OrderId, OrderNumber, CustomerEmail, CustomerName, TotalAmount |
-| `OrderCancelledIntegrationEvent` | Ordering | Inventory | OrderId, Reason, PreviousStatus |
-| `PaymentCompletedIntegrationEvent` | Payments | Finance | ExternalTransactionId, OrderId, Amount (Money) |
-| `StockReservedIntegrationEvent` | Inventory | — | StockId, ProductId, OrderId, Quantity, RemainingAvailable |
-| `StockDeductedIntegrationEvent` | Inventory | — | StockId, ProductId, OrderId, Quantity, NewTotal |
-| `StockReservationReleasedIntegrationEvent` | Inventory | — | StockId, ProductId, OrderId, Quantity, NewAvailable |
-
-### Shipping Events
-
-| Event | Publisher | Consumers | Payload |
-|---|---|---|---|
-| `ShipmentCreatedIntegrationEvent` | Shipping | Ordering | ShipmentId, OrderId, TrackingNumber |
-| `ShipmentCreationFailedEvent` | Shipping | Ordering | OrderId, Reason |
-| `ShipmentDeliveredIntegrationEvent` | Shipping | Ordering | ShipmentId, OrderId |
+| `OrderPlacedIntegrationEvent` | Ordering | Ordering (email) | The customer gets the order confirmation |
+| `OrderReadyForShipping` | Ordering | Shipping | Book the courier for a paid order |
+| `ShipmentCreatedIntegrationEvent` | Shipping | Ordering | The order becomes `Shipped` with its tracking number |
+| `ShipmentCreationFailedEvent` | Shipping | Ordering | The order waits for a person |
+| `ShipmentDeliveredIntegrationEvent` | Shipping | Ordering | The order becomes `Delivered` |
+| `CancelShipmentCommand` | Ordering | Shipping | The order was cancelled after the label was made |
+| `RefundOrderPartCommand` | Ordering | Payments | Return part of the money |
+| `OrderPartRefunded`, `OrderPartRefundFailed` | Payments | Ordering | The result of that refund |
+| `OrderRefundedExternally` | Payments | Ordering | The whole amount was refunded in Stripe's dashboard |
+| `DisputeCreatedForOrder`, `DisputeResolved` | Finance | Ordering | Hold the order while the bank decides |
+| `RestockOrderInventoryCommand`, `RestockRefundedItemsCommand` | Ordering | Inventory | Units go back on sale |
 
 ## Order Fulfillment Saga
 
@@ -202,14 +192,14 @@ CompensationStalledTimeoutMessage
 
 ### NotFound Handlers
 
-The saga defines 11 `NotFound` handlers for messages that arrive after the saga is completed or deleted. These prevent Wolverine from throwing exceptions on late-arriving messages:
+The saga has a `NotFound` handler for every message that can arrive after the saga is completed or deleted. These prevent Wolverine from throwing exceptions on late-arriving messages:
 
 ```csharp
 public static void NotFound(InventoryReserved message, ILogger logger)
     => logger.LogWarning("Late InventoryReserved for completed saga {OrderId}", message.OrderId);
 ```
 
-Handled message types: `InventoryReserved`, `InventoryLocked`, `InventoryReservationFailed`, `PaymentSucceeded`, `PaymentFailed`, `InventoryConfirmed`, `InventoryConfirmationFailed`, all 4 timeout messages.
+A payment that arrives after its order was cancelled is not just logged: `NotFound(PaymentSucceeded)` sends the money back.
 
 ## Stripe Webhook Events
 
@@ -250,16 +240,11 @@ Handlers are static classes with the `[WolverineHandler]` attribute:
 
 ```csharp
 [WolverineHandler]
-public static class OrderSubmittedHandler
+public static class PaymentCompletedDomainEventHandler
 {
-    // Return value becomes a cascading message
-    public static ReserveInventoryCommand Handle(
-        OrderSubmittedIntegrationEvent @event,
-        ILogger logger)
-    {
-        logger.LogInformation("Order submitted: {OrderId}", @event.OrderId);
-        return new ReserveInventoryCommand(@event.OrderId, ...);
-    }
+    // The return value becomes the next message
+    public static PaymentSucceeded Handle(PaymentCompletedDomainEvent domainEvent, ILogger logger)
+        => new(domainEvent.OrderId, ...);
 }
 ```
 
@@ -270,9 +255,8 @@ Handler return values are automatically published via the transactional outbox:
 | Return Type | Behavior |
 |---|---|
 | Single message | Published as one outgoing message |
-| `IEnumerable<object>` | Each item published as separate message |
+| A tuple or `object[]` | Each item is published; `null` items are skipped |
 | `void` / `Task` | No cascading message |
-| `OutgoingMessages` | Explicit control over outgoing messages |
 
 ### Transactional Outbox
 
@@ -318,44 +302,14 @@ Messages that fail after retry exhaustion are routed to the dead letter queue. A
 
 See [OPERATIONS.md](OPERATIONS.md) for DLQ monitoring procedures.
 
-## Module Handler Registry
+## Finding a handler
 
-### Catalog Handlers
+Search for `Handle(<MessageName>` in `src/`. After you add, rename or remove a handler, regenerate the committed handler
+code, or the API will not start:
 
-| Handler | Message | Action |
-|---|---|---|
-| `CreateProductHandler` | `CreateProductCommand` | Create product aggregate |
-| `UpdateProductHandler` | `UpdateProductCommand` | Update product details |
-| `ArchiveProductHandler` | `ArchiveProductCommand` | Soft-delete product |
-| `ProductCacheInvalidationHandler` | Domain events | Evict HybridCache |
-
-### Inventory Handlers
-
-| Handler | Message | Action |
-|---|---|---|
-| `OrderSubmittedHandler` | `OrderSubmittedIntegrationEvent` | Initiate soft reservation |
-| `OrderPaidHandler` | `OrderPaidIntegrationEvent` | Confirm reservations |
-| `OrderCancelledHandler` | `OrderCancelledIntegrationEvent` | Release reservations |
-| `StockCommandHandlers` | `ReserveStockCommand` | Pessimistic lock + reserve |
-| `StockCommandHandlers` | `ConfirmReservationCommand` | Deduct from total |
-| `StockCommandHandlers` | `ReleaseReservationCommand` | Return to available |
-
-### Payments Handlers
-
-| Handler | Message | Action |
-|---|---|---|
-| `ProcessExternalPaymentConfirmationHandler` | `ProcessExternalPaymentConfirmation` | Update transaction status |
-| `RefundPaymentHandler` | `RefundPaymentCommand` | Initiate Stripe refund |
-| `ProcessStripeRefundHandler` | `ProcessStripeRefundWebhook` | Record refund |
-| `ProcessStripeDisputeCreatedHandler` | `ProcessStripeDisputeCreated` | Record dispute |
-| `ProcessStripeDisputeUpdatedHandler` | `ProcessStripeDisputeUpdated` | Update dispute status |
-
-### Finance Handlers
-
-| Handler | Message | Action |
-|---|---|---|
-| `CheckDailyReconciliationHandler` | `CheckDailyReconciliation` | Trigger T+1 reconciliation |
-| `ResolveDiscrepancyHandler` | `ResolveDiscrepancyCommand` | Resolve reconciliation discrepancy |
+```shell
+dotnet run --project src/Api -- codegen write
+```
 
 ## Related Documentation
 

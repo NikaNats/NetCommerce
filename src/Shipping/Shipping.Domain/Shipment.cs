@@ -95,12 +95,6 @@ public sealed class Shipment : AggregateRoot<Guid>
             EstimatedDeliveryDate = estimatedDeliveryDate
         };
 
-        shipment.RaiseDomainEvent(new ShipmentCreatedDomainEvent(
-            shipment.Id,
-            orderId,
-            trackingNumber,
-            courierProvider));
-
         return shipment;
     }
 
@@ -129,8 +123,6 @@ public sealed class Shipment : AggregateRoot<Guid>
 
         Status = ShipmentStatus.InTransit;
         PickedUpAt = DateTime.UtcNow;
-
-        RaiseDomainEvent(new ShipmentPickedUpDomainEvent(Id, OrderId));
     }
 
     public void MarkDelivered()
@@ -140,8 +132,6 @@ public sealed class Shipment : AggregateRoot<Guid>
 
         Status = ShipmentStatus.Delivered;
         DeliveredAt = DateTime.UtcNow;
-
-        RaiseDomainEvent(new ShipmentDeliveredDomainEvent(Id, OrderId, TrackingNumber));
     }
 
     public void MarkFailed(string reason)
@@ -156,8 +146,6 @@ public sealed class Shipment : AggregateRoot<Guid>
 
         Status = ShipmentStatus.Failed;
         FailureReason = reason;
-
-        RaiseDomainEvent(new ShipmentFailedDomainEvent(Id, OrderId, reason));
     }
 
     /// <summary>
@@ -189,8 +177,6 @@ public sealed class Shipment : AggregateRoot<Guid>
         FailureReason = null;
         Status = ShipmentStatus.LabelCreated;
         CreatedAt = DateTime.UtcNow;
-
-        RaiseDomainEvent(new ShipmentCreatedDomainEvent(Id, OrderId, trackingNumber, courierProvider));
     }
 
     /// <summary>
@@ -214,11 +200,6 @@ public sealed class Shipment : AggregateRoot<Guid>
         }
 
         return false;
-    }
-
-    public void UpdateEstimatedDelivery(DateTime newEstimate)
-    {
-        EstimatedDeliveryDate = newEstimate;
     }
 }
 
@@ -244,7 +225,6 @@ public sealed record ShipmentDimensions(
     decimal WidthCm,
     decimal HeightCm)
 {
-    public decimal VolumeCubicCm => LengthCm * WidthCm * HeightCm;
 }
 
 /// <summary>

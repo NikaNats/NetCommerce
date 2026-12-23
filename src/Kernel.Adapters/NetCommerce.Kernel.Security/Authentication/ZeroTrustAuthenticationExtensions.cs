@@ -76,8 +76,6 @@ public static class ZeroTrustAuthenticationExtensions
                     options.IntrospectionEnabled = introspectionEnabled;
                 if (int.TryParse(authSection["IntrospectionCacheSeconds"], out var cacheSeconds))
                     options.IntrospectionCacheSeconds = cacheSeconds;
-                if (bool.TryParse(authSection["TokenExchangeEnabled"], out var tokenExchangeEnabled))
-                    options.TokenExchangeEnabled = tokenExchangeEnabled;
             });
 
         if (configureOptions is not null)
@@ -108,26 +106,17 @@ public static class ZeroTrustAuthenticationExtensions
         services.AddTransient<IClaimsTransformation>(sp =>
             new OidcRoleClaimsTransformation(sp.GetRequiredService<IOptions<AdminSecondFactorOptions>>()));
 
-        // 5. Register HTTP clients for introspection and token exchange
+        // 5. Register the HTTP client for introspection
         services.AddHttpClient("KeycloakIntrospection")
             .ConfigureHttpClient((sp, client) =>
             {
                 client.Timeout = TimeSpan.FromSeconds(10);
             });
 
-        services.AddHttpClient("KeycloakTokenExchange")
-            .ConfigureHttpClient((sp, client) =>
-            {
-                client.Timeout = TimeSpan.FromSeconds(10);
-            });
-
-        // 6. Register token exchange factory for downstream services
-        services.AddSingleton<TokenExchangeHandlerFactory>();
-
-        // 7. Add HttpContextAccessor for token retrieval
+        // 6. Add HttpContextAccessor for token retrieval
         services.AddHttpContextAccessor();
 
-        // 7b. Distributed-cache backing for TokenIntrospectionMiddleware.
+        // 7. Distributed-cache backing for TokenIntrospectionMiddleware.
         // MANDATORY even when introspection is disabled: UseMiddleware resolves
         // InvokeAsync parameters with GetRequiredService and does NOT honor C#
         // optional-parameter defaults, so an unregistered IDistributedCache
@@ -196,25 +185,6 @@ public static class ZeroTrustAuthenticationExtensions
     public static IApplicationBuilder UseZeroTrustMiddleware(this IApplicationBuilder app)
     {
         return app.UseMiddleware<TokenIntrospectionMiddleware>();
-    }
-
-    /// <summary>
-    ///     Configures an HttpClient to use token exchange for downstream service calls.
-    ///     Usage:
-    ///     <code>
-    ///     builder.Services.AddHttpClient("InventoryService")
-    ///         .AddTokenExchange("inventory-service");
-    ///     </code>
-    /// </summary>
-    public static IHttpClientBuilder AddTokenExchange(
-        this IHttpClientBuilder builder,
-        string targetAudience)
-    {
-        return builder.AddHttpMessageHandler(sp =>
-        {
-            var factory = sp.GetRequiredService<TokenExchangeHandlerFactory>();
-            return factory.CreateHandler(targetAudience);
-        });
     }
 }
 

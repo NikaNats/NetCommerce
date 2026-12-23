@@ -33,12 +33,6 @@ public abstract class BaseDbContext : DbContext, IUnitOfWork
     /// </summary>
     public string? CurrentTenantId => _tenantContext.TenantId;
 
-    // ---------------------------------------------------------------
-    // NOTE: SaveChangesAsync override removed
-    // REASON: Audit logic moved to AuditInterceptor & TenantSaveInterceptor
-    // Domain event dispatch handled by Wolverine middleware via transactional outbox
-    // ---------------------------------------------------------------
-
     public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
     {
         await Database.BeginTransactionAsync(cancellationToken);
@@ -76,8 +70,8 @@ public abstract class BaseDbContext : DbContext, IUnitOfWork
         // registered once against FinanceDbContext in the composition root.
         modelBuilder.ApplyConfiguration(new AuditLogConfiguration());
 
-        // Apply Soft Delete & Multi-Tenancy Filters
-        modelBuilder.ApplyKernelGlobalFilters(this);
+        // Keep each tenant's rows apart
+        modelBuilder.ApplyTenantFilters(this);
 
         // Envelopes go to Wolverine's own schema, never to the module's default schema:
         // recovery after a crash only looks there. Wolverine creates and upgrades the tables.

@@ -53,24 +53,11 @@ public sealed class ProcessedWebhookEvent : Entity<Guid>
         };
     }
 
-    public void MarkAsProcessed()
-    {
-        Status = WebhookProcessingStatus.Processed;
-        ProcessedAt = DateTime.UtcNow;
-    }
-
     public void MarkAsFailed(string errorMessage)
     {
         Status = WebhookProcessingStatus.Failed;
         ProcessedAt = DateTime.UtcNow;
         ErrorMessage = errorMessage;
-    }
-
-    public void MarkAsSkipped(string reason)
-    {
-        Status = WebhookProcessingStatus.Skipped;
-        ProcessedAt = DateTime.UtcNow;
-        ErrorMessage = reason;
     }
 }
 

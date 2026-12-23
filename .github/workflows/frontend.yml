@@ -28,6 +28,9 @@ concurrency:
   group: frontend-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   frontend-gate:
     name: Next.js BFF Gate
@@ -37,13 +40,12 @@ jobs:
         working-directory: src/Web/netcommerce-web
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          # Pinned to the major the app is developed against; package.json pins
-          # the exact versions.
-          node-version: '22'
+          # The same major as the production image (src/Web/netcommerce-web/Dockerfile).
+          node-version: '24'
           cache: npm
           cache-dependency-path: src/Web/netcommerce-web/package-lock.json
 
@@ -56,7 +58,7 @@ jobs:
       # as an artifact rather than only appearing in the scrollback.
       - name: Upload gate log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: frontend-gate-log
           path: |

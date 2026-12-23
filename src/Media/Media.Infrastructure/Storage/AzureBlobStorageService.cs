@@ -152,63 +152,11 @@ public sealed class AzureBlobStorageService : IStorageService
         return containerClient.GetBlobClient(key).Uri.ToString();
     }
 
-    public async Task<Result<Stream>> DownloadAsync(string key, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var containerClient = _blobServiceClient.GetBlobContainerClient(_options.ContainerName);
-            var blobClient = containerClient.GetBlobClient(key);
-            var response = await blobClient.DownloadStreamingAsync(cancellationToken: cancellationToken);
-            return Result.Success(response.Value.Content);
-        }
-        catch (RequestFailedException ex) when (ex.Status == 404)
-        {
-            return Result.Failure<Stream>(Error.NotFound("Storage.File.NotFound", $"File not found: {key}"));
-        }
-        catch (Exception ex)
-        {
-            return Result.Failure<Stream>(Error.Failure("Storage.Download.Failed", ex.Message));
-        }
-    }
-
-    public Result<string> GetSignedUrl(string key, TimeSpan expiry)
-    {
-        try
-        {
-            var containerClient = _blobServiceClient.GetBlobContainerClient(_options.ContainerName);
-            var blobClient = containerClient.GetBlobClient(key);
-
-            var sasBuilder = new BlobSasBuilder
-            {
-                BlobContainerName = _options.ContainerName,
-                BlobName = key,
-                Resource = "b",
-                ExpiresOn = DateTimeOffset.UtcNow.Add(expiry)
-            };
-            sasBuilder.SetPermissions(BlobSasPermissions.Read);
-
-            var sasUri = blobClient.GenerateSasUri(sasBuilder);
-            return Result.Success(sasUri.ToString());
-        }
-        catch (Exception ex)
-        {
-            return Result.Failure<string>(Error.Failure("Storage.SignedUrl.Failed", ex.Message));
-        }
-    }
-
     private static string GenerateSafeKey(string folder, string safeFileName)
     {
         var timestamp = DateTime.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var sanitizedFolder = folder.Trim('/').Replace('\\', '/');
         return $"{sanitizedFolder}/{timestamp}/{safeFileName}";
-    }
-
-    private static string SanitizeFileName(string fileName)
-    {
-        var nameOnly = Path.GetFileName(fileName);
-        var invalidChars = Path.GetInvalidFileNameChars();
-        var sanitized = string.Join("_", nameOnly.Split(invalidChars, StringSplitOptions.RemoveEmptyEntries));
-        return sanitized.ToLowerInvariant();
     }
 }
 

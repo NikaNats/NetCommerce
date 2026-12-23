@@ -3,8 +3,7 @@ namespace NetCommerce.Kernel.Security.Authentication;
 
 /// <summary>
 ///     Zero-Trust Authentication configuration options.
-///     Extends basic OIDC options with introspection and token exchange settings.
-///     This is the canonical source - replaces SharedKernel.Infrastructure version.
+///     Extends basic OIDC options with token introspection settings.
 /// </summary>
 public sealed class ZeroTrustAuthOptions
 {
@@ -39,7 +38,7 @@ public sealed class ZeroTrustAuthOptions
 
     /// <summary>
     ///     Gets or sets the client ID for service-to-service authentication.
-    ///     Used for token introspection and token exchange.
+    ///     Used for token introspection.
     /// </summary>
     public string ClientId { get; set; } = "netcommerce-api";
 
@@ -63,12 +62,6 @@ public sealed class ZeroTrustAuthOptions
     ///     Zero-Trust standard: Max 30s for instant ban propagation.
     /// </summary>
     public int IntrospectionCacheSeconds { get; set; } = 30;
-
-    /// <summary>
-    ///     Gets or sets whether token exchange is enabled for downstream services.
-    ///     Implements RFC 8693 for secure service-to-service communication.
-    /// </summary>
-    public bool TokenExchangeEnabled { get; set; } = true;
 
     /// <summary>
     ///     Gets the full realm URL for token endpoints (Keycloak-specific).

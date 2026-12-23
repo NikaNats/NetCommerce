@@ -1,434 +1,97 @@
 # Domain Model
 
-Complete reference for all aggregates, entities, value objects, and domain events across NetCommerce's bounded contexts.
-
-## Catalog Context
-
-### Product (Aggregate Root)
-
-The central aggregate for the product catalog. Manages product lifecycle from draft to published/archived.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `ProductId` | Strongly typed ID |
-| `Title` | `string` | Product display name |
-| `Description` | `string` | Product description |
-| `Slug` | `string` | URL-friendly identifier (auto-generated) |
-| `Sku` | `string` | Stock Keeping Unit |
-| `Price` | `Money` | Current price (amount + currency) |
-| `Status` | `ProductStatus` | `Draft`, `Published`, `Archived` |
-| `CategoryId` | `CategoryId?` | Optional category assignment |
-| `Images` | `List<ProductImage>` | Ordered product images |
-| `TenantId` | `string` | Multi-tenant isolation |
-| `CreatedAt` | `DateTime` | Creation timestamp |
-| `UpdatedAt` | `DateTime?` | Last modification timestamp |
-
-**Behavior:**
-- `Create(title, price, sku, ...)` — factory method, raises `ProductCreatedEvent`
-- `Publish()` — transitions Draft → Published, raises `ProductPublishedEvent`
-- `Archive()` — soft delete, transitions to Archived
-- `UpdatePrice(newPrice)` — price change with domain event
-- `AddImage(imageKey, displayOrder, isPrimary)` — image management
-
-**Domain Events:**
-- `ProductCreatedEvent` — raised when a product is created
-- `ProductPublishedEvent` — triggers cache invalidation
-- `ProductPriceChangedEvent` — triggers dependent updates
-
-**Invariants:**
-- Title must not be empty
-- Price must be positive
-- SKU must be unique within tenant
-- Only Draft products can be published
-- Published products can be archived but not reverted to Draft
-
-### Category (Aggregate Root)
-
-Hierarchical product categorization with parent-child relationships.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `CategoryId` | Strongly typed ID |
-| `Name` | `string` | Category display name |
-| `Slug` | `string` | URL-friendly identifier |
-| `Description` | `string?` | Optional description |
-| `ParentCategoryId` | `CategoryId?` | Parent for hierarchical trees |
-| `DisplayOrder` | `int` | Sorting position |
-
-**Behavior:**
-- `Create(name, parentId?, displayOrder)` — factory method
-- `Update(name, description, displayOrder)` — modification
-- Children retrieved via query (not embedded in aggregate)
-
-### ProductImage (Entity)
-
-Owned entity within the Product aggregate.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `ProductImageId` | Strongly typed ID |
-| `ImageKey` | `string` | Azure Blob storage key |
-| `DisplayOrder` | `int` | Image ordering |
-| `IsPrimary` | `bool` | Primary display image flag |
-
-## Basket Context
-
-### ShoppingBasket (Aggregate Root)
-
-Redis-backed shopping basket with per-user isolation. Not persisted in PostgreSQL.
-
-| Property | Type | Description |
-|---|---|---|
-| `CustomerId` | `string` | User identifier (from JWT claims) |
-| `Items` | `List<BasketItem>` | Basket line items |
-| `CreatedAt` | `DateTime` | Basket creation time |
-| `UpdatedAt` | `DateTime?` | Last modification time |
-
-### BasketItem (Entity)
-
-| Property | Type | Description |
-|---|---|---|
-| `ProductId` | `Guid` | Referenced product |
-| `ProductName` | `string` | Snapshot at add time |
-| `Sku` | `string?` | Product SKU |
-| `Quantity` | `int` | Item count |
-| `UnitPrice` | `decimal` | Price snapshot at add time |
-| `ImageUrl` | `string?` | Product image URL |
-
-**Design Decision:** Basket items capture product title and price at the time of addition (price snapshotting). The order pipeline re-validates prices during the grace period.
-
-## Ordering Context
-
-### Order (Aggregate Root)
-
-The primary order aggregate. Created atomically from basket contents.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `OrderId` | Strongly typed ID |
-| `OrderNumber` | `string` | Human-readable order number |
-| `CustomerId` | `Guid` | Customer who placed the order |
-| `Status` | `OrderStatus` | Current order lifecycle state |
-| `Items` | `List<OrderItem>` | Ordered line items |
-| `TotalAmount` | `Money` | Computed total |
-| `ShippingAddress` | `Address` | Delivery address |
-| `IdempotencyKey` | `Guid` | Duplicate submission prevention |
-| `CreatedAt` | `DateTime` | Order creation time |
-| `CompletedAt` | `DateTime?` | Completion timestamp |
-| `CancelledAt` | `DateTime?` | Cancellation timestamp |
-| `CancellationReason` | `string?` | Reason if cancelled |
-
-**Behavior:**
-- `Create(customerId, items, address, idempotencyKey)` — factory, raises `OrderCreatedEvent`
-- `Cancel(reason)` — cancellation with status check
-- `MarkPaid()` — payment confirmation
-- `MarkCompleted()` — order fulfillment complete
-
-**Status Transitions:**
-```
-Created → Submitted → StockSecured → ProcessingPayment → Paid → Shipped → Completed
-                                                        ↓
-                                                     Cancelled
-```
-
-### OrderItem (Entity)
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `OrderItemId` | Strongly typed ID |
-| `ProductId` | `Guid` | Referenced product |
-| `ProductTitle` | `string` | Title snapshot at order time |
-| `Quantity` | `int` | Ordered quantity |
-| `UnitPrice` | `Money` | Price snapshot at order time |
-| `TotalPrice` | `Money` | Computed: Quantity × UnitPrice |
-
-**Design Decision:** Order items snapshot product title and price at order placement. This prevents retroactive price changes from affecting existing orders.
-
-### OrderFulfillmentSaga (Saga State)
-
-The order fulfillment saga orchestrates the complete order lifecycle across multiple bounded contexts. See [MESSAGING_PATTERNS.md](MESSAGING_PATTERNS.md) for the full state machine.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `Guid` | Saga correlation ID (= OrderId) |
-| `CustomerId` | `Guid` | Customer identifier |
-| `OrderNumber` | `string` | Human-readable order number |
-| `TotalAmount` | `Money` | Order total for payment |
-| `Items` | `List<OrderItemReservation>` | Items with reservation tracking |
-| `State` | `OrderFulfillmentState` | Current saga state (10 values) |
-| `IsInventoryReserved` | `bool` | Reservation tracking flag |
-| `IsInventoryLockedForPayment` | `bool` | Lock tracking flag |
-| `IsPaid` | `bool` | Payment tracking flag |
-| `IsInventoryConfirmed` | `bool` | Confirmation tracking flag |
-| `PaymentTransactionId` | `Guid?` | Stripe payment intent reference |
-| `FailureReason` | `string?` | Cause of failure if applicable |
-| `StartedAt` | `DateTime` | Saga start time |
-| `CompletedAt` | `DateTime?` | Saga completion time |
-
-## Inventory Context
-
-### Stock (Aggregate Root)
-
-Manages available and reserved inventory quantities with pessimistic locking for concurrent access.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `StockId` | Strongly typed ID |
-| `ProductId` | `Guid` | Associated product |
-| `Sku` | `string` | Stock Keeping Unit |
-| `AvailableQuantity` | `int` | Currently available for purchase |
-| `ReservedQuantity` | `int` | Soft-reserved for pending orders |
-| `TotalQuantity` | `int` | Available + Reserved |
-| `LowStockThreshold` | `int` | Alert threshold (default: 10) |
-| `WarehouseLocation` | `string?` | Physical warehouse location |
-| `Version` | `uint` | `xmin` concurrency token |
-
-**Behavior:**
-- `Create(productId, sku, initialQuantity, threshold?)` — factory
-- `Reserve(quantity, orderId)` — soft reservation, decrements available
-- `Lock(reservationId)` — escalate to payment lock
-- `Confirm(reservationId)` — deduct from total (permanent)
-- `Release(reservationId)` — return to available pool
-- `AdjustQuantity(delta, reason)` — manual stock adjustment
-
-**Invariants:**
-- Available quantity never goes negative
-- Reserved quantity never exceeds total
-- Reservations are idempotent per orderId
-
-### StockReservation (Entity)
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `StockReservationId` | Strongly typed ID |
-| `StockId` | `StockId` | Parent stock |
-| `OrderId` | `Guid` | Reserving order |
-| `Quantity` | `int` | Reserved amount |
-| `Status` | `ReservationStatus` | `Active`, `PendingPayment`, `Confirmed`, `Released`, `Expired` |
-| `CreatedAt` | `DateTime` | Reservation time |
-| `ExpiresAt` | `DateTime` | Auto-expiry deadline |
-
-**Reservation Lifecycle:**
-```
-Active → PendingPayment → Confirmed (permanent deduction)
-  ↓           ↓
-Released    Released (on payment failure)
-  ↓
-Expired (by ReservationCleanupJob)
-```
-
-See [INVENTORY_PATTERNS.md](INVENTORY_PATTERNS.md) for the detailed reservation pattern.
-
-## Payments Context
-
-### PaymentTransaction (Aggregate Root)
-
-Tracks the lifecycle of one payment at its provider.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `PaymentTransactionId` | Strongly typed ID |
-| `OrderId` | `Guid` | Associated order |
-| `ExternalTransactionId` | `string?` | Stripe PaymentIntent ID |
-| `Amount` | `Money` | Payment amount |
-| `Status` | `PaymentStatus` | `Pending`, `Processing`, `Completed`, `Failed`, `Refunded`, `OutcomeUnknown` (the provider's answer was lost) |
-| `RefundedAmount` | `decimal` | Money already returned |
-| `Refunds` | `PaymentRefund[]` | Partial refunds: `Requested`, `Succeeded` or `Failed` |
-| `RedirectUrl` | `string?` | The provider's own payment page, when it has one |
-| `CreatedAt` | `DateTime` | Transaction creation time |
-| `CompletedAt` | `DateTime?` | Settlement time |
-| `FailureReason` | `string?` | Error details if failed |
-
-### ProcessedWebhookEvent (Entity)
-
-Idempotency store for Stripe webhook deduplication.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `Guid` | Database ID |
-| `StripeEventId` | `string` | Stripe event identifier |
-| `EventType` | `string` | Stripe event type |
-| `PaymentIntentId` | `string?` | Associated payment intent |
-| `ProcessedAt` | `DateTime` | Processing timestamp |
-| `Status` | `WebhookProcessingStatus` | `Claimed`, `Processed`, `Failed` |
-
-## Shipping Context
-
-### Shipment (Aggregate Root)
-
-Tracks shipment lifecycle from creation to delivery.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `ShipmentId` | Strongly typed ID |
-| `OrderId` | `Guid` | Associated order |
-| `TrackingNumber` | `string?` | Courier tracking number |
-| `CourierName` | `string` | Shipping courier |
-| `Status` | `ShipmentStatus` | `Created`, `Shipped`, `InTransit`, `Delivered`, `Failed` |
-| `ShippingAddress` | `Address` | Delivery destination |
-| `Items` | `List<ShipmentItem>` | Shipped items |
-| `EstimatedDelivery` | `DateTime?` | Estimated delivery date |
-| `ActualDelivery` | `DateTime?` | Actual delivery date |
-
-**Design Decision:** The Shipping context uses an Adapter Pattern for courier integrations, allowing pluggable courier implementations.
-
-## Finance Context
-
-### FinancialAuditEntry (Aggregate Root)
-
-Immutable audit trail for all financial operations.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `FinancialAuditEntryId` | Strongly typed ID |
-| `TransactionId` | `string` | External transaction reference |
-| `OrderId` | `Guid?` | Associated order |
-| `EventType` | `string` | `PaymentReceived`, `RefundIssued`, `DisputeCreated`, etc. |
-| `Amount` | `Money` | Transaction amount |
-| `Direction` | `TransactionDirection` | `Credit` or `Debit` |
-| `Timestamp` | `DateTime` | Event timestamp |
-| `Source` | `string` | Event source (`Stripe`, `Internal`, etc.) |
-| `Metadata` | `Dictionary<string, string>` | Additional context |
-
-### ReconciliationSession (Aggregate Root)
-
-T+1 daily reconciliation run comparing internal records against external PSP ledger.
-
-| Property | Type | Description |
-|---|---|---|
-| `Id` | `ReconciliationSessionId` | Strongly typed ID |
-| `Date` | `DateTime` | Reconciliation date |
-| `Status` | `ReconciliationStatus` | `Pending`, `InProgress`, `Completed`, `Failed` |
-| `InternalTransactionCount` | `int` | Internal record count |
-| `ExternalTransactionCount` | `int` | PSP record count |
-| `MatchedCount` | `int` | Matched transactions |
-| `Discrepancies` | `List<ReconciliationDiscrepancy>` | Found discrepancies |
-| `CompletedAt` | `DateTime?` | Completion timestamp |
-
-**Discrepancy Types:**
-- `MissingExternal` — internal record exists but no PSP record
-- `MissingInternal` — PSP record exists but no internal record (ghost charge)
-- `AmountMismatch` — amounts differ beyond $0.01 tolerance
-
-See [FINANCIAL_INTEGRITY_MATRIX.md](FINANCIAL_INTEGRITY_MATRIX.md) for the reconciliation algorithm.
-
-## Shared Value Objects
-
-### Money
-
-The primary monetary value object. Default currency is **GEL** (Georgian Lari).
-
-```csharp
-public sealed class Money : ValueObject
-{
-    public decimal Amount { get; }
-    public string Currency { get; }  // ISO 4217 code
-
-    public static Money Create(decimal amount, string currency = "GEL");
-    public Money Add(Money other);       // same currency only
-    public Money Subtract(Money other);  // same currency only
-    public Money Multiply(int factor);
-}
-```
-
-**Invariants:**
-- Currency codes are 3-letter ISO 4217
-- Cross-currency arithmetic throws `InvalidOperationException`
-- Monetary amounts use `decimal` for precision
-
-### Address
-
-Postal address value object used by Ordering and Shipping contexts.
-
-### Strongly Typed ID Pattern
-
-All entity identifiers use `IStronglyTypedId<T>`:
-
-```csharp
-public interface IStronglyTypedId<TSelf> : IParsable<TSelf>
-    where TSelf : struct
-{
-    Guid Value { get; }
-    static abstract TSelf Create(Guid value);
-}
-```
-
-Implementations are `readonly record struct` with automatic:
-- EF Core value converter registration (via `StronglyTypedIdConvention`)
-- JSON serialization (via `StronglyTypedIdJsonConverterFactory`)
-
-**All Strongly Typed IDs:**
-
-| Context | ID Type |
+The aggregates, what each one protects, and where to find it. Properties are not listed here: the classes are short and
+the code is always right.
+
+Every aggregate derives from `AggregateRoot<Guid>`. Setters are private, so state changes only through the methods below,
+and PostgreSQL's `xmin` column stops two writers from overwriting each other.
+
+## Catalog
+
+**`Product`** (`src/Catalog/Domain/Products`): `Draft` → `Published` → `Archived`.
+
+- Name, SKU and a price above zero are required. The SKU is unique.
+- The address (`Slug`) is made from the name and the SKU. Georgian letters are romanized, so two products with the same
+  name still get different addresses.
+- `VendorId` is the owner. A product without one belongs to the shop.
+- A product is archived, never deleted: old orders still point to it.
+
+**`Category`**: a tree through `ParentCategoryId`. Its slug is unique, and a name without any letter or digit is refused.
+
+## Basket
+
+**`ShoppingBasket`** lives in Redis, one per customer. Name, price and photo always come from the catalog
+(`BasketPricer`), never from the request.
+
+## Ordering
+
+**`Order`** (`src/Ordering/Ordering.Domain/Orders`):
+
+`Submitted` → `AwaitingValidation` → `StockConfirmed` → `Paid` → `Shipped` → `Delivered`, with `Cancelled` and `OnHold`
+beside them.
+
+- Items keep the title, price, tax and weight of the moment of the order.
+- `IdempotencyKey` is unique per customer, so pressing the button twice makes one order.
+- `RequestPartialRefund` never returns more units or money than were bought.
+- `ErasePersonalData` works only on closed orders.
+
+The steps between `Submitted` and `Paid` are led by `OrderFulfillmentSaga`, see [Messaging Patterns](MESSAGING_PATTERNS.md).
+
+## Inventory
+
+**`Stock`** (`src/Inventory/Inventory.Domain/Stock`): one per product.
+
+- Available = quantity − units held by active and pending-payment reservations. It never goes below zero.
+- A reservation goes `Active` → `PendingPayment` → `Confirmed`, or ends as `Released` or `Expired`. Only a confirmation
+  lowers the quantity. `Restocked` means that refunded units came back.
+
+See [Inventory Patterns](INVENTORY_PATTERNS.md) for the locking.
+
+## Payments
+
+**`PaymentTransaction`** (`src/Payments/Payments.Domain/Transactions`): `Pending` → `Processing` → `Completed`, `Failed`
+or `Refunded`.
+
+- `OutcomeUnknown` means that the provider did not answer. Nobody is charged or refunded on a guess: the real outcome is
+  looked up later.
+- Refunds together never exceed the paid amount.
+
+## Shipping
+
+**`Shipment`** (`src/Shipping/Shipping.Domain`): `LabelCreated` → `InTransit` → `Delivered`, or `Failed` / `Cancelled`.
+One per order.
+
+## Finance
+
+- **`FinancialAuditEntry`**: refunds, disputes and alerts. Entries are only added, never changed.
+- **`ReconciliationSession`**: one daily comparison of the shop's payments with the provider's, with its discrepancies.
+- **`ProcessedWebhookEvent`**: remembers which Stripe events were handled, so each one counts once.
+
+## Shared types
+
+| Type | Rule |
 |---|---|
-| Catalog | `ProductId`, `CategoryId`, `ProductImageId` |
-| Ordering | `OrderId`, `OrderItemId` |
-| Inventory | `StockId`, `StockReservationId` |
-| Payments | `PaymentTransactionId` |
-| Shipping | `ShipmentId` |
-| Finance | `FinancialAuditEntryId`, `ReconciliationSessionId` |
+| `Money` | An amount and an ISO 4217 currency, `GEL` by default. Different currencies cannot be added |
+| `MoneyRounding` | The only place that rounds money: two decimals, half away from zero |
+| `PriceBreakdown` | List price, discounts and tax of one order line |
+| `Result<T>`, `Error` | Expected failures are returned, not thrown. An `Error` carries its HTTP status |
 
-## Entity Base Classes
+## Domain events
 
-### Entity&lt;TId&gt;
+An event exists only when something listens to it.
 
-```csharp
-public abstract class Entity<TId> : IEquatable<Entity<TId>>
-    where TId : struct
-{
-    public TId Id { get; protected set; }
-    // Equality by ID
-}
-```
+| Event | Listener |
+|---|---|
+| `ProductUpdatedDomainEvent`, `ProductPriceChangedDomainEvent`, `ProductImagesChangedDomainEvent`, `ProductPublishedDomainEvent`, `ProductArchivedDomainEvent` | Catalog clears the cached product |
+| `PaymentCompletedDomainEvent` | Payments tells the saga that the order is paid |
+| `PaymentFailedDomainEvent` | Payments tells the saga that the payment failed |
 
-### AggregateRoot&lt;TId&gt;
-
-```csharp
-public abstract class AggregateRoot<TId> : Entity<TId>
-    where TId : struct
-{
-    private readonly List<IDomainEvent> _domainEvents = [];
-
-    protected void RaiseDomainEvent(IDomainEvent domainEvent);
-    public IReadOnlyCollection<IDomainEvent> DomainEvents { get; }
-    public void ClearDomainEvents();
-}
-```
-
-### ValueObject
-
-```csharp
-public abstract class ValueObject : IEquatable<ValueObject>
-{
-    protected abstract IEnumerable<object> GetEqualityComponents();
-    // Structural equality
-}
-```
-
-## Domain Event Catalog
-
-### Catalog Domain Events
-
-| Event | Raised By | Trigger |
-|---|---|---|
-| `ProductCreatedEvent` | `Product.Create()` | Product creation |
-| `ProductPublishedEvent` | `Product.Publish()` | Publication |
-| `ProductPriceChangedEvent` | `Product.UpdatePrice()` | Price change |
-
-### Ordering Domain Events
-
-| Event | Raised By | Trigger |
-|---|---|---|
-| `OrderCreatedEvent` | `Order.Create()` | Order placement |
-| `OrderCancelledEvent` | `Order.Cancel()` | Cancellation |
-
-### Integration Events (Cross-Module)
-
-See [MESSAGING_PATTERNS.md](MESSAGING_PATTERNS.md) for the complete integration event catalog.
+> [!NOTE]
+> The kernel can map strongly typed ids (`IStronglyTypedId<T>`), and the [project constitution](../.specify/memory/constitution.md)
+> asks for them, but the entities use plain `Guid` today.
 
 ## Related Documentation
 
-- [Architecture](ARCHITECTURE.md) — module structure and design principles
-- [Messaging Patterns](MESSAGING_PATTERNS.md) — event-driven communication
-- [Inventory Patterns](INVENTORY_PATTERNS.md) — reservation lifecycle
-- [Financial Integrity](FINANCIAL_INTEGRITY_MATRIX.md) — audit and reconciliation
+- [Architecture](ARCHITECTURE.md)
+- [Messaging Patterns](MESSAGING_PATTERNS.md)
+- [Financial Integrity](FINANCIAL_INTEGRITY_MATRIX.md)

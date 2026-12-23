@@ -17,8 +17,8 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var a = Math.Round(NextPositiveInt() / 100.0m, 2);
-            var b = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var a = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
+            var b = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             if (a <= 0 || b <= 0) continue;
             var result1 = Money.Create(a).Add(Money.Create(b));
             var result2 = Money.Create(b).Add(Money.Create(a));
@@ -31,9 +31,9 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var a = Math.Round(NextPositiveInt() / 100.0m, 2);
-            var b = Math.Round(NextPositiveInt() / 100.0m, 2);
-            var c = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var a = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
+            var b = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
+            var c = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             if (a <= 0 || b <= 0 || c <= 0) continue;
             var result1 = Money.Create(a).Add(Money.Create(b)).Add(Money.Create(c));
             var result2 = Money.Create(a).Add(Money.Create(b).Add(Money.Create(c)));
@@ -46,7 +46,7 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var amount = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var amount = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             if (amount <= 0) continue;
             var result = Money.Create(amount).Add(Money.Zero());
             Assert.True(result.Amount == amount);
@@ -58,8 +58,8 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var a = Math.Round(NextPositiveInt() / 100.0m, 2);
-            var b = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var a = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
+            var b = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             if (a <= 0 || b <= 0) continue;
             var larger = Math.Max(a, b);
             var smaller = Math.Min(a, b);
@@ -74,8 +74,8 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var a = Math.Round(NextPositiveInt() / 100.0m, 2);
-            var b = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var a = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
+            var b = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             var quantity = (int)Math.Max(1, Math.Min((int)NextByte(), 100));
             if (a <= 0 || b <= 0) continue;
             var sumThenMultiply = Money.Create(a).Add(Money.Create(b)).Multiply(quantity);
@@ -89,7 +89,7 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var amount = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var amount = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             if (amount <= 0) continue;
             Assert.True(Money.Create(amount).Multiply(1).Amount == amount);
         }
@@ -100,7 +100,7 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var amount = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var amount = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             if (amount <= 0) continue;
             Assert.True(Money.Create(amount).Multiply(0).Amount == 0m);
         }
@@ -111,9 +111,9 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 100; i++)
         {
-            var p1 = Math.Round(NextPositiveInt() / 100.0m, 2);
-            var p2 = Math.Round(NextPositiveInt() / 100.0m, 2);
-            var p3 = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var p1 = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
+            var p2 = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
+            var p3 = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             var q1 = (int)Math.Max(1, Math.Min((int)NextByte(), 20));
             var q2 = (int)Math.Max(1, Math.Min((int)NextByte(), 20));
             var q3 = (int)Math.Max(1, Math.Min((int)NextByte(), 20));
@@ -131,7 +131,7 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var baseAmount = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var baseAmount = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             var discountRate = Math.Min(NextByte(), (byte)50) / 100.0m;
             var taxRate = NextByte() / 10000.0m;
             if (baseAmount <= 0) continue;
@@ -140,9 +140,9 @@ public class CrossCurrencyPropertyTests
             var afterDiscount = basePrice.Subtract(discountAmount);
             var taxAmount = afterDiscount.Multiply(taxRate);
             var finalPrice = afterDiscount.Add(taxAmount);
-            var expectedDiscountAmount = Math.Round(baseAmount * discountRate, 2);
+            var expectedDiscountAmount = Math.Round(baseAmount * discountRate, 2, MidpointRounding.AwayFromZero);
             var expectedAfterDiscount = baseAmount - expectedDiscountAmount;
-            var expectedTax = Math.Round(expectedAfterDiscount * taxRate, 2);
+            var expectedTax = Math.Round(expectedAfterDiscount * taxRate, 2, MidpointRounding.AwayFromZero);
             var expectedFinal = expectedAfterDiscount + expectedTax;
             Assert.True(finalPrice.Amount == expectedFinal);
         }
@@ -153,7 +153,7 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var amount = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var amount = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             if (amount <= 0) continue;
             var money = Money.Create(amount);
             var subunits = money.ToSubunits();
@@ -167,7 +167,7 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var amount = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var amount = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             if (amount <= 0) continue;
             var subunits = Money.Create(amount).ToSubunits();
             Assert.True(subunits == Math.Floor((double)subunits));
@@ -195,8 +195,8 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 200; i++)
         {
-            var a = Math.Round(NextPositiveInt() / 100.0m, 2);
-            var b = Math.Round(NextPositiveInt() / 100.0m, 2);
+            var a = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
+            var b = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
             if (a <= 0 || b <= 0) continue;
             var sum = Money.Create(a).Add(Money.Create(b));
             var product = Money.Create(a).Multiply(2);
@@ -212,7 +212,7 @@ public class CrossCurrencyPropertyTests
             var rawAmount = NextPositiveInt() / 1000m;
             if (rawAmount <= 0) continue;
             var money = Money.Create(rawAmount);
-            var roundedAmount = Math.Round(rawAmount, 2);
+            var roundedAmount = Math.Round(rawAmount, 2, MidpointRounding.AwayFromZero);
             Assert.True(money.Amount == roundedAmount);
         }
     }
@@ -243,12 +243,12 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 100; i++)
         {
-            var amount = Math.Max(1.00m, Math.Round(NextPositiveInt() / 100.0m, 2));
-            var exchangeRate = Math.Max(0.50m, Math.Round(NextPositiveInt() / 100.0m, 2));
+            var amount = Math.Max(1.00m, Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero));
+            var exchangeRate = Math.Max(0.50m, Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero));
             var originalMoney = Money.Create(amount, "USD");
-            var convertedAmount = Math.Round(originalMoney.Amount * exchangeRate, 2);
+            var convertedAmount = Math.Round(originalMoney.Amount * exchangeRate, 2, MidpointRounding.AwayFromZero);
             var convertedMoney = Money.Create(convertedAmount, "GEL");
-            var backConvertedAmount = Math.Round(convertedMoney.Amount / exchangeRate, 2);
+            var backConvertedAmount = Math.Round(convertedMoney.Amount / exchangeRate, 2, MidpointRounding.AwayFromZero);
             var backConverted = Money.Create(backConvertedAmount, "USD");
             var difference = Math.Abs(originalMoney.Amount - backConverted.Amount);
             Assert.True(difference <= 0.02m);
@@ -260,15 +260,15 @@ public class CrossCurrencyPropertyTests
     {
         for (int i = 0; i < 100; i++)
         {
-            var a = Math.Round(NextPositiveInt() / 100.0m, 2);
-            var b = Math.Round(NextPositiveInt() / 100.0m, 2);
-            var rate = Math.Max(0.01m, Math.Round(NextPositiveInt() / 100.0m, 2));
+            var a = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
+            var b = Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero);
+            var rate = Math.Max(0.01m, Math.Round(NextPositiveInt() / 100.0m, 2, MidpointRounding.AwayFromZero));
             if (a <= 0 || b <= 0 || rate <= 0) continue;
-            var convertedA = Money.Create(Math.Round(a * rate, 2), "GEL");
-            var convertedB = Money.Create(Math.Round(b * rate, 2), "GEL");
+            var convertedA = Money.Create(Math.Round(a * rate, 2, MidpointRounding.AwayFromZero), "GEL");
+            var convertedB = Money.Create(Math.Round(b * rate, 2, MidpointRounding.AwayFromZero), "GEL");
             var sumOfConverted = convertedA.Add(convertedB);
             var sum = Money.Create(a, "USD").Add(Money.Create(b, "USD"));
-            var convertedSum = Money.Create(Math.Round(sum.Amount * rate, 2), "GEL");
+            var convertedSum = Money.Create(Math.Round(sum.Amount * rate, 2, MidpointRounding.AwayFromZero), "GEL");
             var difference = Math.Abs(sumOfConverted.Amount - convertedSum.Amount);
             Assert.True(difference <= 0.01m);
         }

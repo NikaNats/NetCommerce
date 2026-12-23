@@ -23,6 +23,10 @@ public static class CreateCategoryHandler
     {
         var slug = SlugGenerator.Generate(command.Name);
 
+        if (slug.Length == 0)
+            return Result.Failure<Guid>(
+                Error.Validation("The category name must contain Georgian or Latin letters or digits."));
+
         // Check if category with same slug already exists
         var existingBySlug = await db.Categories
             .AnyAsync(c => c.Slug == slug, cancellationToken);
@@ -78,6 +82,10 @@ public static class UpdateCategoryHandler
         // enforces slug uniqueness but update did not, so a rename collision
         // surfaced as a database error (500) instead of a conflict.
         var slug = SlugGenerator.Generate(command.Name);
+        if (slug.Length == 0)
+            return Result.Failure(
+                Error.Validation("The category name must contain Georgian or Latin letters or digits."));
+
         var slugTaken = await db.Categories
             .AnyAsync(c => c.Slug == slug && c.Id != command.CategoryId, cancellationToken);
         if (slugTaken)
@@ -130,27 +138,3 @@ public static class DeleteCategoryHandler
     }
 }
 
-/// <summary>
-///     Wolverine handler for SetCategoryActiveCommand.
-/// </summary>
-[WolverineHandler]
-public static class SetCategoryActiveHandler
-{
-    public static async Task<Result> HandleAsync(
-        SetCategoryActiveCommand command,
-        CatalogDbContext db,
-        CancellationToken cancellationToken)
-    {
-        var category = await db.Categories.FindAsync([command.CategoryId], cancellationToken);
-
-        if (category is null)
-            return Result.Failure(Error.NotFound("Category", command.CategoryId));
-
-        if (command.IsActive)
-            category.Activate();
-        else
-            category.Deactivate();
-
-        return Result.Success();
-    }
-}

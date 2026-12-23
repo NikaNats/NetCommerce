@@ -49,15 +49,8 @@ public class ReservationCleanupJobTests : IDisposable
         var mockMessageBus = Substitute.For<Wolverine.IMessageBus>();
         services.AddSingleton(mockMessageBus);
 
-        // Register domain event dispatcher
-        services.AddSingleton<NetCommerce.Kernel.Application.IDomainEventDispatcher>(
-            sp => new NetCommerce.Kernel.Wolverine.WolverineEventDispatcher(
-                sp.GetRequiredService<Wolverine.IMessageBus>()));
-
         // Register interceptors
         services.AddScoped<NetCommerce.Kernel.EfCore.Persistence.TenantSaveInterceptor>();
-        services.AddScoped<NetCommerce.Kernel.EfCore.Persistence.AuditInterceptor>();
-        services.AddScoped<NetCommerce.Kernel.EfCore.Persistence.DomainEventDispatchInterceptor>();
 
         // Register DbContext with interceptors
         services.AddDbContext<InventoryDbContext>((sp, options) =>
@@ -65,10 +58,8 @@ public class ReservationCleanupJobTests : IDisposable
             options.UseSqlite(_connection);
 
             var tenantInterceptor = sp.GetRequiredService<NetCommerce.Kernel.EfCore.Persistence.TenantSaveInterceptor>();
-            var auditInterceptor = sp.GetRequiredService<NetCommerce.Kernel.EfCore.Persistence.AuditInterceptor>();
-            var domainInterceptor = sp.GetRequiredService<NetCommerce.Kernel.EfCore.Persistence.DomainEventDispatchInterceptor>();
 
-            options.AddInterceptors(tenantInterceptor, auditInterceptor, domainInterceptor);
+            options.AddInterceptors(tenantInterceptor);
         });
 
         return services.BuildServiceProvider();

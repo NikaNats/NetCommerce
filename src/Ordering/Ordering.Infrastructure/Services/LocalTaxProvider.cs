@@ -1,5 +1,6 @@
 #region
 
+using NetCommerce.Domain.Shared;
 using NetCommerce.Ordering.Domain.Orders;
 
 #endregion
@@ -62,7 +63,7 @@ public sealed class LocalTaxProvider : ITaxProvider
             adjustedRate *= adjustment;
 
         // The amount already contains the tax: 118 at 18% is 100 + 18.
-        decimal taxAmount = Math.Round(amount * adjustedRate / (1 + adjustedRate), 2);
+        decimal taxAmount = MoneyRounding.Round(amount * adjustedRate / (1 + adjustedRate));
 
         string taxType = DetermineTaxType(countryCode);
         var result = new TaxCalculationResult(

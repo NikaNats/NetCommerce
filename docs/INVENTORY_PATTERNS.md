@@ -78,19 +78,20 @@ Confirmed and expired reservations do not affect availability. Confirmed reserva
 
 ### Operations
 
-| Method | Description | Domain Event |
-|---|---|---|
-| `Reserve(orderId, qty)` | Create soft reservation | `StockReservedDomainEvent`, optionally `LowStockAlertDomainEvent` |
-| `LockReservationForPayment(id)` | Promote to PendingPayment | — |
-| `ConfirmReservation(id)` | Confirm and deduct stock | `StockDeductedDomainEvent` |
-| `ReleaseReservation(id)` | Release back to pool | `StockReleasedDomainEvent` |
-| `AddStock(qty)` | Increase total stock | `StockAddedDomainEvent` |
-| `RemoveStock(qty, reason)` | Decrease stock (adjustments) | `StockRemovedDomainEvent` |
-| `CleanupExpiredReservations()` | Expire stale Active reservations | `ReservationExpiredDomainEvent` |
+| Method | Description |
+|---|---|
+| `Reserve(orderId, qty)` | Create a soft reservation |
+| `LockReservationForPayment(id)` | Promote to `PendingPayment` |
+| `ConfirmReservation(id)` | Confirm and deduct the stock |
+| `ReleaseReservation(id)` | Release back to the pool |
+| `RestockConfirmedReservation(...)` | Put refunded units back on sale |
+| `AddStock(qty)`, `RemoveStock(qty)` | Change the total. The handler logs who asked for how much, and why |
+| `CleanupExpiredReservations()` | Expire stale `Active` reservations |
 
-### Low Stock Alert
+### Low Stock
 
-When available quantity drops to or below `LowStockThreshold` after a reservation, a `LowStockAlertDomainEvent` is raised.
+A product is low on stock when its available quantity is at or below `LowStockThreshold`. Admins see the list in `/admin`
+(`GET /api/v1/inventory/low-stock`).
 
 ## Concurrency Control
 
@@ -255,38 +256,19 @@ Tests inject a `FakeTimeProvider` to control time advancement without real delay
 The `OrderFulfillmentSaga` coordinates inventory operations:
 
 ```
-OrderCreated
-  → ReserveInventoryCommand (saga → inventory handler)
-    → InventoryReserved / InventoryReservationFailed (response → saga)
-
-InventoryReserved
-  → LockInventoryCommand (saga → inventory handler)
-    → InventoryLocked / InventoryLockFailed (response → saga)
-
+Order placed
+  → ReserveInventoryCommand            → InventoryReserved / InventoryReservationFailed
+Grace period over
+  → LockInventoryForPaymentCommand     → InventoryLocked / InventoryReservationFailed
 PaymentSucceeded
-  → ConfirmInventoryCommand (saga → inventory handler)
-    → InventoryConfirmed (response → saga)
-
-OrderCancelled / PaymentFailed
-  → ReleaseInventoryCommand (saga → inventory handler)
-    → InventoryReleased (response → saga)
+  → ConfirmInventoryCommand            → InventoryConfirmed / InventoryConfirmationFailed
+Order cancelled, or PaymentFailed
+  → ReleaseInventoryReservationCommand
 ```
 
 ### Compensation
 
-If payment fails after inventory is reserved, the saga publishes `ReleaseInventoryCommand` to return the reserved quantities to the available pool.
-
-## Domain Events
-
-| Event | Trigger | Description |
-|---|---|---|
-| `StockReservedDomainEvent` | `Reserve()` | Reservation created |
-| `LowStockAlertDomainEvent` | `Reserve()` if below threshold | Available stock critically low |
-| `StockDeductedDomainEvent` | `ConfirmReservation()` | Actual stock reduced |
-| `StockReleasedDomainEvent` | `ReleaseReservation()` | Reservation released |
-| `StockAddedDomainEvent` | `AddStock()` | Inventory received |
-| `StockRemovedDomainEvent` | `RemoveStock()` | Manual adjustment |
-| `ReservationExpiredDomainEvent` | `CleanupExpiredReservations()` | TTL elapsed |
+If payment fails after inventory is reserved, the saga sends `ReleaseInventoryReservationCommand` to return the reserved quantities to the available pool.
 
 ## Monitoring
 

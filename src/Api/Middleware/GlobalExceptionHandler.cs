@@ -29,20 +29,22 @@ public sealed class GlobalExceptionHandler(
         // conflict (409), verified under burst load: concurrent reserves lose xmin races and
         // must surface as conflicts, not internal errors. Base DbUpdateException stays 500
         // deliberately: unique/FK violations can mask real integrity bugs and must stay loud.
-        var (statusCode, errorCode) = exception switch
+        var (statusCode, errorCode, title) = exception switch
         {
-            ValidationException => (StatusCodes.Status400BadRequest, "VALIDATION_FAILED"),
+            ValidationException => (StatusCodes.Status400BadRequest, "VALIDATION_FAILED", "Validation Failed"),
             // ArgumentException/ArgumentOutOfRangeException are how domain and
             // application guards reject invalid caller input throughout this
             // codebase (e.g. BasketPricer quantity, Money invariants). Without
             // this arm they surfaced as HTTP 500 for a client error.
-            ArgumentException => (StatusCodes.Status400BadRequest, "VALIDATION_FAILED"),
-            UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "UNAUTHORIZED"),
-            KeyNotFoundException => (StatusCodes.Status404NotFound, "RESOURCE_NOT_FOUND"),
-            DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "CONCURRENCY_CONFLICT"),
-            InvalidOperationException => (StatusCodes.Status409Conflict, "BUSINESS_RULE_VIOLATION"),
-            OperationCanceledException => (StatusCodes.Status408RequestTimeout, "REQUEST_TIMEOUT"),
-            _ => (StatusCodes.Status500InternalServerError, "INTERNAL_SERVER_ERROR")
+            ArgumentException => (StatusCodes.Status400BadRequest, "VALIDATION_FAILED", "Validation Failed"),
+            UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "UNAUTHORIZED", "Unauthorized Access"),
+            KeyNotFoundException => (StatusCodes.Status404NotFound, "RESOURCE_NOT_FOUND", "Resource Not Found"),
+            DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "CONCURRENCY_CONFLICT", "Concurrency Conflict"),
+            InvalidOperationException => (StatusCodes.Status409Conflict, "BUSINESS_RULE_VIOLATION", "Business Rule Violation"),
+            // Kestrel's own refusals: a body over the limit (413), a broken request (400).
+            BadHttpRequestException bad => (bad.StatusCode, "BAD_REQUEST", "Bad Request"),
+            OperationCanceledException => (StatusCodes.Status408RequestTimeout, "REQUEST_TIMEOUT", "Request Timeout"),
+            _ => (StatusCodes.Status500InternalServerError, "INTERNAL_SERVER_ERROR", "Internal Server Error")
         };
 
         // InvalidOperationException, ArgumentException and the like are thrown by our own rules
@@ -84,9 +86,9 @@ public sealed class GlobalExceptionHandler(
             problemDetails = new ValidationProblemDetails(errors)
             {
                 Status = statusCode,
-                Title = "Validation Failed",
+                Title = title,
                 Detail = "One or more validation errors occurred.",
-                Type = uriGenerator.GenerateTypeUri("VALIDATION_FAILED")
+                Type = uriGenerator.GenerateTypeUri(errorCode)
             };
         }
         else
@@ -94,7 +96,7 @@ public sealed class GlobalExceptionHandler(
             problemDetails = new ProblemDetails
             {
                 Status = statusCode,
-                Title = GetTitle(exception),
+                Title = title,
                 // 4. Absolute Sanitization (Best Practice #5)
                 Detail = showMessage ? exception.Message : GetGeneralDetail(statusCode),
                 Type = uriGenerator.GenerateTypeUri(errorCode)
@@ -109,14 +111,8 @@ public sealed class GlobalExceptionHandler(
         problemDetails.Extensions["traceId"] = traceId; // Best Practice #3
 
         // 6. Smart Retry Hints (Best Practice #9)
-        if (statusCode == StatusCodes.Status503ServiceUnavailable || statusCode == StatusCodes.Status408RequestTimeout)
-        {
+        if (statusCode == StatusCodes.Status408RequestTimeout)
             problemDetails.Extensions["retryable"] = true;
-            if (statusCode == StatusCodes.Status503ServiceUnavailable)
-            {
-                httpContext.Response.Headers.RetryAfter = "30";
-            }
-        }
 
         if (env.IsDevelopment())
         {
@@ -173,14 +169,5 @@ public sealed class GlobalExceptionHandler(
         StatusCodes.Status408RequestTimeout => "The request took too long.",
         StatusCodes.Status409Conflict => "The request conflicts with the current state. Reload and try again.",
         _ => "An unexpected internal error occurred."
-    };
-
-    private static string GetTitle(Exception exception) => exception switch
-    {
-        UnauthorizedAccessException => "Unauthorized Access",
-        KeyNotFoundException => "Resource Not Found",
-        DbUpdateConcurrencyException => "Concurrency Conflict",
-        InvalidOperationException => "Business Rule Violation",
-        _ => "Internal Server Error"
     };
 }

@@ -1,13 +1,6 @@
 # Deployment
 
-Deployment guide for NetCommerce covering local development, Docker, Native AOT, and production environments.
-
-## Deployment Modes
-
-| Mode | Startup | Memory | Container Size | Use Case |
-|---|---|---|---|---|
-| **JIT (Development)** | ~2.5s | ~180 MB | ~230 MB | Local dev, debugging |
-| **Native AOT (Production)** | ~80ms | ~100 MB | ~65 MB | Production |
+Deployment guide for NetCommerce covering local development, Docker, and production environments.
 
 ## Local Development
 
@@ -35,57 +28,16 @@ Aspire injects these automatically in development:
 
 ## Docker Build
 
-### Standard JIT Build
-
-```dockerfile
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
-WORKDIR /src
-COPY . .
-RUN dotnet publish src/Api/NetCommerce.Api.csproj -c Release -o /app
-
-FROM mcr.microsoft.com/dotnet/aspnet:11.0
-WORKDIR /app
-COPY --from=build /app .
-ENTRYPOINT ["dotnet", "NetCommerce.Api.dll"]
+```shell
+docker build -t netcommerce-api -f src/Api/Dockerfile .
 ```
 
-### Native AOT Build
+The image is self-contained and chiseled: it has no shell and no package manager, and it runs as a user without root
+rights (UID 1654). A release builds the same file, scans the image for known vulnerabilities, and publishes it with an
+SBOM and its build provenance.
 
-```powershell
-docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
-```
-
-**Build Timeline:**
-- First build: ~5–7 minutes (ILC compilation takes 3–5 minutes)
-- Subsequent builds: ~30 seconds (layer caching)
-
-**AOT Build Requirements:**
-1. Source-generated JSON via `ApiJsonContext` (~80+ types registered)
-2. Wolverine `TypeLoadMode.Static` — pre-generated handler code
-3. No runtime reflection in critical paths
-4. All types in `ApiJsonContext` for serialization
-
-### Native AOT Container Properties
-
-| Property | Value |
-|---|---|
-| Base Image | Ubuntu Chiseled (no shell) |
-| User | Non-root (UID 1654) |
-| Binary Size | ~45 MB |
-| Container Size | ~65 MB |
-| Startup Time | ~80ms |
-| Memory (Idle) | ~100 MB |
-
-### Performance Comparison
-
-| Metric | Native AOT (Chiseled) | JIT (Warmed) |
-|---|---|---|
-| Startup | ~80ms | ~2.5s |
-| Memory (Idle) | ~100 MB | ~180 MB |
-| Requests/sec | ~8,500 | ~7,200 |
-| P95 Latency | ~12ms | ~18ms |
-| Binary Size | ~45 MB | ~85 MB |
-| Container Size | ~65 MB | ~230 MB |
+The build turns Native AOT off, because EF Core cannot build its model in an AOT binary without compiled models. See
+[Native AOT Verification](NATIVE_AOT_VERIFICATION.md) for what is still missing.
 
 ## Production Configuration
 
@@ -125,8 +77,8 @@ On the server these come from `infra/server/.env`. See [The shop on one server](
 | `Auth__AdminSecondFactor__Required` | On in Production, off in Development | Administrators need a one-time code |
 | `Couriers__ManualShipping` | `false` (`true` in `infra/server/compose.yaml`) | Staff enter the tracking number, no courier API |
 | `Ordering__Retention__Years` | `3` | When personal data on closed orders is erased (3 to 10) |
-| `ReservationCleanup__IntervalMinutes` | `5` | Cleanup job interval |
-| `ReservationCleanup__ExpiryMinutes` | `30` | Reservation expiry |
+| `ReservationCleanup__IntervalMs` | `60000` | How often expired reservations are released |
+| `ReservationCleanup__BatchSize` | `100` | How many are released at a time |
 | `GracePeriod__DurationMinutes` | `5` | Order grace period |
 | `Finance__Alerting__DiscrepancyAlertThreshold` | `100` | Dollar threshold for alerts |
 | `Finance__Alerting__SendEmailAlerts` | `false` | Email alert toggle |
@@ -280,7 +232,6 @@ Wolverine saga state and outbox messages are serialized with fully qualified typ
 
 **For breaking changes:**
 1. Clear Wolverine tables before deployment (development)
-2. Use type forwarding for production (see [PHASE_5_SERIALIZATION_MIGRATION.md](PHASE_5_SERIALIZATION_MIGRATION.md))
 
 ## Related Documentation
 

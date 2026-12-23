@@ -81,8 +81,6 @@ public static class PaymentOutcomeOrderHandlers
             case DisputeOutcome.Lost or DisputeOutcome.ChargeRefunded:
                 if (!order.CloseAfterMoneyReturned($"Payment dispute {@event.DisputeId}: {@event.Outcome}"))
                     return [];
-
-                order.ClearDomainEvents();
                 logger.LogWarning(
                     "Dispute {DisputeId} for Order {OrderId} ended {Outcome}; order closed and stock returned.",
                     @event.DisputeId, @event.OrderId, @event.Outcome);
@@ -124,8 +122,6 @@ public static class PaymentOutcomeOrderHandlers
 
             return [];
         }
-
-        order.ClearDomainEvents();
         logger.LogWarning(
             "Order {OrderId} closed after an external full refund {RefundId} of {Amount}.",
             @event.OrderId, @event.RefundId, @event.Amount);

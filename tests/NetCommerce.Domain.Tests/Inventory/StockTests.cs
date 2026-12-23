@@ -18,7 +18,6 @@ public class StockTests
         // Assert
         reservation.Status.ShouldBe(ReservationStatus.Active);
         stock.AvailableQuantity.ShouldBe(90);
-        stock.DomainEvents.ShouldContain(e => e is StockReservedDomainEvent);
     }
 
     [Fact]
@@ -35,7 +34,6 @@ public class StockTests
         stock.Quantity.ShouldBe(90); // Physical deduction
         stock.ReservedQuantity.ShouldBe(0); // Reservation cleared
         reservation.Status.ShouldBe(ReservationStatus.Confirmed);
-        stock.DomainEvents.ShouldContain(e => e is StockDeductedDomainEvent);
     }
 
     [Fact]

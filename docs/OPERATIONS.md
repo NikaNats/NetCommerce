@@ -45,23 +45,17 @@ SourceContext like '%Reconciliation%' and @Level >= 'Warning'
 
 # Inventory contention
 @Message like '%FOR UPDATE%' or @Message like '%concurrency%'
-
-# Slow database queries (>100ms)
-EfCoreQueryDuration > 100
 ```
 
 ### Key Metrics
 
-| Metric | Description | Alert Threshold |
+| Metric | Description | Alert when |
 |---|---|---|
-| `orders.created` | Orders placed per minute | N/A (baseline) |
-| `orders.completed` | Orders fulfilled per minute | < 50% of created |
-| `orders.failed` | Orders failed per minute | > 5% of created |
-| `saga.manual_intervention` | Sagas needing admin | > 0 |
-| `inventory.reservations.leaked` | Leaked reservations | > 0 |
-| `payments.reconciliation.discrepancies` | Unresolved discrepancies | > 0 |
-| `dlq.messages.count` | Dead letter queue depth | > 10 |
-| `webhooks.failed` | Failed webhook processing | > 0 |
+| `ordering.fulfillment.sagas.active` | The same, by state | One state keeps filling up |
+| `ordering.fulfillment.sagas.total` | All orders in fulfilment | It only grows |
+| `ordering.fulfillment.stuck` | Orders that need a person | > 0 |
+| `wolverine_dlq_message_count` | Dead letters | > 0 |
+| `wolverine_dlq_oldest_message_age_seconds` | Age of the oldest dead letter | > 1 hour |
 
 ## Dead Letter Queue Management
 
@@ -284,8 +278,8 @@ The `ReservationCleanupJob` runs as a `BackgroundService` with a `PeriodicTimer`
 
 | Setting | Default | Description |
 |---|---|---|
-| `ReservationCleanup:IntervalMinutes` | `5` | Cleanup cycle interval |
-| `ReservationCleanup:ExpiryMinutes` | `30` | Reservation max age |
+| `ReservationCleanup:IntervalMs` | `60000` | How often the job runs |
+| `ReservationCleanup:BatchSize` | `100` | Reservations per run |
 
 The job cleans:
 1. **Active** reservations past their `ExpiresAt` timestamp

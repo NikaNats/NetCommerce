@@ -7,7 +7,6 @@ using NetCommerce.Kernel.EfCore.Persistence;
 using NetCommerce.Kernel.Wolverine;
 using NetCommerce.Kernel.Wolverine.DeadLetters;
 using Wolverine;
-using Wolverine.Http;
 
 // ============================================================================
 // CRITICAL: Npgsql 6.0+ Strict UTC Enforcement
@@ -40,7 +39,6 @@ builder.Host.AddEnterpriseWolverine(builder.Configuration, isTestOrDev);
 // monitor/health check never ran, while dead letters auto-expired after 30 days).
 builder.Services.AddDeadLetterQueueMonitor(
     builder.Configuration, NetCommerceDatabase.GetConnectionString(builder.Configuration, "dead-letters", maxPoolSize: 1));
-builder.Services.AddWolverineHttp();
 
 // 3. Problem Details for consistent error responses (RFC 9457)
 builder.Services.AddKernelAspNetCore(builder.Configuration);

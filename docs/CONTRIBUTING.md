@@ -29,52 +29,17 @@ src/{Module}/
 
 These boundaries are enforced by architecture tests in `NetCommerce.Architecture.Tests`.
 
-### Strongly Typed IDs
-
-All entity IDs implement `IStronglyTypedId<T>` as a `readonly record struct`:
-
-```csharp
-public readonly record struct ProductId(Guid Value) : IStronglyTypedId<ProductId>
-{
-    public static ProductId Create(Guid value) => new(value);
-    public static ProductId Parse(string s, IFormatProvider? provider) => new(Guid.Parse(s, provider));
-    public static bool TryParse(string? s, IFormatProvider? provider, out ProductId result)
-    {
-        if (Guid.TryParse(s, provider, out var guid))
-        {
-            result = new(guid);
-            return true;
-        }
-        result = default;
-        return false;
-    }
-}
-```
-
-EF Core converters register automatically via `StronglyTypedIdConvention` in `BaseDbContext`.
-
 ### Result Pattern
 
 Return `Result<T>` from all command handlers. Never throw exceptions for business errors:
 
 ```csharp
 // Correct
-public static Result<Guid> Handle(CreateProductCommand command)
-{
-    if (string.IsNullOrWhiteSpace(command.Title))
-        return Result.Failure<Guid>(Error.Validation("Title is required"));
+if (stock is null)
+    return Result.Failure<Guid>(Error.NotFound("Stock.NotFound", $"There is no stock for product '{command.ProductId}'."));
 
-    var product = Product.Create(command.Title, command.Price);
-    return Result.Success(product.Id.Value);
-}
-
-// Incorrect — do NOT throw for business logic
-public static Guid Handle(CreateProductCommand command)
-{
-    if (string.IsNullOrWhiteSpace(command.Title))
-        throw new ArgumentException("Title is required"); // ❌
-    ...
-}
+// Incorrect: do not throw for an expected failure
+throw new InvalidOperationException("No stock");
 ```
 
 ### Wolverine Message Handlers
@@ -83,25 +48,26 @@ Use static handler classes with the `[WolverineHandler]` attribute. Return value
 
 ```csharp
 [WolverineHandler]
-public static class OrderSubmittedHandler
+public static class PaymentCompletedDomainEventHandler
 {
-    public static InventoryReserved Handle(
-        OrderSubmittedIntegrationEvent @event,
-        ILogger logger)
-    {
-        logger.LogInformation("Processing order {OrderId}", @event.OrderId);
-        return new InventoryReserved(@event.OrderId, ...);
-    }
+    public static PaymentSucceeded Handle(PaymentCompletedDomainEvent domainEvent, ILogger logger)
+        => new(domainEvent.OrderId, ...);
 }
 ```
 
 Handler discovery scans specific assemblies registered in `Program.cs`. New handler assemblies must be added to the Wolverine configuration.
 
+After you add, rename or remove a handler, regenerate the committed handler code:
+
+```shell
+dotnet run --project src/Api -- codegen write
+```
+
 ### Domain Events vs Integration Events
 
 | Type | Scope | Location | Transport |
 |---|---|---|---|
-| Domain Events | Internal to a module | `{Module}.Domain/Events/` | In-process via `RaiseDomainEvent()` |
+| Domain Events | Internal to a module | Next to the aggregate | Outbox, via `RaiseDomainEvent()` |
 | Integration Events | Cross-module | `src/Domain.Shared/Events/` | Wolverine transactional outbox |
 
 Domain events are raised on aggregate roots:
@@ -110,14 +76,14 @@ Domain events are raised on aggregate roots:
 public void Publish()
 {
     Status = ProductStatus.Published;
-    RaiseDomainEvent(new ProductPublishedEvent(Id));
+    RaiseDomainEvent(new ProductPublishedDomainEvent(Id));
 }
 ```
 
-Integration events are published via Wolverine and consumed by other modules:
+Add an event only together with the handler that needs it. Integration events are published via Wolverine and consumed by other modules:
 
 ```csharp
-public record OrderSubmittedIntegrationEvent(Guid OrderId, string OrderNumber, Guid CustomerId);
+public sealed record ShipmentDeliveredIntegrationEvent(Guid ShipmentId, Guid OrderId, ...);
 ```
 
 ### EF Core DbContext
@@ -145,17 +111,15 @@ public class CatalogDbContext : BaseDbContext
 Inherit from `ValueObject` and override `GetEqualityComponents()`:
 
 ```csharp
-public sealed class Address : ValueObject
+public sealed class ProductAttribute : ValueObject
 {
-    public string Street { get; }
-    public string City { get; }
-    public string PostalCode { get; }
+    public string Key { get; }
+    public string Value { get; }
 
-    protected override IEnumerable<object> GetEqualityComponents()
+    protected override IEnumerable<object?> GetEqualityComponents()
     {
-        yield return Street;
-        yield return City;
-        yield return PostalCode;
+        yield return Key;
+        yield return Value;
     }
 }
 ```
@@ -169,12 +133,12 @@ Money.Create(50m, "USD");     // 50 USD
 
 ### Endpoint Registration
 
-Endpoints implement `IEndpoint` (static) or `IEndpointGroup` and are registered explicitly in `MapNetCommerceEndpoints()` for Native AOT compatibility:
+Endpoints implement `IEndpointGroup` and are registered explicitly in `MapNetCommerceEndpoints()` for Native AOT compatibility:
 
 ```csharp
-public class ProductEndpoints : IEndpoint
+public class ProductEndpoints : IEndpointGroup
 {
-    public static void Map(IEndpointRouteBuilder app, ApiVersionSet versionSet)
+    public void MapEndpoints(IEndpointRouteBuilder app, ApiVersionSet versionSet)
     {
         var group = app.MapGroup("/api/v{version:apiVersion}/products")
             .WithApiVersionSet(versionSet);
@@ -256,45 +220,20 @@ dotnet test tests/NetCommerce.Architecture.Tests --nologo
 
 ### Writing Unit Tests
 
-Use xUnit, FluentAssertions, NSubstitute, and Bogus:
+Use xUnit, Shouldly and NSubstitute. Name the test after the rule it protects, and assert what the shop would notice:
 
 ```csharp
-public class ProductTests
-{
-    [Fact]
-    public void Create_WithValidData_ReturnsProduct()
-    {
-        var product = Product.Create("Widget", Money.Create(29.99m));
-
-        product.Title.Should().Be("Widget");
-        product.Price.Amount.Should().Be(29.99m);
-        product.Price.Currency.Should().Be("GEL");
-    }
-}
+[Fact]
+public void ConfirmReservation_ShouldDeductTheStockOnce()
 ```
 
 ### Writing Integration Tests
 
-Use `IntegrationTestFixture` with Testcontainers and Respawn:
+`IntegrationTestFixture` starts PostgreSQL and Redis in containers. `Journey/ShopFixture` starts the whole API over HTTP
+with a fake Stripe: prefer it for anything a customer or an admin can do.
 
-```csharp
-public class OrderRepositoryTests(IntegrationTestFixture fixture)
-    : IClassFixture<IntegrationTestFixture>
-{
-    [Fact]
-    public async Task SaveAndRetrieve_Order_Succeeds()
-    {
-        // Arrange — fixture provides real PostgreSQL + Redis
-        await using var scope = fixture.CreateScope();
-        var repo = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
-
-        // Act & Assert
-        ...
-    }
-}
-```
-
-Respawn resets the database between tests for isolation.
+A test must be able to fail. Before you commit it, break the code it covers and see it turn red. See
+[Testing](TESTING.md).
 
 ## Commit Conventions
 
@@ -314,7 +253,7 @@ docs(api): update webhook reference with dispute events
 - [ ] Architecture tests pass: `dotnet test tests/NetCommerce.Architecture.Tests --nologo`
 - [ ] No new analyzer warnings in Release build
 - [ ] New types registered in `ApiJsonContext` if exposed via API
-- [ ] Integration events added to `src/Domain.Shared/Events/` if cross-module
+- [ ] Handler code regenerated if a handler or message changed
 - [ ] EF Core migration added if schema changes
 - [ ] Documentation updated for public API changes
 

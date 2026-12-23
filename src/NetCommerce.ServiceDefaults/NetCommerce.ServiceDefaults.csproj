@@ -27,9 +27,6 @@
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore"/>
     <PackageReference Include="OpenTelemetry.Resources.Process"/>
 
-    <!-- Polly for resilience -->
-    <PackageReference Include="Polly"/>
-    <PackageReference Include="Polly.Extensions"/>
   </ItemGroup>
 
 </Project>

@@ -162,8 +162,8 @@
       SECTION 8: ORGANIZATIONAL METADATA
       Generic info for NuGet and Assembly metadata.
     -->
-    <Authors>Your Organization Name</Authors>
-    <Company>Your Company</Company>
+    <Authors>NikaNats</Authors>
+    <Company>NikaNats</Company>
     <Copyright>Copyright © $([System.DateTime]::UtcNow.ToString('yyyy')) $(Company)</Copyright>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>

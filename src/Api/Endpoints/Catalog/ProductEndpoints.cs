@@ -1,6 +1,5 @@
 #nullable enable
 
-using Asp.Versioning;
 using Asp.Versioning.Builder; // Required for ApiVersionSet
 using Microsoft.AspNetCore.Mvc;
 using NetCommerce.Api.Endpoints.Common;
@@ -34,6 +33,7 @@ public class ProductEndpoints : IEndpointGroup
         // GET /api/v{version:apiVersion}/products/{id} - Retrieve a single product
         group.MapGet("/{id:guid}", GetById)
             .WithName("GetProductById")
+            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Get a product by its ID")
             .WithDescription("Retrieves a single product resource by its unique identifier.")
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
@@ -42,6 +42,7 @@ public class ProductEndpoints : IEndpointGroup
         // GET /api/v{version:apiVersion}/products/slug/{slug} - Retrieve by slug (alternative identifier)
         group.MapGet("/slug/{slug}", GetBySlug)
             .WithName("GetProductBySlug")
+            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Get a product by its URL-friendly slug")
             .WithDescription("Retrieves a single product resource using its SEO-friendly slug identifier.")
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
@@ -50,6 +51,7 @@ public class ProductEndpoints : IEndpointGroup
         // GET /api/v{version:apiVersion}/products - Search/List products with pagination and filtering
         group.MapGet("/", Search)
             .WithName("ListProducts")
+            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Search and list products with pagination")
             .WithDescription(
                 "Returns a paginated list of products. Supports filtering by category, price range, and full-text search.")
@@ -192,11 +194,7 @@ public class ProductEndpoints : IEndpointGroup
 
         if (!result.IsSuccess) return result.ToApiResult();
 
-        var version = httpContext.Features.Get<Asp.Versioning.IApiVersioningFeature>()?.RequestedApiVersion ?? new ApiVersion(1, 0);
-        var location = $"/api/v{version.MajorVersion}/products/{result.Value}";
-        httpContext.Response.Headers.Location = location;
-
-        return Results.Created(location, new CreatedResponse(result.Value));
+        return ApiResults.CreatedAt(httpContext, "products", result.Value);
     }
 
     private static async Task<IResult> Update(
@@ -207,13 +205,9 @@ public class ProductEndpoints : IEndpointGroup
         CancellationToken cancellationToken)
     {
         if (id != command.ProductId)
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Bad Request",
-                detail: "Product ID in URL does not match the request body.",
-                type: "https://tools.ietf.org/html/rfc7231#section-6.5.1");
+            return ApiResults.BadRequest("Product ID in URL does not match the request body.");
 
-        if (await EnsureCanManageAsync(id, httpContext, bus, cancellationToken) is { } denied)
+        if (await ProductOwnership.DenyUnlessManagerAsync(id, httpContext, bus, cancellationToken) is { } denied)
             return denied;
 
         var result = await bus.InvokeAsync<Result>(command, cancellationToken);
@@ -227,7 +221,7 @@ public class ProductEndpoints : IEndpointGroup
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
-        if (await EnsureCanManageAsync(id, httpContext, bus, cancellationToken) is { } denied)
+        if (await ProductOwnership.DenyUnlessManagerAsync(id, httpContext, bus, cancellationToken) is { } denied)
             return denied;
 
         var command = new UpdateProductPriceCommand(id, request.Amount, request.Currency);
@@ -241,7 +235,7 @@ public class ProductEndpoints : IEndpointGroup
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
-        if (await EnsureCanManageAsync(id, httpContext, bus, cancellationToken) is { } denied)
+        if (await ProductOwnership.DenyUnlessManagerAsync(id, httpContext, bus, cancellationToken) is { } denied)
             return denied;
 
         var command = new PublishProductCommand(id);
@@ -256,7 +250,7 @@ public class ProductEndpoints : IEndpointGroup
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
-        if (await EnsureCanManageAsync(id, httpContext, bus, cancellationToken) is { } denied)
+        if (await ProductOwnership.DenyUnlessManagerAsync(id, httpContext, bus, cancellationToken) is { } denied)
             return denied;
 
         var command = new AddProductImageCommand(id, request.ImageKey, request.DisplayOrder, request.IsPrimary);
@@ -265,8 +259,7 @@ public class ProductEndpoints : IEndpointGroup
         if (!result.IsSuccess) return result.ToApiResult();
 
         // Return 201 Created with the product images location
-        var version = httpContext.Features.Get<Asp.Versioning.IApiVersioningFeature>()?.RequestedApiVersion ?? new ApiVersion(1, 0);
-        var location = $"/api/v{version.MajorVersion}/products/{id}/images";
+        var location = ApiResults.LocationOf(httpContext, $"products/{id}/images");
         return Results.Created(location, new AddProductImageResponse(id, request.ImageKey));
     }
 
@@ -276,45 +269,13 @@ public class ProductEndpoints : IEndpointGroup
         IMessageBus bus,
         CancellationToken cancellationToken)
     {
-        if (await EnsureCanManageAsync(id, httpContext, bus, cancellationToken) is { } denied)
+        if (await ProductOwnership.DenyUnlessManagerAsync(id, httpContext, bus, cancellationToken) is { } denied)
             return denied;
 
         // Using ArchiveProductCommand for soft delete (RESTful best practice)
         var command = new ArchiveProductCommand(id);
         var result = await bus.InvokeAsync<Result>(command, cancellationToken);
         return result.ToApiResult();
-    }
-
-    /// <summary>
-    ///     Vendors may change only their own products. Before this check any
-    ///     vendor account could re-price, unpublish or archive every product in
-    ///     the shop. Admins manage all products; shop-owned products (no vendor)
-    ///     are admin-only. Returns null when allowed.
-    /// </summary>
-    private static async Task<IResult?> EnsureCanManageAsync(
-        Guid productId,
-        HttpContext httpContext,
-        IMessageBus bus,
-        CancellationToken cancellationToken)
-    {
-        if (httpContext.User.IsInRole("admin"))
-            return null;
-
-        if (!httpContext.User.TryGetCustomerId(out var vendorId))
-            return Results.Forbid();
-
-        var owner = await bus.InvokeAsync<Result<ProductOwner>>(new GetProductOwnerQuery(productId), cancellationToken);
-        if (!owner.IsSuccess)
-            return owner.ToApiResult();
-
-        // Same answer as "not found" for someone else's product, so a vendor
-        // cannot probe which product ids exist.
-        return owner.Value!.VendorId == vendorId
-            ? null
-            : Results.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Not Found",
-                detail: $"Product '{productId}' was not found.");
     }
 }
 
