@@ -22,14 +22,14 @@
       },
       "WolverineFx": {
         "type": "Direct",
-        "requested": "[7.2.0, )",
-        "resolved": "7.2.0",
-        "contentHash": "VjIs6fCdJA4vNdrgo+0fV/E0Xi5t+UnTYu7OTVcMmocKGYDVtUkTK5GZmZw6dsKjl8WjJD2KfUCLUSbztKv/FQ==",
+        "requested": "[7.4.2, )",
+        "resolved": "7.4.2",
+        "contentHash": "03kR5wB0ldntua49tMGZKST6/UaQJnu1NiaRsywnlbhTMEz8XUWf182JfbYXjzy2viv/+Xfe9krTWgJwTbVZYg==",
         "dependencies": {
           "Cronos": "0.11.0",
-          "JasperFx": "3.30.0",
-          "JasperFx.Events": "3.30.0",
-          "JasperFx.SourceGenerator": "3.30.0",
+          "JasperFx": "3.38.1",
+          "JasperFx.Events": "3.38.1",
+          "JasperFx.SourceGenerator": "3.38.1",
           "Microsoft.Extensions.Caching.Memory": "11.0.0",
           "Microsoft.Extensions.Configuration": "11.0.0",
           "Microsoft.Extensions.Configuration.Binder": "11.0.0",
@@ -38,7 +38,7 @@
           "Microsoft.Extensions.Hosting": "11.0.0",
           "Microsoft.Extensions.ObjectPool": "11.0.0",
           "NewId": "4.0.1",
-          "WolverineFx.Analyzers": "7.2.0"
+          "WolverineFx.Analyzers": "7.4.2"
         }
       },
       "Azure.Core": {
@@ -79,16 +79,16 @@
       },
       "JasperFx.Events": {
         "type": "Transitive",
-        "resolved": "3.30.0",
-        "contentHash": "63phSeWKS8hQvI/7iL5qChUA7eP2vUKhQuPf0Yuad+w4E6mWkLiryOlZYhLSWWxcB92smOGTfucTJPPQDzBWcQ==",
+        "resolved": "3.38.1",
+        "contentHash": "hY1y7wlgOR9VNofQxbJ3aUDdM+BmHDpISsTx2K/0O9GepE8S9/tCMcvV4ArQeUb2t8tZ8E/sfEdMC8QRzQJXzg==",
         "dependencies": {
-          "JasperFx": "3.30.0"
+          "JasperFx": "3.38.1"
         }
       },
       "JasperFx.SourceGenerator": {
         "type": "Transitive",
-        "resolved": "3.30.0",
-        "contentHash": "asVr2400AIxd1JEDxU37NoFNdoJcBB0Oh/OfzduooY7sEPeoa3rc8zvJV3f/Os0jbqx3RnE32IffnVa6UYbqxw=="
+        "resolved": "3.38.1",
+        "contentHash": "qm5EQWPoc3Fy+/+Kr+hv0p1qqLykQRH1hDCHx4xsmFB/ojdmmxPoaEBfDjZpXgBfxWAbc4Yiy4gLIojBean7VA=="
       },
       "Microsoft.AspNetCore.Connections.Abstractions": {
         "type": "Transitive",
@@ -415,8 +415,8 @@
       },
       "WolverineFx.Analyzers": {
         "type": "Transitive",
-        "resolved": "7.2.0",
-        "contentHash": "VTWqTfwp49nY1K0aqXwVXN/oook1HQUBcQ4T9+GTwOAx+1KOD3pVwzQuvJriQ3hYFyMNgZBaopwWg3tkaACrag=="
+        "resolved": "7.4.2",
+        "contentHash": "xjg900x7cmAC0Vgwa/xOyrvPRB3kwYOozKhvQylhpp5zatA8A4n9PNpZTE0cRGQ+n8YeJ8NupkUw66PBp+UtBg=="
       },
       "finance.domain": {
         "type": "Project",
@@ -430,8 +430,8 @@
         "dependencies": {
           "NetCommerce.Kernel.Application": "[1.0.0, )",
           "NetCommerce.Kernel.Core": "[1.0.0, )",
-          "WolverineFx": "[7.2.0, )",
-          "WolverineFx.SignalR": "[7.2.0, )"
+          "WolverineFx": "[7.4.2, )",
+          "WolverineFx.SignalR": "[7.4.2, )"
         }
       },
       "netcommerce.kernel.application": {
@@ -445,9 +445,9 @@
       },
       "JasperFx": {
         "type": "CentralTransitive",
-        "requested": "[3.32.1, )",
-        "resolved": "3.32.1",
-        "contentHash": "nRZVx6HjkC1Ja9e6vqx35DtB2wkxTGREx3iTTrNCBqvIcI4ZPw8DvZ7GJ3arubTE847fG6328o+4ajrEB2hjyA==",
+        "requested": "[3.38.1, )",
+        "resolved": "3.38.1",
+        "contentHash": "pJMOB6I8lnJyQiCjXKSO7jGnhkSL4E4o5fmKwvZYONmGwkw/oxMAai9dbCQtq201UBNtZGaNgIL+XraoNcZAxg==",
         "dependencies": {
           "FastExpressionCompiler": "6.0.0",
           "ImTools": "4.0.0",
@@ -495,13 +495,13 @@
       },
       "WolverineFx.SignalR": {
         "type": "CentralTransitive",
-        "requested": "[7.2.0, )",
-        "resolved": "7.2.0",
-        "contentHash": "yCo7esju3u5fNvXg1KLz5yLTbnUiCdTMIvaY3aWq0ROePdK7tOy/KNSELk0FAw0fHBkWYykNZmO8waD5yGOVrg==",
+        "requested": "[7.4.2, )",
+        "resolved": "7.4.2",
+        "contentHash": "YOViuyOaZiV3AU0EGxrpISfSm3bV6+rEw1sYNzenhdV+en6vCbeNBc7taUTErxqdfWWWNNvogaxf9YbeDDplWQ==",
         "dependencies": {
           "Microsoft.AspNetCore.SignalR.Client": "11.0.0",
           "Microsoft.Azure.SignalR": "1.32.0",
-          "WolverineFx": "7.2.0"
+          "WolverineFx": "7.4.2"
         }
       }
     }
