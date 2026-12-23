@@ -189,15 +189,17 @@ public static class GetOrderOwnerHandler
 {
     public static async Task<Result<Guid>> HandleAsync(
         GetOrderOwnerQuery query,
-        IOrderRepository orders,
+        OrderingDbContext db,
         CancellationToken cancellationToken)
     {
-        var order = await orders.GetByIdAsync(query.OrderId, cancellationToken);
+        var customerId = await db.Orders
+            .Where(o => o.Id == query.OrderId)
+            .Select(o => (Guid?)o.CustomerId)
+            .FirstOrDefaultAsync(cancellationToken);
 
-        if (order is null)
-            return Result.Failure<Guid>(Error.NotFound("Order", query.OrderId));
-
-        return order.CustomerId;
+        return customerId is { } owner
+            ? owner
+            : Result.Failure<Guid>(Error.NotFound("Order", query.OrderId));
     }
 }
 

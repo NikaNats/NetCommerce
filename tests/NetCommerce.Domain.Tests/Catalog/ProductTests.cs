@@ -346,4 +346,21 @@ public class ProductTests
     }
 
     #endregion
+
+    [Fact]
+    public void ImageChanges_ShouldRaiseEvent_SoThatCachedCopiesAreEvicted()
+    {
+        var product = ProductFaker.Generate();
+        product.ClearDomainEvents();
+
+        product.AddImage("image1.jpg", 1);
+        product.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductImagesChangedDomainEvent>();
+
+        product.ClearDomainEvents();
+        product.RemoveImage(Guid.NewGuid());
+        product.DomainEvents.ShouldBeEmpty();
+
+        product.RemoveImage(product.Images[0].Id);
+        product.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductImagesChangedDomainEvent>();
+    }
 }

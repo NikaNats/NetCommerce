@@ -27,6 +27,9 @@ public class ReservationCleanupJob : BackgroundService
     private const int MaxFailuresBeforeDegraded = 3;
     private const int MaxBackoffExponent = 7;
 
+    /// <summary>A payment lock this old belongs to a payment nobody is waiting for any more.</summary>
+    private static readonly TimeSpan StuckPaymentAge = TimeSpan.FromHours(2);
+
     public ReservationCleanupJob(
         IServiceScopeFactory scopeFactory,
         ILogger<ReservationCleanupJob> logger,
@@ -141,29 +144,22 @@ public class ReservationCleanupJob : BackgroundService
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
 
-        var expiredReservations = await context.StockReservations
-            .Where(r => r.Status == ReservationStatus.Active && r.ExpiresAt <= now)
-            .OrderBy(r => r.ExpiresAt)
-            .Take(_options.BatchSize)
-            .Select(r => new { r.Id, r.StockId, r.OrderId, r.Quantity })
-            .ToListAsync(cancellationToken);
+        var expired = await SelectBatchAsync(
+            context.StockReservations
+                .Where(r => r.Status == ReservationStatus.Active && r.ExpiresAt <= now)
+                .OrderBy(r => r.ExpiresAt),
+            cancellationToken);
 
-        var stuckPayments = await context.StockReservations
-            .Where(r => r.Status == ReservationStatus.PendingPayment)
-            .Where(r => r.UpdatedAt <= now.AddHours(-2))
-            .OrderBy(r => r.UpdatedAt)
-            .Take(_options.BatchSize)
-            .Select(r => new { r.Id, r.StockId, r.OrderId, r.Quantity })
-            .ToListAsync(cancellationToken);
+        var stuckPayments = await SelectBatchAsync(
+            context.StockReservations
+                .Where(r => r.Status == ReservationStatus.PendingPayment && r.UpdatedAt <= now - StuckPaymentAge)
+                .OrderBy(r => r.UpdatedAt),
+            cancellationToken);
 
-        if (expiredReservations.Count == 0 && stuckPayments.Count == 0) return;
+        var toRelease = expired.Concat(stuckPayments).ToLookup(r => r.StockId);
+        if (toRelease.Count == 0) return;
 
-        var stockIds = expiredReservations
-            .Select(r => r.StockId)
-            .Concat(stuckPayments.Select(r => r.StockId))
-            .Distinct()
-            .ToList();
-
+        var stockIds = toRelease.Select(g => g.Key).ToList();
         var stocks = await context.Stocks
             .IncludeOpenReservations()
             .Where(s => stockIds.Contains(s.Id))
@@ -173,24 +169,15 @@ public class ReservationCleanupJob : BackgroundService
 
         foreach (var stock in stocks)
         {
-            foreach (var reservation in expiredReservations.Where(r => r.StockId == stock.Id))
+            foreach (var reservation in toRelease[stock.Id])
             {
                 stock.ReleaseReservation(reservation.Id);
                 totalReleased++;
 
-                _logger.LogDebug(
-                    "Released expired reservation {ReservationId} for Stock {StockId}, OrderId: {OrderId}, Quantity: {Quantity}",
-                    reservation.Id, stock.Id, reservation.OrderId, reservation.Quantity);
-            }
-
-            foreach (var reservation in stuckPayments.Where(r => r.StockId == stock.Id))
-            {
-                stock.ReleaseReservation(reservation.Id);
-                totalReleased++;
-
-                _logger.LogWarning(
-                    "Released stuck pending-payment reservation {ReservationId} for Stock {StockId}, OrderId: {OrderId}, Quantity: {Quantity}",
-                    reservation.Id, stock.Id, reservation.OrderId, reservation.Quantity);
+                _logger.Log(
+                    reservation.Status == ReservationStatus.PendingPayment ? LogLevel.Warning : LogLevel.Debug,
+                    "Released overdue {Status} reservation {ReservationId} for Stock {StockId}, OrderId: {OrderId}, Quantity: {Quantity}",
+                    reservation.Status, reservation.Id, stock.Id, reservation.OrderId, reservation.Quantity);
             }
         }
 
@@ -203,4 +190,14 @@ public class ReservationCleanupJob : BackgroundService
                 totalReleased, stocks.Count);
         }
     }
+
+    private Task<List<OverdueReservation>> SelectBatchAsync(
+        IQueryable<StockReservation> overdue, CancellationToken cancellationToken) =>
+        overdue
+            .Take(_options.BatchSize)
+            .Select(r => new OverdueReservation(r.Id, r.StockId, r.OrderId, r.Quantity, r.Status))
+            .ToListAsync(cancellationToken);
+
+    private sealed record OverdueReservation(
+        Guid Id, Guid StockId, Guid OrderId, int Quantity, ReservationStatus Status);
 }

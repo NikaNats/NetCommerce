@@ -21,15 +21,6 @@ public class PaymentTransactionRepository : BaseRepository<PaymentTransaction, G
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<PaymentTransaction>> GetByOrderIdHistoryAsync(Guid orderId,
-        CancellationToken cancellationToken = default)
-    {
-        return await DbSet
-            .Where(pt => pt.OrderId == orderId)
-            .OrderByDescending(pt => pt.CreatedAt)
-            .ToListAsync(cancellationToken);
-    }
-
     public async Task<PaymentTransaction?> GetByExternalIdAsync(string externalId,
         CancellationToken cancellationToken = default)
     {
@@ -45,6 +36,7 @@ public class PaymentTransactionRepository : BaseRepository<PaymentTransaction, G
         CancellationToken cancellationToken = default)
     {
         return await DbSet
+            .AsNoTracking()
             .Where(pt => (pt.Status == PaymentStatus.Pending || pt.Status == PaymentStatus.OutcomeUnknown)
                          && pt.CreatedAt < olderThan
                          && pt.CreatedAt >= notOlderThan)
@@ -85,6 +77,7 @@ public class PaymentTransactionRepository : BaseRepository<PaymentTransaction, G
         CancellationToken cancellationToken = default)
     {
         return await DbSet
+            .AsNoTracking()
             .Where(pt => pt.Status == PaymentStatus.Failed
                          && pt.CreatedAt < olderThan
                          && pt.CreatedAt >= notOlderThan)

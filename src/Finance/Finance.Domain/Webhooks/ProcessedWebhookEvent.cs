@@ -12,7 +12,7 @@ namespace NetCommerce.Finance.Domain.Webhooks;
 ///     - Store event ID before processing begins (claim the slot)
 ///     - If event ID already exists, skip processing and return 200 OK
 ///     - Stripe retries on 4xx/5xx for up to 72 hours
-///     - We retain records for 7 days (configurable) then purge
+///     - Records are deleted after 90 days (WebhookEventPurgeJob)
 ///     </para>
 ///
 ///     <para>

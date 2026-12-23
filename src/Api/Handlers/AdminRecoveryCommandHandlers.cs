@@ -241,7 +241,6 @@ public static class AdminRecoveryCommandHandlers
                 targetState,
                 command.MaxOrdersToRetry,
                 ct))
-            .OrderBy(s => s.StartedAt)
             .Select(s => s.OrderId)
             .ToList();
 

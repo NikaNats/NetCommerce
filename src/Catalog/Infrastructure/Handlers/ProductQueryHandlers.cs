@@ -34,18 +34,7 @@ public static class GetProductByIdHandler
             return Result.Failure<ProductDto>(
                 Error.NotFound(nameof(Product), query.ProductId));
 
-        // CategoryName is not stored on the product row: the mapper leaves it
-        // empty and the handler enriches it here, where the DbContext (and the
-        // categories table) is available. Without this the detail DTO always
-        // carries categoryName:"" and the storefront's category label can never
-        // render (proven live: GET /api/v1/products/{id} returned "").
-        var categoryName = await db.Categories
-            .AsNoTracking()
-            .Where(c => c.Id == product.CategoryId)
-            .Select(c => c.Name)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        return mapper.MapToDto(product) with { CategoryName = categoryName ?? string.Empty };
+        return await ProductDetails.ToDtoAsync(product, db, mapper, cancellationToken);
     }
 }
 
@@ -70,9 +59,20 @@ public static class GetProductBySlugHandler
             return Result.Failure<ProductDto>(
                 Error.NotFound(nameof(Product), query.Slug));
 
-        // Same CategoryName enrichment as GetProductByIdHandler above.
+        return await ProductDetails.ToDtoAsync(product, db, mapper, cancellationToken);
+    }
+}
+
+internal static class ProductDetails
+{
+    /// <summary>
+    ///     The product with its category's name, which is not stored on the product row and which
+    ///     the mapper therefore leaves empty.
+    /// </summary>
+    public static async Task<ProductDto> ToDtoAsync(
+        Product product, CatalogDbContext db, IProductMapper mapper, CancellationToken cancellationToken)
+    {
         var categoryName = await db.Categories
-            .AsNoTracking()
             .Where(c => c.Id == product.CategoryId)
             .Select(c => c.Name)
             .FirstOrDefaultAsync(cancellationToken);

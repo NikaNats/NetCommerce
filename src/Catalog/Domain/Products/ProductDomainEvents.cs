@@ -25,6 +25,9 @@ public sealed record ProductPriceChangedDomainEvent(
     Money OldPrice,
     Money NewPrice) : DomainEvent;
 
+public sealed record ProductImagesChangedDomainEvent(
+    Guid ProductId) : DomainEvent;
+
 public sealed record ProductPublishedDomainEvent(
     Guid ProductId) : DomainEvent;
 

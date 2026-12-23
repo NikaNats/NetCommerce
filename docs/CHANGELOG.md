@@ -2,6 +2,28 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — Code Quality
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Run `--migrate-only`:** Payments and Ordering each have a new migration. They only add and replace indexes.
+
+### Fixed
+- **Every refund and dispute notification from Stripe failed (critical).** They carry no payment id of their own, and the duplicate check could not store that. Only payment notifications got through.
+- **A cancelled order could be refunded twice.** When the stored state of its fulfilment could not be read, the cancel path took it for finished and asked for a refund next to the one the fulfilment asks for.
+- **The bulk retry of stuck orders took any N of them**, not the oldest N.
+- **A new product photo could stay missing in baskets for up to an hour**, because nothing cleared the cached product.
+- **Tracking stopped at the 200 oldest open shipments.** Parcels that never get a courier scan could keep newer ones from ever being marked as delivered.
+- **One payment that could not be checked ended the search for charges on failed orders.**
+- The webhook duplicate check grew forever. Rows older than 90 days are now deleted once a day.
+
+### Changed
+- Order lists, turnover, payment checks and the daily comparison with the payment provider use indexes. Low stock is worked out in PostgreSQL, not from every product in memory.
+
+### Removed
+- Repositories and queries that nothing called.
+
 ## Release Hardening — One Server
 
 **Status:** Complete

@@ -29,11 +29,6 @@ public abstract class BaseRepository<[DynamicallyAccessedMembers(DynamicallyAcce
         return await DbSet.FindAsync([id], cancellationToken);
     }
 
-    public virtual async Task<IReadOnlyList<TAggregate>> GetAllAsync(CancellationToken cancellationToken = default)
-    {
-        return await DbSet.ToListAsync(cancellationToken);
-    }
-
     public virtual async Task AddAsync(TAggregate aggregate, CancellationToken cancellationToken = default)
     {
         await DbSet.AddAsync(aggregate, cancellationToken);
