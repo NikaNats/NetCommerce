@@ -2,6 +2,7 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using System;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -11,11 +12,13 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga> _loggerOfOrderFulfillmentSaga;
+        private readonly System.TimeProvider _timeProvider;
 
-        public PaymentSucceededHandler636322695(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga> loggerOfOrderFulfillmentSaga)
+        public PaymentSucceededHandler636322695(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<NetCommerce.Ordering.Application.Sagas.OrderFulfillmentSaga> loggerOfOrderFulfillmentSaga, System.TimeProvider timeProvider)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerOfOrderFulfillmentSaga = loggerOfOrderFulfillmentSaga;
+            _timeProvider = timeProvider;
         }
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
@@ -77,7 +80,7 @@ namespace Internal.Generated.WolverineHandlers
                 }
                 else
                 {
-                    ((Wolverine.Saga)orderFulfillmentSaga).LastModified = System.DateTimeOffset.UtcNow;
+                    ((Wolverine.Saga)orderFulfillmentSaga).LastModified = _timeProvider.GetUtcNow();
                     await sagaStorageOfGuidAndOrderFulfillmentSaga_Slim.UpdateAsync(orderFulfillmentSaga, cancellation);
                 }
 
