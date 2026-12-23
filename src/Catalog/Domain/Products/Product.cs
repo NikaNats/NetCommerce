@@ -72,14 +72,19 @@ public sealed class Product : AggregateRoot<Guid>
             WeightKg = weightKg,
             CategoryId = categoryId,
             Status = ProductStatus.Draft,
-            Slug = SlugGenerator.Generate(name),
+            Slug = CreateSlug(name, sku),
             VendorId = vendorId == Guid.Empty ? null : vendorId
         };
 
-        product.RaiseDomainEvent(new ProductCreatedDomainEvent(product.Id, product.Name, product.Sku));
-
         return product;
     }
+
+    /// <summary>
+    ///     Names repeat (one shirt in two sizes) but SKUs do not. Two products with one slug
+    ///     would share one page, and the customer could buy the wrong one.
+    /// </summary>
+    private static string CreateSlug(string name, string sku) =>
+        $"{SlugGenerator.Generate(name)}-{SlugGenerator.Generate(sku)}".Trim('-');
 
     public void UpdateDetails(string name, string description, string sku)
     {
@@ -96,7 +101,7 @@ public sealed class Product : AggregateRoot<Guid>
         Name = name;
         Description = description;
         Sku = sku;
-        Slug = SlugGenerator.Generate(name);
+        Slug = CreateSlug(name, sku);
 
         RaiseDomainEvent(new ProductUpdatedDomainEvent(Id, Name, oldSku, Sku, oldSlug, Slug));
     }
@@ -111,17 +116,6 @@ public sealed class Product : AggregateRoot<Guid>
         Price = newPrice;
 
         RaiseDomainEvent(new ProductPriceChangedDomainEvent(Id, Sku, Slug, oldPrice, newPrice));
-    }
-
-    public void AssignCategory(Guid categoryId)
-    {
-        CategoryId = categoryId;
-    }
-
-    public void UpdateSeo(string? seoTitle, string? seoDescription)
-    {
-        SeoTitle = seoTitle;
-        SeoDescription = seoDescription;
     }
 
     public void SetWeightKg(decimal weightKg)

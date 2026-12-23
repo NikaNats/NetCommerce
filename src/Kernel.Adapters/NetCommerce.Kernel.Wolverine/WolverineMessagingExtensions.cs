@@ -12,12 +12,6 @@ using Wolverine;
 
 public static class WolverineMessagingExtensions
 {
-    public static bool IsRunningCodegen()
-    {
-        return Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider"
-            || Environment.GetCommandLineArgs().Contains("codegen");
-    }
-
     public static IHostBuilder UseWolverineMessaging(
         this IHostBuilder hostBuilder,
         Action<WolverineOptions>? configure = null)

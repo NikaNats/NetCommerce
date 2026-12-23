@@ -14,16 +14,4 @@ public sealed class ProblemDetailsOptions
     /// Production: "https://docs.netcommerce.io/problems"
     /// </example>
     public string BaseUri { get; set; } = "https://netcommerce.io/problems";
-
-    /// <summary>
-    /// Gets or sets whether to include stack traces in problem details.
-    /// Should be false in production for security reasons.
-    /// </summary>
-    public bool IncludeStackTrace { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether to include exception details in problem details.
-    /// Should be false in production for security reasons.
-    /// </summary>
-    public bool IncludeExceptionDetails { get; set; }
 }

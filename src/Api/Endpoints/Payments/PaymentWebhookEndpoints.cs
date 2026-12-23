@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc;
+using NetCommerce.Api.Endpoints.Common;
 using System.Diagnostics;
 using Asp.Versioning.Builder;
 using Microsoft.Extensions.Options;
@@ -14,6 +16,9 @@ namespace NetCommerce.Api.Endpoints.Payments;
 /// </summary>
 public class PaymentWebhookEndpoints : IEndpoint
 {
+    // Anyone can call this address, and the body is read before the signature can be checked.
+    private const int MaxBodyBytes = 1024 * 1024;
+
     /// <summary>
     ///     Map webhook endpoint. Does NOT use versioning since Stripe calls a fixed URL.
     /// </summary>
@@ -27,6 +32,7 @@ public class PaymentWebhookEndpoints : IEndpoint
             .WithDescription("Receives asynchronous payment confirmation from Stripe")
             .AllowAnonymous()
             .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
             .RequireRateLimiting("Webhook");
     }
 
@@ -49,7 +55,7 @@ public class PaymentWebhookEndpoints : IEndpoint
         if (string.IsNullOrEmpty(signature))
         {
             logger.LogWarning("Stripe webhook received without signature header");
-            return Results.BadRequest("Missing signature");
+            return ApiResults.BadRequest("Missing signature");
         }
 
         try
@@ -64,7 +70,7 @@ public class PaymentWebhookEndpoints : IEndpoint
         catch (StripeException ex)
         {
             logger.LogError(ex, "Invalid Stripe webhook signature or payload");
-            return Results.BadRequest("Invalid signature or payload");
+            return ApiResults.BadRequest("Invalid signature or payload");
         }
         catch (Exception ex)
         {
@@ -76,8 +82,7 @@ public class PaymentWebhookEndpoints : IEndpoint
             return Results.Problem(
                 title: "Internal processing error",
                 detail: "Webhook will be retried by Stripe",
-                statusCode: 500,
-                type: "https://netcommerce.example.com/errors/webhook-processing"
+                statusCode: 500
             );
         }
     }

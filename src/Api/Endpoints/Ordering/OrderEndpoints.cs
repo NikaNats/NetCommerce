@@ -84,11 +84,7 @@ public class OrderEndpoints : IEndpointGroup
 
         if (!result.IsSuccess) return result.ToApiResult();
 
-        var version = httpContext.Features.Get<Asp.Versioning.IApiVersioningFeature>()?.RequestedApiVersion ?? new ApiVersion(1, 0);
-        var location = $"/api/v{version.MajorVersion}/orders/{result.Value}";
-        httpContext.Response.Headers.Location = location;
-
-        return Results.Created(location, new CreatedResponse(result.Value));
+        return ApiResults.CreatedAt(httpContext, "orders", result.Value);
     }
 
     private static async Task<IResult> GetStuckSagas(

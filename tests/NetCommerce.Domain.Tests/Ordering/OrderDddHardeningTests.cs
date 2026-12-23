@@ -104,15 +104,13 @@ public class OrderDddHardeningTests
     }
 
     [Fact]
-    public void TryConfirmGracePeriod_Twice_SecondReturnsFalseWithoutEvents()
+    public void TryConfirmGracePeriod_Twice_SecondReturnsFalse()
     {
         var order = OrderFaker.Generate();
 
         order.TryConfirmGracePeriod().ShouldBeTrue();
-        order.ClearDomainEvents();
 
         order.TryConfirmGracePeriod().ShouldBeFalse();
-        order.DomainEvents.ShouldBeEmpty();
         order.Status.ShouldBe(OrderStatus.AwaitingValidation);
     }
 

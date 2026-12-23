@@ -79,28 +79,6 @@ public static class GetCategoryBySlugHandler
 }
 
 /// <summary>
-///     Wolverine handler for GetRootCategoriesQuery.
-/// </summary>
-[WolverineHandler]
-[NonTransactional]
-public static class GetRootCategoriesHandler
-{
-    public static async Task<Result<IReadOnlyList<CategoryDto>>> HandleAsync(
-        GetRootCategoriesQuery query,
-        CatalogDbContext db,
-        ICategoryMapper mapper,
-        CancellationToken cancellationToken)
-    {
-        var categories = await db.Categories
-            .AsNoTracking()
-            .Where(c => c.ParentCategoryId == null)
-            .ToListAsync(cancellationToken);
-
-        return Result.Success(mapper.MapToDto(categories));
-    }
-}
-
-/// <summary>
 ///     Wolverine handler for GetChildCategoriesQuery.
 /// </summary>
 [WolverineHandler]

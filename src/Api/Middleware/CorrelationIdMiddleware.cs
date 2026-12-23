@@ -10,6 +10,7 @@ namespace NetCommerce.Api.Middleware;
 public class CorrelationIdMiddleware
 {
     private const string CorrelationIdHeader = "X-Correlation-ID";
+    private const int MaxLength = 128;
     private readonly RequestDelegate _next;
 
     public CorrelationIdMiddleware(RequestDelegate next)
@@ -39,43 +40,17 @@ public class CorrelationIdMiddleware
         }
     }
 
-    private static string GetOrCreateCorrelationId(HttpContext context)
-    {
-        if (context.Request.Headers.TryGetValue(CorrelationIdHeader, out var correlationId)
-            && !string.IsNullOrWhiteSpace(correlationId))
-        {
-            var id = correlationId.ToString();
-            context.Items["CorrelationId"] = id;
-            return id;
-        }
-
-        var newId = Guid.NewGuid().ToString("D");
-        context.Items["CorrelationId"] = newId;
-        return newId;
-    }
-}
-
-/// <summary>
-///     Extension methods for correlation ID middleware.
-/// </summary>
-public static class CorrelationIdMiddlewareExtensions
-{
     /// <summary>
-    ///     Adds correlation ID middleware to the pipeline.
-    ///     This should be added early in the pipeline for maximum tracing coverage.
+    ///     Keeps the caller's id only when it is a plain token. It is echoed in a header and
+    ///     written to every log line, so free text would let a caller flood or forge the logs.
     /// </summary>
-    public static IApplicationBuilder UseCorrelationId(this IApplicationBuilder app)
+    internal static string GetOrCreateCorrelationId(HttpContext context)
     {
-        return app.UseMiddleware<CorrelationIdMiddleware>();
+        var id = context.Request.Headers[CorrelationIdHeader].ToString();
+        return IsPlainToken(id) ? id : Guid.NewGuid().ToString("D");
     }
 
-    /// <summary>
-    ///     Gets the current correlation ID from the HttpContext.
-    /// </summary>
-    public static string? GetCorrelationId(this HttpContext context)
-    {
-        return context.Items.TryGetValue("CorrelationId", out var correlationId)
-            ? correlationId?.ToString()
-            : null;
-    }
+    private static bool IsPlainToken(string id) =>
+        id.Length is > 0 and <= MaxLength
+        && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or ':');
 }

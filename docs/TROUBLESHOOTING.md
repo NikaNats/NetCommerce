@@ -133,7 +133,6 @@ Verify project references: `dotnet list reference` on the failing project.
    SELECT COUNT(*) FROM wolverine.wolverine_incoming_envelopes WHERE status <> 'Handled';
    ```
 2. Use `[Obsolete]` types as migration bridge (already in place for Phase 5)
-3. See [Phase 5 Serialization Migration](PHASE_5_SERIALIZATION_MIGRATION.md)
 
 ### Outbox Message Backlog
 
@@ -214,7 +213,7 @@ See [Operations](OPERATIONS.md) for recovery procedures.
 ### High Memory Usage
 
 **Resolution:**
-1. Verify using AOT build (lower baseline memory)
+1. Compare with a fresh start of the same version
 2. Check for growing in-process caches
 3. Monitor Redis memory independently
 4. Review HybridCache TTL settings (L1: 5 min, L2: 60 min)

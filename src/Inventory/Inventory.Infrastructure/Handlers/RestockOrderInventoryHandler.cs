@@ -38,7 +38,7 @@ public class RestockOrderInventoryHandler
 
     /// <param name="db">Inventory database.</param>
     /// <param name="orderId">The order whose units came back.</param>
-    /// <param name="reason">Why, for the stock history.</param>
+    /// <param name="reason">Why, for the log.</param>
     /// <param name="items">Units by product to have back in total; everything when null.</param>
     /// <param name="logger">Logger.</param>
     /// <param name="ct">Cancellation.</param>
@@ -79,7 +79,7 @@ public class RestockOrderInventoryHandler
                 var missing = items?[stock.ProductId] - stock.Reservations.Sum(r => r.RestockedQuantity);
                 foreach (var reservation in stock.Reservations.ToList())
                 {
-                    var returned = stock.RestockConfirmedReservation(reservation.Id, reason, missing);
+                    var returned = stock.RestockConfirmedReservation(reservation.Id, missing);
                     restocked += returned;
                     missing -= returned;
                 }

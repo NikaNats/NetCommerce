@@ -10,7 +10,7 @@ public static class InfrastructureExtensions
 {
     public static IHostApplicationBuilder AddEnterpriseStorage(this IHostApplicationBuilder builder)
     {
-#pragma warning disable EXTEXP0018 // HybridCache is still evolving in .NET 10
+#pragma warning disable EXTEXP0018 // HybridCache is still evolving
         // 1. Add HybridCache to the DI container
         builder.Services.AddHybridCache(options =>
         {

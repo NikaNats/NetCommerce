@@ -1,5 +1,5 @@
 #nullable enable
-using Asp.Versioning;
+using NetCommerce.Api.Endpoints.Common;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,7 +13,6 @@ namespace NetCommerce.Api.Endpoints.Media;
 // source-generation resolver at runtime with "JsonTypeInfo metadata ... was
 // not provided" — a 500 on the endpoint that returns them).
 public sealed record UploadMediaResponse(string Key, string Url);
-public sealed record MediaUploadError(string Error);
 public sealed record PublicUrlResponse(string Url);
 
 public class MediaEndpoints : IEndpointGroup
@@ -36,10 +35,13 @@ public class MediaEndpoints : IEndpointGroup
 
         group.MapDelete("/", Delete)
             .WithName("DeleteMedia")
-            .RequireAuthorization("VendorOnly");
+            // Image keys are public and carry no owner, so a vendor could delete the
+            // pictures of another vendor's products.
+            .RequireAuthorization("AdminOnly");
 
         group.MapGet("/url", GetPublicUrl)
             .WithName("GetMediaPublicUrl")
+            .CacheOutput(OutputCachePolicies.Public)
             .AllowAnonymous();
     }
 
@@ -68,7 +70,7 @@ public class MediaEndpoints : IEndpointGroup
                    ?? (form.Files.Count > 0 ? form.Files[0] : null);
 
         if (file is null || file.Length == 0)
-            return Results.BadRequest(new MediaUploadError("File is required"));
+            return ApiResults.BadRequest("File is required");
 
         await using var stream = file.OpenReadStream();
 
@@ -81,8 +83,7 @@ public class MediaEndpoints : IEndpointGroup
 
         if (result.IsSuccess)
         {
-            var version = httpContext.Features.Get<IApiVersioningFeature>()?.RequestedApiVersion ?? new ApiVersion(1, 0);
-            var location = $"/api/v{version.MajorVersion}/media/{result.Value}";
+            var location = ApiResults.LocationOf(httpContext, $"media/{result.Value}");
 
             // Using strongly-typed record for AOT safety
             return Results.Created(location, new UploadMediaResponse(

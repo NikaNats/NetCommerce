@@ -46,7 +46,7 @@ public sealed class Money : ValueObject
         if (string.IsNullOrWhiteSpace(currency))
             throw new ArgumentException("Currency is required", nameof(currency));
 
-        return new Money(Math.Round(amount, 2), currency.ToUpperInvariant());
+        return new Money(MoneyRounding.Round(amount), currency.ToUpperInvariant());
     }
 
     /// <summary>
@@ -81,7 +81,7 @@ public sealed class Money : ValueObject
         if (multiplier < 0)
             throw new ArgumentOutOfRangeException(nameof(multiplier), "Multiplier cannot be negative.");
 
-        return new Money(Math.Round(Amount * multiplier, 2), Currency);
+        return new Money(MoneyRounding.Round(Amount * multiplier), Currency);
     }
 
     /// <summary>
@@ -89,12 +89,6 @@ public sealed class Money : ValueObject
     ///     whole yen for JPY, fils ×1000 for KWD), rounding half away from zero.
     /// </summary>
     public long ToSubunits() => CurrencyMinorUnits.ToMinorUnits(Amount, Currency);
-
-    /// <summary>
-    ///     Creates money from provider minor units in the given currency.
-    /// </summary>
-    public static Money FromSubunits(long subunits, string currency) =>
-        new(CurrencyMinorUnits.FromMinorUnits(subunits, currency), currency);
 
     private void EnsureSameCurrency(Money other)
     {

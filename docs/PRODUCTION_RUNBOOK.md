@@ -1,5 +1,5 @@
 # Production-Readiness Runbook: NetCommerce on Your PC
-I reviewed the codebase as a Principal Engineer would. Here's the exact path to (1) run it locally, (2) run it **exactly like production** (Native AOT container), and (3) **test it like production**.
+How to (1) run the shop locally, (2) run it **exactly like production** in the release container, and (3) **test it like production**.
 
 ---
 
@@ -8,7 +8,7 @@ I reviewed the codebase as a Principal Engineer would. Here's the exact path to 
 | Requirement | Version | Why |
 |---|---|---|
 | .NET SDK | **11.0.100** (`global.json` pins it, `rollForward: latestFeature`) | Runtime + build |
-| Docker Desktop | 4.30+ **running** | Aspire containers + Testcontainers + AOT build |
+| Docker Desktop | 4.30+ **running** | Aspire containers + Testcontainers + image build |
 | PowerShell 7+ | any | Verification scripts |
 | Git | 2.40+ | clone |
 
@@ -98,12 +98,12 @@ runbook advertised AOT startup/memory numbers; treat those as aspirational.
 
 Leave the Aspire AppHost up (it owns the Postgres/Redis/Keycloak containers with persistent volumes). Keep the Aspire dashboard open — you'll copy connection strings from it.
 
-> ⚠️ Important: the AOT container runs in **Production** environment, so it does **not** auto-run EF migrations (by design — `MigrationExtensions` is marked `[RequiresDynamicCode]`). The dev run in Level 1 already created the schemas. For a real prod deploy you'd apply migration bundles separately.
+> ⚠️ Important: the container runs in **Production** environment, so it does **not** auto-run EF migrations (by design — `MigrationExtensions` is marked `[RequiresDynamicCode]`). The dev run in Level 1 already created the schemas. For a real prod deploy you'd apply migration bundles separately.
 
 ### Step 2 — Build the production image (first time: 5–7 min, then ~30 s cached)
 
 ```powershell
-docker build -t netcommerce-api-aot -f src/Api/Dockerfile .
+docker build -t netcommerce-api -f src/Api/Dockerfile .
 ```
 
 This does: restore → `dotnet run -- codegen write` (pre-generates Wolverine handlers — required for `TypeLoadMode.Static`) → `dotnet publish -c Release --self-contained -r linux-x64 /p:PublishAot=false` (JIT; see the AOT note above) → copies the output into `runtime-deps:11.0-resolute-chiseled-extra` (includes ICU for `InvariantGlobalization=false` / GEL currency). `appsettings.Development.json` is deleted from the publish output so dev credentials never ship in the image.
@@ -134,7 +134,7 @@ docker run -d --name netcommerce-prod `
   -e "Shop__LegalName=Test Shop" -e "Shop__IdentificationNumber=000000000" `
   -e "Shop__Address=1 Test St, Tbilisi" -e "Shop__Email=shop@example.com" `
   -e "Shop__Phone=+995000000000" -e "Shop__WebsiteUrl=https://localhost:3000" `
-  netcommerce-api-aot
+  netcommerce-api
 ```
 
 All modules share the one database in `ConnectionStrings__DefaultConnection`; the
@@ -150,15 +150,14 @@ Development/Testing.
 ### Step 4 — Verify it behaves like prod
 
 ```powershell
-docker logs netcommerce-prod     # "Now listening on: http://+:8080" in ~80ms
+docker logs netcommerce-prod     # "Now listening on: http://+:8080"
 curl http://localhost:8080/health/ready
 curl http://localhost:8080/health/alive
-docker run --rm netcommerce-api-aot /bin/sh    # should FAIL — no shell (chiseled) ✓ (binary will throw IndexOutOfRangeException due to AOT stripped runtime, confirming native binary)
-docker run --rm netcommerce-api-aot id         # shows non-root (or throws same AOT exception, also confirming native) ✓
-docker images netcommerce-api-aot --format '{{.Size}}'        # ~468MB with extra ICU ✓
+docker run --rm netcommerce-api /bin/sh    # must fail: the image has no shell
+docker image inspect netcommerce-api --format '{{.Config.User}}'   # 1654, not root
 ```
 
-That's your production artifact: no shell, non-root, zero JIT (cold start ~80ms when run on Linux host; Windows Docker Desktop adds virt overhead).
+That's your production artifact: no shell, no root rights. It runs on the normal .NET runtime; see [Native AOT Verification](NATIVE_AOT_VERIFICATION.md) for why.
 
 ---
 
@@ -172,19 +171,13 @@ dotnet build NetCommerce.slnx -c Release
 
 `TreatWarningsAsErrors=true` in Release/CI. If this fails, prod fails.
 
-### 4.2 Full test suite (608 tests, 5 projects)
+### 4.2 Full test suite
 
 ```powershell
 dotnet test NetCommerce.slnx -v minimal --nologo
 ```
 
-| Project | What it proves | Needs |
-|---|---|---|
-| `NetCommerce.Domain.Tests` (~536) | Domain invariants, saga state machine, pricing, PII | nothing |
-| `NetCommerce.Architecture.Tests` (~36) | Clean Architecture boundaries (NetArchTest) | nothing |
-| `NetCommerce.Integration.Tests` (~36) | **Real Postgres + Redis via Testcontainers**, saga E2E, webhook races, chaos, tenant isolation | **Docker** |
-| `NetCommerce.LoadTests` | NBomber flash-sale/PS5 contention, partition skew | Docker + running API |
-| `NetCommerce.AppHost.Tests` | Aspire topology | Docker |
+[Testing](TESTING.md) says what each project proves. Docker must be running.
 
 Run integration alone (this is the closest to prod behavior — real databases, real Wolverine outbox):
 
@@ -192,7 +185,7 @@ Run integration alone (this is the closest to prod behavior — real databases, 
 dotnet test tests/NetCommerce.Integration.Tests --nologo
 ```
 
-Notable suites already in there: `OrderFulfillmentSagaE2ETests`, `WebhookRaceConditionTests`, `RedisKillSwitchFailClosedTests`, `CrossTenantDataLeakageAuditTests`, `ConcurrentInventoryStressTests`, `GhostChargeRecoveryTests`.
+Start with `ShopJourneyTests`: it buys, pays, ships and refunds over HTTP.
 
 ### 4.3 The official production verification — 5 checkpoints
 
@@ -404,10 +397,8 @@ A customer asks to have their data deleted:
 | Port 5050 conflict | Stop whatever owns PgAdmin port |
 | `relation "..." does not exist` | Schema drift → delete the Postgres volume and re-run AppHost |
 | Keycloak realm missing / 401 everywhere | First-boot realm import still running → wait, then retry |
-| AOT container can't reach DB | Use `host.docker.internal` + the **mapped** port from Aspire dashboard |
+| The container can't reach DB | Use `host.docker.internal` + the **mapped** port from Aspire dashboard |
 | Elevated admin 403 | `Auth__AdminElevated__ApiKey` not set or < 32 chars (Strict mode fails closed) |
-| AOT build slow first time | Normal — ILC compile takes 3–5 min; layer cache makes rebuilds ~30 s |
-| AOT `IndexOutOfRangeException` at startup | Chiseled AOT binary's stripped `id`/`sh` throw that — confirms native binary, not an error of the API itself |
 | `dotnet test` VSTest error on .NET 11 | `IsTestingPlatformApplication=false` + `UseMicrosoftTestingPlatformRunner=false` keeps VSTest; for MTP use `dotnet run --project tests/...` |
 
 ---
@@ -416,9 +407,9 @@ A customer asks to have their data deleted:
 
 ```powershell
 dotnet run --project src/NetCommerce.AppHost/NetCommerce.AppHost.csproj   # 1. full local system
-docker build -t netcommerce-api-aot -f src/Api/Dockerfile .                # 2. prod artifact (11.0-resolute, chiseled-extra)
+docker build -t netcommerce-api -f src/Api/Dockerfile .                # 2. prod artifact (11.0-resolute, chiseled-extra)
 powershell -ExecutionPolicy Bypass -File .\scripts\Verify-NativeAOT.ps1    # 3. prod verification (use Bypass on Windows)
-dotnet test NetCommerce.slnx -v minimal --nologo                           # 4. full test battery (534 Domain + 37 Arch green)
+dotnet test NetCommerce.slnx -v minimal --nologo                           # 4. all tests
 ```
 
 Run those four and you've built, deployed, verified, and tested the exact production artifact on your own machine.

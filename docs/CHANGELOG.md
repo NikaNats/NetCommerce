@@ -2,6 +2,31 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — Audit Against the Production Checklist
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Run `--migrate-only`:** Finance has a new migration. It drops the empty table `finance.pii_vault_entries`.
+- **A vendor can change only the stock of their own products.** Manual reservations, the low-stock list and deleting photos need the `admin` role.
+- **`X-Tenant-ID` is ignored.** The tenant comes only from the token.
+- Clearing the basket and other commands without a result answer `204`. Every error is problem details, `429` included, with `Retry-After`.
+
+### Fixed
+- **Two products with the same name, or with a Georgian name, could end up with the same or an empty address.** Georgian letters are now romanized, and the SKU is part of the address. Existing products keep their address until they are edited.
+- **Prices were rounded in different ways in different places.** Half a tetri now always rounds up, everywhere.
+- **Who changed the stock and why was not recorded anywhere.** It is now logged.
+- A broken server could look healthy for 30 seconds, because health answers were cached.
+
+### Added
+- CodeQL, a vulnerability scan of the image, an SBOM and build provenance. GitHub Actions are pinned to exact versions.
+- Tests for rights and error formats (`Journey/ApiRulesTests`), and for overselling through the real message pipeline.
+- [Decision records](adr/README.md).
+
+### Removed
+- Encryption of personal data columns and token exchange. They were documented, but nothing used them.
+- Events, commands, packages and settings that nothing used, and tests that could not fail.
+
 ## Release Hardening — Whole-Shop Tests
 
 **Status:** Complete

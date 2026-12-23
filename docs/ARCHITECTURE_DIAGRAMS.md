@@ -1,421 +1,117 @@
 # Architecture Diagrams
 
-Visual representations of NetCommerce's modular monolith architecture, data flows, and deployment topology.
+The system at the first three levels of the [C4 model](https://c4model.com), the life of an order, and the database.
+Larger interactive versions are in [`diagrams/`](diagrams/README.md).
 
-## System Context
+## Level 1: who uses the shop
 
-```
-                            ┌─────────────┐
-                            │   Browser   │
-                            │   Client    │
-                            └──────┬──────┘
-                                   │ HTTPS
-                            ┌──────▼──────┐
-                            │  Keycloak   │
-                            │   (OIDC)    │
-                            └──────┬──────┘
-                                   │ JWT
-                            ┌──────▼──────┐
-                            │ NetCommerce │
-                            │    API      │
-                            └──┬──┬──┬──┬─┘
-                ┌──────────────┘  │  │  └──────────────┐
-                │                 │  │                  │
-        ┌───────▼───────┐ ┌──────▼──▼──────┐  ┌───────▼───────┐
-        │  PostgreSQL   │ │     Redis      │  │    Stripe     │
-        │   (6 schemas) │ │  (cache+basket)│  │  (payments)   │
-        └───────────────┘ └────────────────┘  └───────────────┘
-                │
-        ┌───────▼────────┐  ┌───────────────┐
-        │  Azure Blob    │  │     Seq       │
-        │  (media)       │  │   (logs)      │
-        └────────────────┘  └───────────────┘
+```mermaid
+flowchart LR
+    Customer([Customer]) --> Shop
+    Staff([Vendor or admin]) --> Shop
+    Shop["NetCommerce<br/>online shop"]
+    Shop <-->|"payments, refunds, disputes"| Stripe
+    Shop -->|"order emails"| Mail["Email provider"]
+    Shop <-->|"labels, tracking"| Courier["Courier"]
 ```
 
-## Module Dependency Graph
+## Level 2: what runs
 
-```
-                    ┌─────────────────────────┐
-                    │       API Layer          │
-                    │  (Minimal APIs, Auth,    │
-                    │   Middleware, JSON Gen)   │
-                    └────┬───┬───┬───┬───┬────┘
-                         │   │   │   │   │
-          ┌──────────────┤   │   │   │   ├──────────────┐
-          │              │   │   │   │   │              │
-    ┌─────▼────┐  ┌──────▼───▼───▼───▼───▼──────┐ ┌────▼─────┐
-    │ Catalog  │  │  Ordering  Inventory         │ │ Finance  │
-    │ .App     │  │  .App      .App     Payments │ │ .App     │
-    │ .Domain  │  │  .Domain   .Domain  .App     │ │ .Domain  │
-    │ .Infra   │  │  .Infra    .Infra   .Domain  │ │ .Infra   │
-    └─────┬────┘  │                     .Infra   │ └────┬─────┘
-          │       └──────────┬───────────────────┘      │
-          │                  │                          │
-    ┌─────▼──────────────────▼──────────────────────────▼─────┐
-    │                    Domain.Shared                         │
-    │     Integration Events · Saga Messages · Money VO       │
-    ├─────────────────────────────────────────────────────────┤
-    │                    Kernel.Core                           │
-    │     Entity · AggregateRoot · ValueObject · Result       │
-    ├─────────────────────────────────────────────────────────┤
-    │                  Kernel.Adapters                         │
-    │    EfCore · AspNetCore · Compliance · SourceGenerators   │
-    └─────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+    Browser --> Web["Storefront<br/>Next.js, keeps the tokens"]
+    Web --> API["API<br/>.NET 11 modular monolith"]
+    Web --> KC["Keycloak<br/>accounts and sign-in"]
+    API --> KC
+    API --> PG[("PostgreSQL<br/>one schema per module<br/>+ messages and sagas")]
+    API --> Redis[("Redis<br/>baskets, cache")]
+    Web --> Redis
+    API --> Files[("Product photos<br/>S3 or Azure Blob")]
+    API <--> Stripe
+    API -. "SignalR: order status" .-> Browser
 ```
 
-## Clean Architecture Layer Diagram
+## Level 3: inside the API
 
-```
-    ┌───────────────────────────────────────────────┐
-    │              Infrastructure Layer              │
-    │                                               │
-    │  ┌──────────────────────────────────────────┐ │
-    │  │           Application Layer              │ │
-    │  │                                          │ │
-    │  │  ┌────────────────────────────────────┐  │ │
-    │  │  │          Domain Layer              │  │ │
-    │  │  │                                    │  │ │
-    │  │  │  ┌──────────────────────────────┐  │  │ │
-    │  │  │  │       Kernel.Core           │  │  │ │
-    │  │  │  │                              │  │  │ │
-    │  │  │  │  Entity<TId>                │  │  │ │
-    │  │  │  │  AggregateRoot<TId>         │  │  │ │
-    │  │  │  │  ValueObject                │  │  │ │
-    │  │  │  │  Result<T> / Error          │  │  │ │
-    │  │  │  │  IStronglyTypedId<T>        │  │  │ │
-    │  │  │  │  Guard                      │  │  │ │
-    │  │  │  └──────────────────────────────┘  │  │ │
-    │  │  │                                    │  │ │
-    │  │  │  Aggregates, Entities              │  │ │
-    │  │  │  Value Objects, Domain Events      │  │ │
-    │  │  │  Repository Interfaces             │  │ │
-    │  │  └────────────────────────────────────┘  │ │
-    │  │                                          │ │
-    │  │  Commands, Queries, Handlers             │ │
-    │  │  Service Interfaces                      │ │
-    │  │  Saga State Machines                     │ │
-    │  └──────────────────────────────────────────┘ │
-    │                                               │
-    │  EF Core DbContexts, Repositories            │
-    │  External API Clients (Stripe)                │
-    │  Background Services                          │
-    └───────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    E["Endpoints: HTTP, rights, rate limits"] --> B{{"Wolverine<br/>commands, queries, messages"}}
+    B --> Catalog & Ordering & Inventory & Payments & Shipping & Finance
+    E --> Basket & Media
+    Catalog & Ordering & Inventory & Payments & Shipping & Finance --> S["Domain.Shared<br/>messages, Money"]
+    S --> K["Kernel<br/>Entity, AggregateRoot, ValueObject, Result"]
 ```
 
-**Dependency Rule:** Dependencies always point inward. Domain never references Application or Infrastructure.
+Inside a module, dependencies point inwards: Infrastructure → Application → Domain. `NetCommerce.Architecture.Tests`
+fails the build when a module or a layer breaks this.
 
-## Order Fulfillment Saga State Machine
+## The life of an order
 
-```
-                        ┌──────────────┐
-                        │  NotStarted  │
-                        │     (0)      │
-                        └──────┬───────┘
-                               │ StartOrderFulfillmentCommand
-                        ┌──────▼───────┐
-                 ┌──────│  Reserving   │──────┐
-                 │      │  Inventory   │      │
-                 │      │     (1)      │      │
-                 │      └──────┬───────┘      │
-                 │             │               │ InventoryReservationFailed
-                 │             │ Inventory     │ or Timeout (5min)
-                 │             │ Reserved      │
-                 │      ┌──────▼───────┐      │
-                 │      │  InGrace     │      │
-                 │      │  Period (2)  │      │      ┌──────────────┐
-                 │      └──────┬───────┘      ├─────>│    Failed    │
-                 │             │               │      │     (8)      │
-                 │             │ GracePeriod   │      └──────────────┘
-                 │             │ Timeout       │
-                 │      ┌──────▼───────┐      │
-                 │      │  Locking     │      │
-                 │      │  Inventory   │──────┘
-                 │      │     (3)      │
-                 │      └──────┬───────┘
-                 │             │ InventoryLocked
-                 │      ┌──────▼───────┐
-                 │      │ Processing   │
-                 │      │  Payment (4) │──────┐
-                 │      └──────┬───────┘      │ PaymentFailed
-                 │             │               │ or Timeout (30min)
-                 │             │ Payment       │
-                 │             │ Succeeded     │
-                 │      ┌──────▼───────┐      │
-                 │      │ Confirming   │      │
-                 │      │ Inventory(5) │──────┤
-                 │      └──────┬───────┘      │ InventoryConfirmationFailed
-                 │             │               │
-                 │             │ Inventory     │
-                 │             │ Confirmed     │
-                 │      ┌──────▼───────┐      │
-                 │      │  Completed   │      │
-                 │      │     (7)      │      │
-                 │      └──────────────┘      │
-                 │                            │
-                 │                     ┌──────▼───────┐
-                 │                     │ Compensating │
-                 │                     │     (6)      │
-                 │                     └──────┬───────┘
-                 │                            │
-                 │              ┌─────────────┼─────────────┐
-                 │              │             │             │
-                 │       RefundCompleted  RefundFailed  Timeout (4h)
-                 │              │             │             │
-                 │       ┌──────▼──────┐ ┌────▼───────┐    │
-                 │       │   Failed    │ │  Manual    │◄───┘
-                 └──────>│    (8)      │ │Intervention│
-                         └─────────────┘ │    (9)     │
-                                         └────────────┘
+```mermaid
+stateDiagram-v2
+    [*] --> ReservingInventory: order placed
+    ReservingInventory --> InGracePeriod: stock reserved
+    ReservingInventory --> Failed: no stock, or 5 min
+    InGracePeriod --> LockingInventory: 5 min to cancel are over
+    LockingInventory --> ProcessingPayment: stock locked
+    LockingInventory --> Failed: lock failed
+    ProcessingPayment --> ConfirmingInventory: paid
+    ProcessingPayment --> Failed: declined, or 30 min
+    ConfirmingInventory --> Completed: stock deducted
+    ConfirmingInventory --> Compensating: could not deduct
+    Compensating --> Failed: money returned
+    Compensating --> ManualInterventionRequired: refund failed, or 4 h
+    Completed --> [*]
+    Failed --> [*]
 ```
 
-### Saga Timeout Durations
+A cancellation works in every state. It releases the stock and, when the customer has paid, goes through `Compensating`.
+[Messaging Patterns](MESSAGING_PATTERNS.md) lists every message.
 
-| Timeout | Duration | Trigger Condition |
-|---|---|---|
-| Inventory Reservation | 5 minutes | Stuck in `ReservingInventory` |
-| Grace Period | 5 minutes | Customer cancellation window |
-| Payment | 30 minutes | Awaiting Stripe webhook |
-| Inventory Confirmation | 5 minutes | Stuck in `ConfirmingInventory` |
-| Compensation Stalled | 4 hours | Refund not completing |
+## One purchase
 
-## Data Flow: Order Placement
-
-```
-Client                API              Ordering           Inventory          Payments           Finance
-  │                    │                  │                   │                  │                 │
-  │ POST /orders       │                  │                   │                  │                 │
-  │ X-Idempotency-Key  │                  │                   │                  │                 │
-  │───────────────────>│                  │                   │                  │                 │
-  │                    │ CreateOrder      │                   │                  │                 │
-  │                    │ Command          │                   │                  │                 │
-  │                    │─────────────────>│                   │                  │                 │
-  │                    │                  │ StartOrderFulfill │                  │                 │
-  │                    │                  │ mentCommand       │                  │                 │
-  │                    │                  │──────────────────>│                  │                 │
-  │                    │                  │                   │                  │                 │
-  │                    │                  │ ReserveInventory  │                  │                 │
-  │                    │                  │ Command           │                  │                 │
-  │                    │                  │──────────────────>│                  │                 │
-  │                    │                  │                   │ SELECT FOR UPDATE│                 │
-  │                    │                  │                   │ (pessimistic)    │                 │
-  │                    │                  │  InventoryReserved│                  │                 │
-  │                    │                  │<──────────────────│                  │                 │
-  │                    │                  │                   │                  │                 │
-  │                    │                  │    [5min Grace Period]               │                 │
-  │                    │                  │                   │                  │                 │
-  │                    │                  │ RequestPayment    │                  │                 │
-  │                    │                  │ Command           │                  │                 │
-  │                    │                  │─────────────────────────────────────>│                 │
-  │                    │                  │                   │                  │ Stripe API      │
-  │                    │                  │                   │                  │────────────>    │
-  │                    │                  │                   │                  │                 │
-  │                    │ Stripe Webhook   │                   │                  │                 │
-  │                    │<══════════════════════════════════════════════════════──│                 │
-  │                    │                  │  PaymentSucceeded │                  │                 │
-  │                    │                  │<─────────────────────────────────────│                 │
-  │                    │                  │                   │                  │  Audit Entry    │
-  │                    │                  │                   │                  │────────────────>│
-  │                    │                  │ ConfirmInventory  │                  │                 │
-  │                    │                  │──────────────────>│                  │                 │
-  │                    │                  │                   │ Deduct stock     │                 │
-  │                    │                  │ InventoryConfirmed│                  │                 │
-  │                    │                  │<──────────────────│                  │                 │
-  │                    │                  │                   │                  │                 │
-  │  SignalR: Status   │                  │                   │                  │                 │
-  │<═══════════════════│  OrderCompleted  │                   │                  │                 │
-  │                    │                  │                   │                  │                 │
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant A as API
+    participant O as Ordering (saga)
+    participant I as Inventory
+    participant P as Payments
+    participant S as Stripe
+    C->>A: POST /orders with X-Idempotency-Key
+    A->>O: CreateOrderCommand
+    A-->>C: 202 Accepted
+    O->>I: ReserveInventoryCommand
+    I-->>O: InventoryReserved
+    Note over O: grace period
+    O->>I: LockInventoryForPaymentCommand
+    I-->>O: InventoryLocked
+    O->>P: RequestPaymentCommand
+    P->>S: payment
+    S-->>A: signed webhook
+    A->>P: ProcessExternalPaymentConfirmation
+    P-->>O: PaymentSucceeded
+    O->>I: ConfirmInventoryCommand
+    I-->>O: InventoryConfirmed
+    O-->>C: live status over SignalR
 ```
 
-## Stripe Webhook Processing
+## The database
 
-```
-Stripe                     API                        Payments              Ordering Saga
-  │                         │                            │                      │
-  │ POST /api/webhooks/     │                            │                      │
-  │ stripe                  │                            │                      │
-  │ Stripe-Signature: ...   │                            │                      │
-  │────────────────────────>│                            │                      │
-  │                         │ Verify Signature           │                      │
-  │                         │ (EventUtility              │                      │
-  │                         │  .ConstructEvent)          │                      │
-  │                         │                            │                      │
-  │                         │ TryClaimEvent              │                      │
-  │                         │ (INSERT ON CONFLICT        │                      │
-  │                         │  DO NOTHING)               │                      │
-  │                         │───────────────────────────>│                      │
-  │                         │                            │                      │
-  │                         │ ProcessExternalPayment     │                      │
-  │                         │ Confirmation               │                      │
-  │                         │───────────────────────────>│                      │
-  │                         │                            │ Update Transaction   │
-  │                         │                            │ Status               │
-  │                         │                            │                      │
-  │                         │                            │ PaymentSucceeded     │
-  │                         │                            │─────────────────────>│
-  │                         │                            │                      │ Continue Saga
-  │  200 OK                 │                            │                      │
-  │<────────────────────────│                            │                      │
-```
+One PostgreSQL database, `netcommerce`. No foreign key or join crosses a schema.
 
-## Aspire Resource Topology
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                         Aspire AppHost                               │
-│                                                                      │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────────────┐   │
-│  │  PostgreSQL  │    │    Redis     │    │      Keycloak        │   │
-│  │  (persistent)│    │  (persistent)│    │    (persistent)      │   │
-│  │              │    │              │    │  realm: netcommerce   │   │
-│  │ netcommerce: │    │  RedisInsight│    │  token-exchange      │   │
-│  │  a schema per│    └──────────────┘    │  fine-grained-authz  │   │
-│  │  module and  │                        └──────────────────────┘   │
-│  │  "wolverine" │    ┌──────────────┐    ┌──────────────────────┐   │
-│  │              │    │     Seq      │    │     Azurite          │   │
-│  │ keycloak     │    │  (persistent)│    │  Blob:10000          │   │
-│  │              │    │  structured  │    │  Queue:10001         │   │
-│  │  PgAdmin:5050│    │    logs      │    │  Table:10002         │   │
-│  └──────────────┘    └──────────────┘    └──────────────────────┘   │
-│                                                                      │
-│  ┌──────────────────────────────────────────────────────────────┐    │
-│  │                    NetCommerce.Api                            │    │
-│  │  References: netcommerce database,                          │    │
-│  │              redis, blobs, seq, keycloak                    │    │
-│  │  Health: /health/ready                                       │    │
-│  └──────────────────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-## Database Schema Isolation
-
-```
-PostgreSQL database "netcommerce"
-├── catalog schema
-│   ├── Products
-│   ├── Categories
-│   └── ProductImages
-├── ordering schema
-│   ├── Orders
-│   └── OrderItems
-├── inventory schema
-│   ├── Stocks
-│   └── StockReservations
-├── payments schema
-│   ├── PaymentTransactions
-│   └── ProcessedWebhookEvents
-├── shipping schema
-│   ├── Shipments
-│   └── ShipmentItems
-├── finance schema
-│   ├── FinancialAuditEntries
-│   ├── ReconciliationSessions
-│   └── ReconciliationDiscrepancies
-└── wolverine schema (shared by all modules)
-    ├── wolverine_incoming_envelopes
-    ├── wolverine_outgoing_envelopes
-    ├── wolverine_dead_letters
-    └── orderfulfillmentsaga_saga
-```
-
-No cross-schema foreign keys. Cross-module data access occurs only through Wolverine messaging.
-
-## Reconciliation Engine Flow
-
-```
-                    ┌───────────────────┐
-                    │  T+1 Daily Trigger │
-                    │ (CheckDailyRecon   │
-                    │  ciliation)        │
-                    └────────┬──────────┘
-                             │
-                    ┌────────▼──────────┐
-                    │ Fetch Internal     │
-                    │ Completed Txns     │
-                    │ (payments schema)  │
-                    └────────┬──────────┘
-                             │
-                    ┌────────▼──────────┐
-                    │ Fetch External     │
-                    │ PSP Ledger         │
-                    │ (Stripe API)       │
-                    └────────┬──────────┘
-                             │
-              ┌──────────────┼──────────────┐
-              │              │              │
-     ┌────────▼────────┐     │    ┌─────────▼────────┐
-     │ Left Outer Join │     │    │ Right Outer Join  │
-     │ Internal→External│    │    │ External→Internal │
-     │                  │     │    │                   │
-     │ Finds:           │     │    │ Finds:            │
-     │ - MissingExternal│     │    │ - GHOST CHARGES   │
-     │ - AmountMismatch │     │    │ - MissingInternal │
-     └────────┬────────┘     │    └─────────┬────────┘
-              │              │              │
-              └──────────────┼──────────────┘
-                             │
-                    ┌────────▼──────────┐
-                    │ Publish Alerts     │
-                    │                   │
-                    │ Ghost Charges     │
-                    │ → CriticalFinan   │
-                    │   cialAlert       │
-                    │                   │
-                    │ Amount Mismatches │
-                    │ > $100 threshold  │
-                    │ → Alert           │
-                    └───────────────────┘
-```
-
-## Native AOT Compilation Pipeline
-
-```
-Source Code
-    │
-    ▼
-┌──────────────────┐
-│ dotnet publish    │
-│ -c Release        │
-│ -r linux-x64      │
-│ -p:PublishAot=true │
-└────────┬─────────┘
-         │
-    ┌────▼─────────────┐
-    │ Roslyn Compilation│
-    │ + Source Generators│
-    │                   │
-    │ ApiJsonContext    │
-    │ ConfigBinding Gen │
-    │ Wolverine Codegen │
-    └────────┬─────────┘
-             │
-    ┌────────▼─────────┐
-    │ IL Linker (Trim)  │
-    │                   │
-    │ Removes unused    │
-    │ code paths        │
-    └────────┬─────────┘
-             │
-    ┌────────▼─────────┐
-    │ ILC (AOT Compiler)│
-    │                   │
-    │ Native binary     │
-    │ ~45MB             │
-    │ No JIT needed     │
-    └────────┬─────────┘
-             │
-    ┌────────▼─────────┐
-    │ Docker (Chiseled) │
-    │                   │
-    │ No shell          │
-    │ Non-root (1654)   │
-    │ ~65MB total       │
-    │ ~80ms startup     │
-    └──────────────────┘
-```
+| Schema | Tables |
+|---|---|
+| `catalog` | `products`, `product_images`, `product_attributes`, `categories` |
+| `ordering` | `orders`, `order_items`, `order_refunds`, `order_refund_lines` |
+| `inventory` | `stocks`, `stock_reservations` |
+| `payments` | `payment_transactions`, `payment_refunds` |
+| `shipping` | `shipments` |
+| `finance` | `financial_audit_log`, `ReconciliationSessions`, `ReconciliationDiscrepancies`, `processed_webhook_events` |
+| `wolverine` | messages waiting to be handled, dead letters, saga state |
 
 ## Related Documentation
 
-- [Architecture](ARCHITECTURE.md) — design principles and module structure
-- [Messaging Patterns](MESSAGING_PATTERNS.md) — saga state machine details
-- [Native AOT](NATIVE_AOT_VERIFICATION.md) — verification checkpoints
-- [Deployment](DEPLOYMENT.md) — production deployment topology
+- [Architecture](ARCHITECTURE.md): design principles and module structure
+- [Decisions](adr/README.md): why it is built this way
+- [Deployment](DEPLOYMENT.md): how it runs in production

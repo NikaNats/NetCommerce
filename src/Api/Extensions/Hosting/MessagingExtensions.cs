@@ -9,7 +9,6 @@ using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Application.Sagas;
 using NetCommerce.Payments.Application.Transactions.Commands;
 using Wolverine;
-using Wolverine.Http;
 using Wolverine.Postgresql;
 using Wolverine.RDBMS;
 using Wolverine.Runtime;

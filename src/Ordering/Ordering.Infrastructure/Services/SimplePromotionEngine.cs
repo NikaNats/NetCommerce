@@ -1,5 +1,6 @@
 #region
 
+using NetCommerce.Domain.Shared;
 using NetCommerce.Ordering.Application.Orders.Services;
 
 #endregion
@@ -50,7 +51,7 @@ public sealed class SimplePromotionEngine : IPromotionEngine
         if (!string.IsNullOrWhiteSpace(couponCode) &&
             _coupons.TryGetValue(couponCode.Trim(), out CouponRule? coupon))
         {
-            decimal discountAmount = Math.Round(totalPrice * coupon.DiscountPercentage, 2);
+            decimal discountAmount = MoneyRounding.Round(totalPrice * coupon.DiscountPercentage);
             return Task.FromResult(PromotionResult.WithDiscount(
                 discountAmount,
                 coupon.Name,

@@ -29,23 +29,13 @@ public static class EfCoreExtensions
         // last-wins. AuditMiddleware constructs AuditService directly.
         services.AddKeyedScoped<IUnitOfWork>(typeof(TContext).Name, (sp, _) => sp.GetRequiredService<TContext>());
 
-        // 2. Domain Event Dispatcher (Wolverine bridge) - not needed with outbox
-        // services.AddScoped<IDomainEventDispatcher, WolverineEventDispatcher>();
-
-        // 3. Register Interceptors (Scoped) - remove domain event interceptor
+        // 2. The tenant of new rows. Domain events need no interceptor: Wolverine's outbox picks them up.
         services.AddScoped<TenantSaveInterceptor>();
-        services.AddScoped<AuditInterceptor>();
-        // services.AddScoped<DomainEventDispatchInterceptor>();
 
-        // 4. Register DbContext with wired-up Interceptors
+        // 3. Register DbContext with the interceptor
         services.AddDbContext<TContext>((sp, options) =>
         {
-            var tenantInterceptor = sp.GetRequiredService<TenantSaveInterceptor>();
-            var auditInterceptor = sp.GetRequiredService<AuditInterceptor>();
-            // var domainInterceptor = sp.GetRequiredService<DomainEventDispatchInterceptor>();
-
-            // Order matters: Tenant (Data Isolation) -> Audit (Compliance)
-            options.AddInterceptors(tenantInterceptor, auditInterceptor);
+            options.AddInterceptors(sp.GetRequiredService<TenantSaveInterceptor>());
 
             // Apply specific provider config (Npgsql, Sqlite, etc.)
             configureOptions(options);

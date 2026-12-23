@@ -1,44 +1,19 @@
 #nullable enable
 using Microsoft.AspNetCore.Http;
 using NetCommerce.Kernel.Application;
-using System.Security.Claims;
 
 namespace NetCommerce.Kernel.Security;
 
 /// <summary>
-///     Resolves TenantId from HTTP Headers or User Claims.
+///     The tenant of the signed-in user. It comes only from the token: a request header can be
+///     set by anyone, and would let a caller read or place orders in another tenant.
 /// </summary>
-public class HttpTenantContext : ITenantContext
+public sealed class HttpTenantContext(IHttpContextAccessor httpContextAccessor) : ITenantContext
 {
-    private readonly IHttpContextAccessor _httpContextAccessor;
-    private const string TenantHeader = "X-Tenant-ID";
-    private const string TenantClaim = "tenant_id"; // or "tid"
+    private const string TenantClaim = "tenant_id";
 
-    public HttpTenantContext(IHttpContextAccessor httpContextAccessor)
-    {
-        _httpContextAccessor = httpContextAccessor;
-    }
+    public string? TenantId =>
+        httpContextAccessor.HttpContext?.User.FindFirst(TenantClaim)?.Value is { Length: > 0 } tenant ? tenant : null;
 
-    public string? TenantId
-    {
-        get
-        {
-            var context = _httpContextAccessor.HttpContext;
-            if (context is null) return null;
-
-            // 1. Try User Claims (Secure)
-            var claimId = context.User?.FindFirst(TenantClaim)?.Value;
-            if (!string.IsNullOrEmpty(claimId)) return claimId;
-
-            // 2. Try Header (Useful for Service-to-Service or Testing)
-            if (context.Request.Headers.TryGetValue(TenantHeader, out var headerId))
-            {
-                return headerId.ToString();
-            }
-
-            return null;
-        }
-    }
-
-    public bool HasTenant => !string.IsNullOrEmpty(TenantId);
+    public bool HasTenant => TenantId is not null;
 }

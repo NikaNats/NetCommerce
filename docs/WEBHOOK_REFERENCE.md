@@ -31,8 +31,9 @@ var stripeEvent = EventUtility.ConstructEvent(
 
 | Condition | Response |
 |---|---|
-| Missing `Stripe-Signature` header | `400 Bad Request` — `"Missing signature"` |
-| Invalid signature or payload | `400 Bad Request` — `"Invalid signature or payload"` |
+| Missing `Stripe-Signature` header | `400 Bad Request`, problem details |
+| Invalid signature or payload | `400 Bad Request`, problem details |
+| Body over 1 MB | `413 Payload Too Large` |
 
 ## Idempotency
 
@@ -303,8 +304,9 @@ Webhook processing is tested at multiple levels:
 |---|---|---|
 | `PaymentWebhookContractTests` | Unit | Tests each Stripe event type → command mapping |
 | `PaymentWebhookTests` | Integration | Tests with real database and idempotency store |
-| `WebhookRaceConditionTests` | Integration | Tests concurrent webhook delivery |
-| `StripeWebhookDelayedDeliveryTests` | Integration | Tests late-arriving webhooks |
+| `WebhookConcurrentRetryStormTests` | Integration | The same event many times at once counts once |
+| `WebhookOutOfOrderAndAsynchronyTests` | Integration | Events in the wrong order |
+| `ShopJourneyTests` | Whole API | A payment that arrives after the cancellation is returned |
 
 ## Monitoring
 

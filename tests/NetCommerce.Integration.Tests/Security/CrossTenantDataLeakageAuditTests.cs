@@ -12,6 +12,7 @@ using NetCommerce.Domain.Shared;
 using NetCommerce.Integration.Tests.Fixtures;
 using NetCommerce.Inventory.Domain.Stock;
 using NetCommerce.Kernel.Application;
+using NetCommerce.Kernel.Security;
 using NetCommerce.Kernel.Core.Results;
 using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Domain.Orders;
@@ -85,26 +86,17 @@ public class CrossTenantDataLeakageAuditTests : IntegrationTestBase
 
     #region Test 2: Forged Tenant Header Attack
 
-    [Fact]
-    public async Task ForgedTenantHeader_ShouldBeIgnored()
+    [Theory]
+    [InlineData(TenantA, TenantA)]
+    [InlineData(null, null)]
+    public void ForgedTenantHeader_ShouldBeIgnored(string? tenantInToken, string? expected)
     {
-        var jwtClaims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, "user-123"),
-            new("tenant_id", TenantA),  // JWT claim
-            new("sub", "user-123")
-        };
-
         var httpContext = new DefaultHttpContext();
-        httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(jwtClaims, "Bearer"));
-        httpContext.Request.Headers["X-Tenant-Id"] = TenantB;  // Forged header!
+        if (tenantInToken is not null)
+            httpContext.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("tenant_id", tenantInToken)], "Bearer"));
+        httpContext.Request.Headers["X-Tenant-Id"] = TenantB;
 
-        var resolvedTenant = httpContext.User.FindFirst("tenant_id")?.Value;
-
-        resolvedTenant.ShouldBe(TenantA,
-            "CRITICAL: Forged X-Tenant-Id header was used instead of JWT claim!");
-
-        Console.WriteLine("[CrossTenant] Forged header attack blocked: JWT claim takes precedence");
+        new HttpTenantContext(new HttpContextAccessor { HttpContext = httpContext }).TenantId.ShouldBe(expected);
     }
 
     #endregion

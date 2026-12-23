@@ -1,13 +1,17 @@
+using System.Globalization;
+using System.Threading.RateLimiting;
 using FluentValidation;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
-using NetCommerce.Api.Serialization;
 using NetCommerce.Basket.Infrastructure;
 using NetCommerce.Catalog.Application.Products.Validators;
 using NetCommerce.Catalog.Infrastructure;
 using NetCommerce.Finance.Infrastructure;
 using NetCommerce.Finance.Infrastructure.Persistence;
 using NetCommerce.Inventory.Infrastructure;
+using NetCommerce.Kernel.AspNetCore;
 using NetCommerce.Kernel.Compliance.Audit;
+using NetCommerce.Kernel.Core.Results;
 using NetCommerce.Kernel.EfCore.Persistence;
 using NetCommerce.Media.Infrastructure;
 using NetCommerce.Ordering.Infrastructure;
@@ -72,16 +76,6 @@ public static partial class ServiceCollectionExtensions
                     .AllowAnyHeader()
                     .AllowCredentials(); // Required for SignalR/WebSockets
             });
-
-            // Strict policy for sensitive endpoints. The FIRST configured origin
-            // is the primary storefront — keep it first in Cors:AllowedOrigins.
-            options.AddPolicy("StrictSameOrigin", policy =>
-            {
-                policy.WithOrigins(allowedOrigins.Take(1).ToArray()) // Only primary origin
-                    .WithMethods("GET", "POST")
-                    .WithHeaders("Content-Type", "Authorization")
-                    .AllowCredentials();
-            });
         });
 
         // Rate Limiting - Protection against DoS attacks
@@ -93,18 +87,18 @@ public static partial class ServiceCollectionExtensions
             // sign-in, each IP address. The storefront server gets its own, larger budget:
             // its cached catalog reads carry no visitor address (see client.server.ts), so
             // with the normal limit all shoppers together would share 100 requests.
-            options.GlobalLimiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
                 httpContext =>
                 {
                     var isInternal = httpContext.IsInternalCaller();
                     var partitionKey = httpContext.GetRateLimitPartitionKey();
-                    return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                    return RateLimitPartition.GetFixedWindowLimiter(
                         isInternal ? $"internal:{partitionKey}" : partitionKey,
-                        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                        _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = isInternal ? InternalCallerPermitsPerMinute : 100,
                             Window = TimeSpan.FromMinutes(1),
-                            QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                             QueueLimit = 10
                         });
                 });
@@ -115,13 +109,13 @@ public static partial class ServiceCollectionExtensions
             options.AddPolicy("AuthStrict", httpContext =>
             {
                 var partitionKey = httpContext.GetRateLimitPartitionKey();
-                return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                return RateLimitPartition.GetFixedWindowLimiter(
                     partitionKey,
-                    _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                    _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 20,
                         Window = TimeSpan.FromMinutes(1),
-                        QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                         QueueLimit = 2
                     });
             });
@@ -129,25 +123,25 @@ public static partial class ServiceCollectionExtensions
             // Refresh, revoke and logout. A signed-in shopper refreshes every few minutes
             // without doing anything, and the caller must already hold a refresh token.
             options.AddPolicy("AuthSession", httpContext =>
-                System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                RateLimitPartition.GetFixedWindowLimiter(
                     httpContext.GetRateLimitPartitionKey(),
-                    _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                    _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 60,
                         Window = TimeSpan.FromMinutes(1),
-                        QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                         QueueLimit = 5
                     }));
 
             // Webhook policy (higher limit for Stripe callbacks)
             options.AddPolicy("Webhook", httpContext =>
-                System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                RateLimitPartition.GetFixedWindowLimiter(
                     "stripe-webhook",
-                    _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                    _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 1000,
                         Window = TimeSpan.FromMinutes(1),
-                        QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                         QueueLimit = 100
                     }));
 
@@ -158,14 +152,14 @@ public static partial class ServiceCollectionExtensions
             {
                 var partitionKey = httpContext.GetRateLimitPartitionKey();
 
-                return System.Threading.RateLimiting.RateLimitPartition.GetTokenBucketLimiter(
+                return RateLimitPartition.GetTokenBucketLimiter(
                     partitionKey,
-                    _ => new System.Threading.RateLimiting.TokenBucketRateLimiterOptions
+                    _ => new TokenBucketRateLimiterOptions
                     {
                         TokenLimit = 60,                                          // Max burst capacity
                         ReplenishmentPeriod = TimeSpan.FromSeconds(10),           // Refill interval
                         TokensPerPeriod = 10,                                     // Tokens added per interval
-                        QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                         QueueLimit = 5,
                         AutoReplenishment = true
                     });
@@ -174,39 +168,43 @@ public static partial class ServiceCollectionExtensions
             // Admin-specific strict rate limit: Lower limits for destructive admin operations
             options.AddPolicy("AdminStrict", httpContext =>
             {
-                return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                return RateLimitPartition.GetFixedWindowLimiter(
                     $"admin:{httpContext.GetRateLimitPartitionKey()}",
-                    _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                    _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 10,
                         Window = TimeSpan.FromMinutes(1),
-                        QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                         QueueLimit = 2
                     });
             });
 
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.OnRejected = async (context, cancellationToken) =>
-            {
-                context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-                var retrySeconds = context.Lease.TryGetMetadata(
-                    System.Threading.RateLimiting.MetadataName.RetryAfter,
-                    out var retryAfter) ? retryAfter.TotalSeconds : 60;
-                var response = new RateLimitResponse
-                {
-                    Error = "Too many requests",
-                    Message = "Rate limit exceeded. Please try again later.",
-                    RetryAfter = retrySeconds
-                };
-                await context.HttpContext.Response.WriteAsJsonAsync(
-                    response, ApiJsonContext.Default.RateLimitResponse, cancellationToken: cancellationToken);
-            };
+            options.OnRejected = (context, _) => new ValueTask(WriteRateLimitProblemAsync(context));
         });
 
         // FluentValidation - Wolverine uses this via WolverineFx.FluentValidation middleware
         services.AddValidatorsFromAssemblyContaining<CreateProductCommandValidator>();
 
         return services;
+    }
+
+    /// <summary>Answers 429 with RFC 9457 problem details and the standard Retry-After header.</summary>
+    private static Task WriteRateLimitProblemAsync(OnRejectedContext context)
+    {
+        // A token bucket or a queue-full rejection can carry no hint: one window is a safe wait.
+        var wait = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+            ? retryAfter
+            : TimeSpan.FromMinutes(1);
+        context.HttpContext.Response.Headers.RetryAfter =
+            Math.Ceiling(wait.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+
+        return new Error(
+                "RateLimit.Exceeded",
+                "Too many requests. Try again after the time in the Retry-After header.",
+                StatusCodes.Status429TooManyRequests)
+            .ToHttpResult(context.HttpContext)
+            .ExecuteAsync(context.HttpContext);
     }
 
     public static IServiceCollection AddModules(

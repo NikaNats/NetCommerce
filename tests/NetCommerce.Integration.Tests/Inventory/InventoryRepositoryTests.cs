@@ -131,7 +131,7 @@ public class InventoryRepositoryTests : IntegrationTestBase
         await context.SaveChangesAsync();
 
         // Act - Add more stock
-        stock.AddStock(25, "Restocking");
+        stock.AddStock(25);
         await context.SaveChangesAsync();
 
         // Assert

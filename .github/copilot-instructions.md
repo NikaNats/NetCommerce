@@ -2,7 +2,7 @@
 
 ## Architecture Overview
 
-NetCommerce is a **Modular Monolith** built with .NET 10 and Aspire 13.1, implementing DDD principles with Clean Architecture. Each bounded context (Catalog, Ordering, Inventory, Payments, Shipping, Media, Basket, Finance) has its own schema in one shared PostgreSQL database and communicates via **Wolverine** for messaging.
+NetCommerce is a **Modular Monolith** built with .NET 11 and Aspire, implementing DDD principles with Clean Architecture. Each bounded context (Catalog, Ordering, Inventory, Payments, Shipping, Media, Basket, Finance) has its own schema in one shared PostgreSQL database and communicates via **Wolverine** for messaging.
 
 ### Module Structure Pattern
 ```
@@ -41,13 +41,14 @@ public static Result<Guid> Handle(CreateOrderCommand command)
 Use static handler classes with `[WolverineHandler]` attribute. Wolverine uses cascading messages:
 ```csharp
 [WolverineHandler]
-public static class OrderSubmittedHandler
+public static class PaymentCompletedDomainEventHandler
 {
-    // Return value becomes cascading message (published via outbox)
-    public static InventoryReserved Handle(OrderSubmittedIntegrationEvent @event, ILogger logger)
-        => new InventoryReserved(@event.OrderId, ...);
+    // Return value becomes the next message (published via outbox)
+    public static PaymentSucceeded Handle(PaymentCompletedDomainEvent domainEvent, ILogger logger)
+        => new(domainEvent.OrderId, ...);
 }
 ```
+After adding or renaming a handler, run `dotnet run --project src/Api -- codegen write` and commit the result.
 
 ### Domain Events & Integration Events
 - **Domain events** (`IDomainEvent`): Internal to a module, raised via `RaiseDomainEvent()` on aggregates

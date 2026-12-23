@@ -154,7 +154,6 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         };
 
         // Triggers "Soft Reservation" in Inventory module via integration event
-        order.RaiseDomainEvent(new OrderSubmittedDomainEvent(order.Id, order.OrderNumber, customerId));
 
         return order;
     }
@@ -207,12 +206,6 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         };
 
         // Raise domain event for audit trail - no inventory or payment processing needed
-        order.RaiseDomainEvent(new ShadowOrderCreatedDomainEvent(
-            order.Id,
-            order.OrderNumber,
-            externalTxnId,
-            amount,
-            resolvedBy));
 
         return order;
     }
@@ -394,9 +387,6 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
             return false; // Idempotency check - already processed, cancelled, or N/A
 
         Status = OrderStatus.AwaitingValidation;
-
-        // Triggers Payment Processing via integration event
-        RaiseDomainEvent(new OrderGracePeriodConfirmedDomainEvent(Id, OrderNumber, CustomerId, TotalAmount));
         return true;
     }
 
@@ -410,8 +400,6 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
             throw new InvalidOperationException($"Cannot confirm stock. Current status: {Status}");
 
         Status = OrderStatus.StockConfirmed;
-
-        RaiseDomainEvent(new OrderStockConfirmedDomainEvent(Id));
     }
 
     /// <summary>
@@ -425,8 +413,6 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         Status = OrderStatus.Paid;
         PaidAt = DateTime.UtcNow;
         PaymentTransactionId = paymentTransactionId;
-
-        RaiseDomainEvent(new OrderPaidDomainEvent(Id, paymentTransactionId, OrderNumber, TotalAmount));
     }
 
     /// <summary>
@@ -441,8 +427,6 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         ShippedAt = DateTime.UtcNow;
         TrackingNumber = trackingNumber;
         Carrier = carrier;
-
-        RaiseDomainEvent(new OrderShippedDomainEvent(Id, trackingNumber));
     }
 
     /// <summary>
@@ -455,8 +439,6 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
 
         Status = OrderStatus.Delivered;
         DeliveredAt = DateTime.UtcNow;
-
-        RaiseDomainEvent(new OrderDeliveredDomainEvent(Id));
     }
 
     /// <summary>
@@ -603,8 +585,7 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
             throw new InvalidOperationException(
                 $"Only {item.Quantity - before} of {item.AppliedTitle} can still be refunded.");
 
-        var share = Math.Round(
-            LineCharge(item).Amount * (before + quantity) / item.Quantity, 2, MidpointRounding.AwayFromZero);
+        var share = MoneyRounding.Round(LineCharge(item).Amount * (before + quantity) / item.Quantity);
         var refunded = ActiveRefunds.SelectMany(r => r.Lines).Where(l => l.ProductId == productId).Sum(l => l.Amount);
         return new OrderRefundLine(productId, quantity, share - refunded);
     }
@@ -681,8 +662,6 @@ public sealed class Order : AggregateRoot<Guid>, IMultiTenant
         Status = OrderStatus.Cancelled;
         CancelledAt = DateTime.UtcNow;
         CancellationReason = reason;
-
-        RaiseDomainEvent(new OrderCancelledDomainEvent(Id, reason, previousStatus));
     }
 
     /// <summary>Anything but a supported language falls back to the default.</summary>

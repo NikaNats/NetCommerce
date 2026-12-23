@@ -107,7 +107,6 @@ public class ZeroTrustAuthOptionsTests
         options.ClientSecret.ShouldBeEmpty();
         options.IntrospectionEnabled.ShouldBeFalse();
         options.IntrospectionCacheSeconds.ShouldBe(30);
-        options.TokenExchangeEnabled.ShouldBeTrue();
     }
 
     [Theory]

@@ -171,7 +171,6 @@ public sealed class PartialRefundTests(IntegrationTestFixture fixture) : Integra
         order.ConfirmGracePeriod();
         order.MarkAsPaid(_paymentId);
         order.MarkAsShipped("GP1", "Georgian Post");
-        ((IHasDomainEvents)order).ClearDomainEvents();
 
         var payment = PaymentTransaction.Create(order.Id, order.TotalAmount, PaymentProvider.Stripe, $"key-{order.Id:N}");
         payment.MarkAsCompleted(_paymentId);
@@ -179,7 +178,6 @@ public sealed class PartialRefundTests(IntegrationTestFixture fixture) : Integra
 
         var stock = Stock.Create(_mug, "MUG", 10, 0);
         stock.ConfirmReservation(stock.Reserve(order.Id, 3).Id);
-        ((IHasDomainEvents)stock).ClearDomainEvents();
 
         await using var ordering = Fixture.CreateOrderingDbContext();
         ordering.Orders.Add(order);
