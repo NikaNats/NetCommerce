@@ -55,7 +55,7 @@ jobs:
       Stripe__AllowTestModeInProduction: "true"
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Runs BEFORE anything else. A workflow with invalid Actions expression
       # syntax cannot run at all — GitHub rejects it at parse time, so every other
@@ -63,7 +63,7 @@ jobs:
       # (bash parameter expansion, which Actions has no equivalent for) and was
       # dead on arrival until a human noticed the red X on the commit.
       - name: Workflow syntax gate
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Validate all workflow files
@@ -71,7 +71,7 @@ jobs:
           npm install js-yaml --no-save --silent
           node scripts/validate-workflows.mjs
 
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
       - run: dotnet restore NetCommerce.slnx --locked-mode
