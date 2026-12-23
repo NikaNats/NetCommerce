@@ -45,7 +45,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # The same major as the production image (src/Web/netcommerce-web/Dockerfile).
-          node-version: '24'
+          node-version: '26'
           cache: npm
           cache-dependency-path: src/Web/netcommerce-web/package-lock.json
 
