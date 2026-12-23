@@ -251,10 +251,10 @@
       },
       "JasperFx.Events": {
         "type": "Transitive",
-        "resolved": "3.36.1",
-        "contentHash": "toMPvqcqMjfCcxEooXu5WbqqMryYxdvxOafiayQwyW3dZsT6fgJyXqfug109xMD6Ni0IGOXtWJ66X5I3tqq4iw==",
+        "resolved": "3.38.1",
+        "contentHash": "hY1y7wlgOR9VNofQxbJ3aUDdM+BmHDpISsTx2K/0O9GepE8S9/tCMcvV4ArQeUb2t8tZ8E/sfEdMC8QRzQJXzg==",
         "dependencies": {
-          "JasperFx": "3.36.1"
+          "JasperFx": "3.38.1"
         }
       },
       "JasperFx.RuntimeCompiler": {
@@ -270,8 +270,8 @@
       },
       "JasperFx.SourceGenerator": {
         "type": "Transitive",
-        "resolved": "3.36.1",
-        "contentHash": "P/CdGhg/M8xv+SyVFyPGRQM2HoViNWzRlGtJVbM1SUdfZs7gEiLri0LI+/1iQQVyNZvMa1XOG183ir6GsjQT2g=="
+        "resolved": "3.38.1",
+        "contentHash": "qm5EQWPoc3Fy+/+Kr+hv0p1qqLykQRH1hDCHx4xsmFB/ojdmmxPoaEBfDjZpXgBfxWAbc4Yiy4gLIojBean7VA=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -1066,44 +1066,44 @@
       },
       "Weasel.Core": {
         "type": "Transitive",
-        "resolved": "10.4.0",
-        "contentHash": "Ki9xIIkndbb+DnJ+JOUq0ftkmEYDsjbkR2XeswhVxrErzkLqmT+g6DvBz2uUk27D7jpnJ6Eh3+Tf/Q1DFE66aw==",
+        "resolved": "10.5.1",
+        "contentHash": "rxik2vmBFkE2AuOaFhH9b5ZgX6lxA1f1vFpkfw/tt3fmIHN2NmgsL8G34mOl2OQgfrpIeexboTNE2D0eEo8dXA==",
         "dependencies": {
           "JasperFx": "3.33.0"
         }
       },
       "Weasel.EntityFrameworkCore": {
         "type": "Transitive",
-        "resolved": "10.4.0",
-        "contentHash": "eLe9pohrKiEsVW4/+CcU2F4IWeoPCpj7aDjTvRoeGXRYkkDikf0n8Qc9pDmoAaw52qdLjRK9xSwLjQY6VMd4tg==",
+        "resolved": "10.5.1",
+        "contentHash": "OUzu6ZXtDL1giN7rir40eW9G9wu3ZldozZSprPpBhyFFT3IOFfOPGnIWAc9Hphb3w1xQiSzrS8bktdtfLpEZZw==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore.Relational": "11.0.0",
-          "Weasel.Core": "10.4.0"
+          "Weasel.Core": "10.5.1"
         }
       },
       "Weasel.Postgresql": {
         "type": "Transitive",
-        "resolved": "10.4.0",
-        "contentHash": "K5iAiZt1PFRlytqdhirdaGg8fTtjCCU/034eG8AjEsy1wjIc+zcIxLI/AqhayLGfoEq811mXJWL5LTGs4sD/aQ==",
+        "resolved": "10.5.1",
+        "contentHash": "yJ9byprmrZwUD00Suimu7EJMr2UR9GqNqJiihI1uE6kAqO/Nhk8Oh2+7D75+rYBdkyVHo5mFhqUKJIh/izdprg==",
         "dependencies": {
           "JasperFx.Events": "3.33.0",
           "Npgsql": "11.0.0",
           "Npgsql.NetTopologySuite": "11.0.0",
-          "Weasel.Core": "10.4.0"
+          "Weasel.Core": "10.5.1"
         }
       },
       "WolverineFx.Analyzers": {
         "type": "Transitive",
-        "resolved": "7.4.0",
-        "contentHash": "TOxYP/SpCfy8t4JmaZNxOY9xbnRnqmKAu4S/4MpWeqWISIJGFJTHIl3dKLT9niktcpT0WkNjIt62xePPAWUqtQ=="
+        "resolved": "7.4.2",
+        "contentHash": "xjg900x7cmAC0Vgwa/xOyrvPRB3kwYOozKhvQylhpp5zatA8A4n9PNpZTE0cRGQ+n8YeJ8NupkUw66PBp+UtBg=="
       },
       "WolverineFx.RDBMS": {
         "type": "Transitive",
-        "resolved": "7.4.0",
-        "contentHash": "eZwDXHeby7nbO4ct+dYUoubQv3E4VLXbfFOVJUNuICTwwWvFTE/9E2qJdKmii61far8v/XH6FHyIg3kOCnWFhw==",
+        "resolved": "7.4.2",
+        "contentHash": "3zaJQEjRxuycE0UemKQlNhtYruzZUKd0HX4lTHJPljZdecFXT1oYNZxMvJrerZ2GyYG2rfLMzQhQ+AikOIFXQw==",
         "dependencies": {
-          "Weasel.Core": "10.4.0",
-          "WolverineFx": "7.4.0"
+          "Weasel.Core": "10.5.1",
+          "WolverineFx": "7.4.2"
         }
       },
       "xunit.analyzers": {
@@ -1180,7 +1180,7 @@
           "FluentValidation": "[12.2.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
           "NetCommerce.Kernel.Application": "[1.0.0, )",
-          "WolverineFx": "[7.4.0, )"
+          "WolverineFx": "[7.4.2, )"
         }
       },
       "basket.infrastructure": {
@@ -1198,7 +1198,7 @@
           "FluentValidation": "[12.2.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
           "NetCommerce.Kernel.Application": "[1.0.0, )",
-          "WolverineFx": "[7.4.0, )"
+          "WolverineFx": "[7.4.2, )"
         }
       },
       "catalog.domain": {
@@ -1219,7 +1219,7 @@
           "NetCommerce.Domain.Shared": "[1.0.0, )",
           "NetCommerce.Kernel.EfCore": "[1.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )",
-          "WolverineFx": "[7.4.0, )"
+          "WolverineFx": "[7.4.2, )"
         }
       },
       "finance.application": {
@@ -1228,7 +1228,7 @@
           "Finance.Domain": "[1.0.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
           "NetCommerce.Kernel.Application": "[1.0.0, )",
-          "WolverineFx": "[7.4.0, )"
+          "WolverineFx": "[7.4.2, )"
         }
       },
       "finance.domain": {
@@ -1249,7 +1249,7 @@
           "NetCommerce.Kernel.EfCore": "[1.0.0, )",
           "NetCommerce.Kernel.Stripe": "[1.0.0, )",
           "Stripe.net": "[53.3.0, )",
-          "WolverineFx.EntityFrameworkCore": "[7.4.0, )"
+          "WolverineFx.EntityFrameworkCore": "[7.4.2, )"
         }
       },
       "inventory.application": {
@@ -1259,7 +1259,7 @@
           "Inventory.Domain": "[1.0.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
           "NetCommerce.Kernel.Application": "[1.0.0, )",
-          "WolverineFx": "[7.4.0, )"
+          "WolverineFx": "[7.4.2, )"
         }
       },
       "inventory.domain": {
@@ -1283,7 +1283,7 @@
         "dependencies": {
           "FluentValidation": "[12.2.0, )",
           "NetCommerce.Kernel.Application": "[1.0.0, )",
-          "WolverineFx": "[7.4.0, )"
+          "WolverineFx": "[7.4.2, )"
         }
       },
       "media.infrastructure": {
@@ -1332,11 +1332,11 @@
           "Scalar.AspNetCore": "[3.6.0, )",
           "Shipping.Application": "[1.0.0, )",
           "Shipping.Infrastructure": "[1.0.0, )",
-          "WolverineFx": "[7.4.0, )",
-          "WolverineFx.EntityFrameworkCore": "[7.4.0, )",
-          "WolverineFx.FluentValidation": "[7.4.0, )",
-          "WolverineFx.Postgresql": "[7.4.0, )",
-          "WolverineFx.RuntimeCompilation": "[7.4.0, )"
+          "WolverineFx": "[7.4.2, )",
+          "WolverineFx.EntityFrameworkCore": "[7.4.2, )",
+          "WolverineFx.FluentValidation": "[7.4.2, )",
+          "WolverineFx.Postgresql": "[7.4.2, )",
+          "WolverineFx.RuntimeCompilation": "[7.4.2, )"
         }
       },
       "netcommerce.domain.shared": {
@@ -1344,8 +1344,8 @@
         "dependencies": {
           "NetCommerce.Kernel.Application": "[1.0.0, )",
           "NetCommerce.Kernel.Core": "[1.0.0, )",
-          "WolverineFx": "[7.4.0, )",
-          "WolverineFx.SignalR": "[7.4.0, )"
+          "WolverineFx": "[7.4.2, )",
+          "WolverineFx.SignalR": "[7.4.2, )"
         }
       },
       "netcommerce.kernel.application": {
@@ -1382,7 +1382,7 @@
           "NetCommerce.Kernel.Compliance": "[1.0.0, )",
           "NetCommerce.Kernel.Core": "[1.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )",
-          "WolverineFx.EntityFrameworkCore": "[7.4.0, )"
+          "WolverineFx.EntityFrameworkCore": "[7.4.2, )"
         }
       },
       "netcommerce.kernel.security": {
@@ -1407,8 +1407,8 @@
           "NetCommerce.Kernel.Application": "[1.0.0, )",
           "NetCommerce.Kernel.Compliance": "[1.0.0, )",
           "Npgsql": "[11.0.0, )",
-          "WolverineFx": "[7.4.0, )",
-          "WolverineFx.EntityFrameworkCore": "[7.4.0, )"
+          "WolverineFx": "[7.4.2, )",
+          "WolverineFx.EntityFrameworkCore": "[7.4.2, )"
         }
       },
       "netcommerce.servicedefaults": {
@@ -1642,9 +1642,9 @@
       },
       "JasperFx": {
         "type": "CentralTransitive",
-        "requested": "[3.37.0, )",
-        "resolved": "3.37.0",
-        "contentHash": "rywD6OVWcRtXsf59X/usrFsIeJripoLBwWU5OSB4R4FakVCHE+ez9hGT8cyfd9rzjvm+4V5NfETCOHhPsbyspg==",
+        "requested": "[3.38.1, )",
+        "resolved": "3.38.1",
+        "contentHash": "pJMOB6I8lnJyQiCjXKSO7jGnhkSL4E4o5fmKwvZYONmGwkw/oxMAai9dbCQtq201UBNtZGaNgIL+XraoNcZAxg==",
         "dependencies": {
           "FastExpressionCompiler": "6.0.0",
           "ImTools": "4.0.0",
@@ -2034,14 +2034,14 @@
       },
       "WolverineFx": {
         "type": "CentralTransitive",
-        "requested": "[7.4.0, )",
-        "resolved": "7.4.0",
-        "contentHash": "0jw+sD9kVSIwy81jCkR+w12OAOXc119M5PKDLy4d4itb0lbjXlEZOrNUWp75h6TS2UQEw/M+YxGGfQsEd9oNRw==",
+        "requested": "[7.4.2, )",
+        "resolved": "7.4.2",
+        "contentHash": "03kR5wB0ldntua49tMGZKST6/UaQJnu1NiaRsywnlbhTMEz8XUWf182JfbYXjzy2viv/+Xfe9krTWgJwTbVZYg==",
         "dependencies": {
           "Cronos": "0.11.0",
-          "JasperFx": "3.36.1",
-          "JasperFx.Events": "3.36.1",
-          "JasperFx.SourceGenerator": "3.36.1",
+          "JasperFx": "3.38.1",
+          "JasperFx.Events": "3.38.1",
+          "JasperFx.SourceGenerator": "3.38.1",
           "Microsoft.Extensions.Caching.Memory": "11.0.0",
           "Microsoft.Extensions.Configuration": "11.0.0",
           "Microsoft.Extensions.Configuration.Binder": "11.0.0",
@@ -2050,63 +2050,63 @@
           "Microsoft.Extensions.Hosting": "11.0.0",
           "Microsoft.Extensions.ObjectPool": "11.0.0",
           "NewId": "4.0.1",
-          "WolverineFx.Analyzers": "7.4.0"
+          "WolverineFx.Analyzers": "7.4.2"
         }
       },
       "WolverineFx.EntityFrameworkCore": {
         "type": "CentralTransitive",
-        "requested": "[7.4.0, )",
-        "resolved": "7.4.0",
-        "contentHash": "u0OudBBF+ebCPqT5AlkS2C2E6bW1dcIOW8HSueqXRKVMvkIWHz0GPc1jSf+PH2cuIZrVcGBE6OxYbSdWOUi0fg==",
+        "requested": "[7.4.2, )",
+        "resolved": "7.4.2",
+        "contentHash": "otAthZb2jl6pFDOXQoQE6kLjf2SwyF0GXXj4d+F8uJgVmxjopmedP61MG1NMbBVRdQUvoh+pdqFGrT9vlPImTQ==",
         "dependencies": {
           "Microsoft.CodeAnalysis.CSharp.Workspaces": "5.9.0",
           "Microsoft.CodeAnalysis.Workspaces.MSBuild": "5.9.0",
           "Microsoft.EntityFrameworkCore": "11.0.0",
           "Microsoft.EntityFrameworkCore.Design": "11.0.0",
           "Microsoft.EntityFrameworkCore.Relational": "11.0.0",
-          "Weasel.EntityFrameworkCore": "10.4.0",
-          "WolverineFx.RDBMS": "7.4.0"
+          "Weasel.EntityFrameworkCore": "10.5.1",
+          "WolverineFx.RDBMS": "7.4.2"
         }
       },
       "WolverineFx.FluentValidation": {
         "type": "CentralTransitive",
-        "requested": "[7.4.0, )",
-        "resolved": "7.4.0",
-        "contentHash": "jKrpcSCj6O7mRvwLEVjkZLv9XDvtQRypOKY21SyUiR5Ab1vfNwXKLRvn8OwB95bTttWDbLIhUh+QUDqcFtrukw==",
+        "requested": "[7.4.2, )",
+        "resolved": "7.4.2",
+        "contentHash": "+f5ZdSMg2l80jIYpW6k+2o5Za2icxotjpta9qvwuSWno2/6S1GE9nVh2ko1XTq02nvLhQ8F39BfrsdenRORmgQ==",
         "dependencies": {
           "FluentValidation": "12.0.0",
-          "WolverineFx": "7.4.0"
+          "WolverineFx": "7.4.2"
         }
       },
       "WolverineFx.Postgresql": {
         "type": "CentralTransitive",
-        "requested": "[7.4.0, )",
-        "resolved": "7.4.0",
-        "contentHash": "fj1zVkHKghpSSkDyefyhDvLRmz694djO1sCEj6ccj1LzGwOesl9jGac766TDtp4glFfFPbG9JS1cpSDKop1UJg==",
+        "requested": "[7.4.2, )",
+        "resolved": "7.4.2",
+        "contentHash": "+mr49JHphG0UbVnTw52sW5s/JzXit5mzf2NZEEPU93P8Fs+jG8dlo+uqKRl7CRGZsr9nQ+YFyHH7Z8nC84kfpw==",
         "dependencies": {
-          "Weasel.Postgresql": "10.4.0",
-          "WolverineFx.RDBMS": "7.4.0"
+          "Weasel.Postgresql": "10.5.1",
+          "WolverineFx.RDBMS": "7.4.2"
         }
       },
       "WolverineFx.RuntimeCompilation": {
         "type": "CentralTransitive",
-        "requested": "[7.4.0, )",
-        "resolved": "7.4.0",
-        "contentHash": "sAbM3cxW6iM0hYYuT+3M47WPVQMuAqtrCG2oZFa0aPBSvsz0OTz2ftsgBf9rocHdgavdYiHc2PWZXItADLSWow==",
+        "requested": "[7.4.2, )",
+        "resolved": "7.4.2",
+        "contentHash": "/GHw2c3qhik1tOenARhz71Ozopw30sL6Rhk1ZfHrT2BSsLmFtVJkJfJukgtxYAcX/cmQWd+15sKe8TzLfXZpog==",
         "dependencies": {
           "JasperFx.RuntimeCompiler": "6.0.0",
-          "WolverineFx": "7.4.0"
+          "WolverineFx": "7.4.2"
         }
       },
       "WolverineFx.SignalR": {
         "type": "CentralTransitive",
-        "requested": "[7.4.0, )",
-        "resolved": "7.4.0",
-        "contentHash": "5ZjYaD+s5/bu0zyVmnWpKtCMds4xA+GkotzFpCSEsjmPPBOO3n1oydEHbOqW9S9QLiPLEGy2mBduxzGQ0ryPXQ==",
+        "requested": "[7.4.2, )",
+        "resolved": "7.4.2",
+        "contentHash": "YOViuyOaZiV3AU0EGxrpISfSm3bV6+rEw1sYNzenhdV+en6vCbeNBc7taUTErxqdfWWWNNvogaxf9YbeDDplWQ==",
         "dependencies": {
           "Microsoft.AspNetCore.SignalR.Client": "11.0.0",
           "Microsoft.Azure.SignalR": "1.32.0",
-          "WolverineFx": "7.4.0"
+          "WolverineFx": "7.4.2"
         }
       }
     }

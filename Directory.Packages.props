@@ -15,15 +15,15 @@
          ('codegen write', see docs/DEPLOYMENT.md): production runs TypeLoadMode.Static.
          The saga codegen failure that ruled out 7.0.0-rc.10 (DatabaseSagaSchema missing at
          runtime) does not occur on 7.2.0. -->
-    <PackageVersion Include="JasperFx" Version="3.37.0" />
+    <PackageVersion Include="JasperFx" Version="3.38.1" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Process" Version="1.22.0-rc.1" />
     <PackageVersion Include="OpenTelemetry.Resources.Process" Version="1.22.0-rc.1" />
-    <PackageVersion Include="WolverineFx" Version="7.4.0" />
-    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="7.4.0" />
-    <PackageVersion Include="WolverineFx.Postgresql" Version="7.4.0" />
-    <PackageVersion Include="WolverineFx.FluentValidation" Version="7.4.0" />
-    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.4.0" />
-    <PackageVersion Include="WolverineFx.SignalR" Version="7.4.0" />
+    <PackageVersion Include="WolverineFx" Version="7.4.2" />
+    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="7.4.2" />
+    <PackageVersion Include="WolverineFx.Postgresql" Version="7.4.2" />
+    <PackageVersion Include="WolverineFx.FluentValidation" Version="7.4.2" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.4.2" />
+    <PackageVersion Include="WolverineFx.SignalR" Version="7.4.2" />
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
   </ItemGroup>
