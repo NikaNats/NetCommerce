@@ -52,20 +52,23 @@ public sealed class GlobalExceptionHandler(
         // settings and types. Only our own texts may leave the server.
         var showMessage = env.IsDevelopment() || (statusCode < 500 && IsThrownByOurCode(exception));
 
+        // The caller chooses the path, so it must not be able to start a new log line.
+        var path = httpContext.Request.Path.ToString().ReplaceLineEndings("");
+
         // 2. Categorized Logging (Best Practice #4)
         // Only 5xx errors trigger an 'Error' level log (and subsequent alerts)
         if (statusCode >= 500)
         {
             logger.LogError(exception,
                 "[{ErrorCode}] Server error at {Path}. Trace: {TraceId}",
-                errorCode, httpContext.Request.Path, traceId);
+                errorCode, path, traceId);
         }
         else if (!showMessage)
         {
             // The caller gets a general text, so the log must hold everything.
             logger.LogWarning(exception,
                 "[{ErrorCode}] Client error from library code at {Path}. Trace: {TraceId}",
-                errorCode, httpContext.Request.Path, traceId);
+                errorCode, path, traceId);
         }
         else
         {

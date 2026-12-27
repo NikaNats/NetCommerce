@@ -2,6 +2,9 @@
 
 Open the `.html` files in a browser. Each one is drawn from the `.json` file with the same name.
 
+The viewer code in the `.html` files was changed after archify wrote it: lookups keyed by node ids use `Map` and `Set`,
+because CodeQL reports plain objects there (`js/remote-property-injection`). Drawing a file again brings the alerts back.
+
 | Diagram | What it shows |
 |---|---|
 | [`netcommerce-architecture`](netcommerce-architecture.html) | The parts of the system and how they talk to each other |

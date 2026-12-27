@@ -26,9 +26,8 @@ public class InMemoryEmailProvider : IEmailProvider
     public Task SendEmailAsync(string recipient, string subject, string htmlBody,
         CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation(
-            "[IN-MEMORY EMAIL] To: {To}, Subject: {Subject}",
-            recipient, subject);
+        // The recipient is personal data: it stays in GetSentEmails() and out of the logs.
+        _logger.LogInformation("[IN-MEMORY EMAIL] Subject: {Subject}", subject);
 
         var email = new SentEmail(
             recipient,
