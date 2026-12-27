@@ -52,13 +52,14 @@ describe('CSP and typography agree', () => {
 
   it('has no remote font origin anywhere in the shipped CSS', () => {
     // Guards against the @import coming back via a different syntax.
-    expect(css).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+    expect(css).not.toContain('fonts.googleapis.com');
+    expect(css).not.toContain('fonts.gstatic.com');
   });
 
   it('the explanatory comment survives, so the trap is documented', () => {
     // The reason the previous two assertions need comment-stripping: this note is
     // in the file on purpose, and deleting it would be a loss.
-    expect(rawCss).toMatch(/fonts\.googleapis\.com/);
+    expect(rawCss).toContain('fonts.googleapis.com');
   });
 
   it('uses next/font, which self-hosts the woff2 files', () => {
@@ -82,8 +83,8 @@ describe('CSP and typography agree', () => {
     // The fix must be self-hosting, NOT an allowlist. Silencing the symptom by
     // allowlisting fonts.googleapis.com would reintroduce the runtime dependency
     // default-src 'self' exists to avoid.
-    expect(config).not.toMatch(/fonts\.googleapis\.com/);
-    expect(config).not.toMatch(/fonts\.gstatic\.com/);
+    expect(config).not.toContain('fonts.googleapis.com');
+    expect(config).not.toContain('fonts.gstatic.com');
   });
 
   it('the CSS stacks consume the next/font variables', () => {

@@ -248,8 +248,7 @@ public static class CriticalFinancialAlertHandler
                 cancellationToken: ct);
 
             logger.LogInformation(
-                "Finance alert email sent to {Recipient} for {ExternalTxnId}",
-                recipientEmail,
+                "Finance alert email sent for {ExternalTxnId}",
                 alert.ExternalTransactionId);
         }
         catch (Exception ex)

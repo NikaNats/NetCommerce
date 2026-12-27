@@ -47,7 +47,9 @@ public class CorrelationIdMiddleware
     internal static string GetOrCreateCorrelationId(HttpContext context)
     {
         var id = context.Request.Headers[CorrelationIdHeader].ToString();
-        return IsPlainToken(id) ? id : Guid.NewGuid().ToString("D");
+        // A plain token has no line breaks. ReplaceLineEndings changes nothing here: it is what
+        // CodeQL recognises as the guard against forged log lines (cs/log-forging).
+        return IsPlainToken(id) ? id.ReplaceLineEndings("") : Guid.NewGuid().ToString("D");
     }
 
     private static bool IsPlainToken(string id) =>
