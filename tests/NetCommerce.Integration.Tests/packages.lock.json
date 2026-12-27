@@ -163,23 +163,23 @@
       },
       "WireMock.Net": {
         "type": "Direct",
-        "requested": "[2.38.0, )",
-        "resolved": "2.38.0",
-        "contentHash": "rnWOVL8aIw8modqY2nD7b5Pojze4bhFHWeXP3k/OLyk/H5tljaObFBOzlGSfKprqMKCx2OIr8Nf8wFPhGBhBaA==",
+        "requested": "[2.39.0, )",
+        "resolved": "2.39.0",
+        "contentHash": "RubqdANAyVCBrXYFddnnnPeCrdBBK55iCd11OkF7H5bf49RiPLrm5G0TPE2PPnVbcW4cRrBwU7hflGqWawQ5Tw==",
         "dependencies": {
-          "WireMock.Net.GraphQL": "2.38.0",
-          "WireMock.Net.Matchers.SystemTextJsonPath": "2.38.0",
-          "WireMock.Net.MimePart": "2.38.0",
-          "WireMock.Net.Minimal": "2.38.0",
-          "WireMock.Net.OpenTelemetry": "2.38.0",
-          "WireMock.Net.ProtoBuf": "2.38.0"
+          "WireMock.Net.GraphQL": "2.39.0",
+          "WireMock.Net.Matchers.SystemTextJsonPath": "2.39.0",
+          "WireMock.Net.MimePart": "2.39.0",
+          "WireMock.Net.Minimal": "2.39.0",
+          "WireMock.Net.OpenTelemetry": "2.39.0",
+          "WireMock.Net.ProtoBuf": "2.39.0"
         }
       },
       "WolverineFx.EntityFrameworkCore": {
         "type": "Direct",
-        "requested": "[7.4.2, )",
-        "resolved": "7.4.2",
-        "contentHash": "otAthZb2jl6pFDOXQoQE6kLjf2SwyF0GXXj4d+F8uJgVmxjopmedP61MG1NMbBVRdQUvoh+pdqFGrT9vlPImTQ==",
+        "requested": "[7.4.3, )",
+        "resolved": "7.4.3",
+        "contentHash": "RffIEsPBZLYURyE/G824sju835M7GJoAO34OcVXRZJ5dio92IfkV7+BWld/MfSHFACqY5s2ZkxqdXjZQU7Zztg==",
         "dependencies": {
           "Microsoft.CodeAnalysis.CSharp.Workspaces": "5.9.0",
           "Microsoft.CodeAnalysis.Workspaces.MSBuild": "5.9.0",
@@ -187,27 +187,27 @@
           "Microsoft.EntityFrameworkCore.Design": "11.0.0",
           "Microsoft.EntityFrameworkCore.Relational": "11.0.0",
           "Weasel.EntityFrameworkCore": "10.5.1",
-          "WolverineFx.RDBMS": "7.4.2"
+          "WolverineFx.RDBMS": "7.4.3"
         }
       },
       "WolverineFx.Postgresql": {
         "type": "Direct",
-        "requested": "[7.4.2, )",
-        "resolved": "7.4.2",
-        "contentHash": "+mr49JHphG0UbVnTw52sW5s/JzXit5mzf2NZEEPU93P8Fs+jG8dlo+uqKRl7CRGZsr9nQ+YFyHH7Z8nC84kfpw==",
+        "requested": "[7.4.3, )",
+        "resolved": "7.4.3",
+        "contentHash": "nPAquonxFfdBA7GWGPTd+JQAtQNG0LajqCR9zIA8Su0gyPxx0g34ZM5HDI1UZZBq2lXpjM31VJdoXIDKGFFKdg==",
         "dependencies": {
           "Weasel.Postgresql": "10.5.1",
-          "WolverineFx.RDBMS": "7.4.2"
+          "WolverineFx.RDBMS": "7.4.3"
         }
       },
       "WolverineFx.RuntimeCompilation": {
         "type": "Direct",
-        "requested": "[7.4.2, )",
-        "resolved": "7.4.2",
-        "contentHash": "/GHw2c3qhik1tOenARhz71Ozopw30sL6Rhk1ZfHrT2BSsLmFtVJkJfJukgtxYAcX/cmQWd+15sKe8TzLfXZpog==",
+        "requested": "[7.4.3, )",
+        "resolved": "7.4.3",
+        "contentHash": "dE5KMNsatZVAX73iqfviSKH//i2IFgzf9xAntzC+/VhtRd3t8zW2QdTGNKEpr0NXfQ+B8kzQSwcRySyWX8Qe8g==",
         "dependencies": {
           "JasperFx.RuntimeCompiler": "6.0.0",
-          "WolverineFx": "7.4.2"
+          "WolverineFx": "7.4.3"
         }
       },
       "xunit.runner.visualstudio": {
@@ -1990,40 +1990,40 @@
       },
       "WireMock.Net.Abstractions": {
         "type": "Transitive",
-        "resolved": "2.38.0",
-        "contentHash": "jMYiSjfGlCZnzMeGCHREI8tDLjck631UjJqdnEMeb+LjYX3w4Og40hwTm3DPshhPPSnxIaz2FKsMRTGzd2Uxcg=="
+        "resolved": "2.39.0",
+        "contentHash": "XhzUxlFWQZpFOUM0mJjygbhHY+R03HJz3A3xLGuf1GXWjYAw2Jw6+BlM+eyBLZLiDiM63dR6OY1vgm+lB9ET1g=="
       },
       "WireMock.Net.GraphQL": {
         "type": "Transitive",
-        "resolved": "2.38.0",
-        "contentHash": "v1VTZv5tFMwU4uLW1Ql6xSpedgFdaLItDmUuMHhpAZiQtpWM8+amMQh6fYmr2Rua492lTZEfczVNWaUmwoOGkQ==",
+        "resolved": "2.39.0",
+        "contentHash": "HAznh1envE8fawXNmq5d9vuBLpWhYCIjowKNQiKhKe3Nca7i4UH5iU7j1ThCuj9nhXa7WXVXCsWJpIiM6YgLjQ==",
         "dependencies": {
           "GraphQL.NewtonsoftJson": "8.5.0",
-          "WireMock.Net.Shared": "2.38.0"
+          "WireMock.Net.Shared": "2.39.0"
         }
       },
       "WireMock.Net.Matchers.SystemTextJsonPath": {
         "type": "Transitive",
-        "resolved": "2.38.0",
-        "contentHash": "jXlhKmfJf/CYLpWQwi2CtvIq3ibpSOKKT0APHV2W/clkGjTqhk4YVNT1qt3YQq1b3D2zeflLdZpSPKOYG8i2Lg==",
+        "resolved": "2.39.0",
+        "contentHash": "/MS3z2Oyf7DVXJND+sSVt4f5c42+PHoqo6RfpVsqj0DsPftglsriS56eESqdZGy0SmoriiKjbQe6QEyoEYdiAA==",
         "dependencies": {
           "JsonPath.Net": "2.2.0",
-          "WireMock.Net.Shared": "2.38.0"
+          "WireMock.Net.Shared": "2.39.0"
         }
       },
       "WireMock.Net.MimePart": {
         "type": "Transitive",
-        "resolved": "2.38.0",
-        "contentHash": "oF82nrOKNIVE4IMPMZh7WIBFkPQGi/VGJce/8lpY97PjkQSfMUbd0m1XeAJzZxLjTFyoN1//zgYpC9Semjm8vQ==",
+        "resolved": "2.39.0",
+        "contentHash": "8YNiJw/4Z4/u3NN5nB68DcnGUHR88AtbmAHjCrApX+BvvHKIxdJIyoO5oCaM1AdSpiAVqpOOfy63L+7FdyXZSg==",
         "dependencies": {
           "Stef.Validation": "0.3.0",
-          "WireMock.Net.Shared": "2.38.0"
+          "WireMock.Net.Shared": "2.39.0"
         }
       },
       "WireMock.Net.Minimal": {
         "type": "Transitive",
-        "resolved": "2.38.0",
-        "contentHash": "cLprjvyxEO269V0pauO+VzwLWrvkQs6ktO2rIj4gxMFKtVsWZf6s+77jqZ3OsSo/Cu0FfXXBOCVaqEwLZ+KVAA==",
+        "resolved": "2.39.0",
+        "contentHash": "FbULP5vFzlqtKEPi6uG3BQo8druvUf6J7yjz9CI1VLlR3gJgksLHdIwnSVDrt+X9yaH4oJqcf0F87oawbrPfFg==",
         "dependencies": {
           "JmesPath.Net": "1.1.0",
           "Microsoft.Bcl.Cryptography": "10.0.16",
@@ -2033,48 +2033,48 @@
           "Scriban.Signed": "7.6.1",
           "SimMetrics.Net": "1.0.5",
           "TinyMapper.Signed": "4.0.0",
-          "WireMock.Net.OpenApiParser": "2.38.0",
-          "WireMock.Net.Shared": "2.38.0",
-          "WireMock.Org.Abstractions": "2.38.0"
+          "WireMock.Net.OpenApiParser": "2.39.0",
+          "WireMock.Net.Shared": "2.39.0",
+          "WireMock.Org.Abstractions": "2.39.0"
         }
       },
       "WireMock.Net.OpenApiParser": {
         "type": "Transitive",
-        "resolved": "2.38.0",
-        "contentHash": "mlV/VnKqoxhw8pqts1vQ1sTBIzlIEsuUnM31CMJGhTZgp4WGf4CsWT5eAO9f/HQT3n/KjryGLoMPXvUqe4ZNGQ==",
+        "resolved": "2.39.0",
+        "contentHash": "OUbXQGv2A7gT/mdFd5HovtAPvjN4u/riPR53tTfJSYSlALd8809eIeuH1Cp5svQwi7kTxPdntjsL6L4fu7HZ4Q==",
         "dependencies": {
           "Newtonsoft.Json": "13.0.4",
           "RamlToOpenApiConverter.SourceOnly": "0.50.0",
           "RandomDataGenerator.Net": "1.0.19.1",
           "SharpYaml": "2.1.5",
           "Stef.Validation": "0.3.0",
-          "WireMock.Net.Abstractions": "2.38.0"
+          "WireMock.Net.Abstractions": "2.39.0"
         }
       },
       "WireMock.Net.OpenTelemetry": {
         "type": "Transitive",
-        "resolved": "2.38.0",
-        "contentHash": "3uHMN7qR2O2jXc2rnQNgrgnOttz6bG7hRBvoOXFYUfJ9yDgMJ3wRutT9ZUA2v5IXxL5tQ2Fq3xv50cr+TjznRg==",
+        "resolved": "2.39.0",
+        "contentHash": "wlOqnAyF2eCd4CbDk/pDQQgmS4Llpe9iiUvVLKf4MsHpSkiMF7UKtouMqRLEJS32LVaFYq4C7L1e9jhiWDVerQ==",
         "dependencies": {
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "1.15.3",
           "OpenTelemetry.Extensions.Hosting": "1.15.3",
           "OpenTelemetry.Instrumentation.AspNetCore": "1.15.2",
-          "WireMock.Net.Shared": "2.38.0"
+          "WireMock.Net.Shared": "2.39.0"
         }
       },
       "WireMock.Net.ProtoBuf": {
         "type": "Transitive",
-        "resolved": "2.38.0",
-        "contentHash": "D8yCC/JZloMdFQx0a4WfqvI7Y75h8XJ7ejbWtjQDCmrkwQb6MSOBEwVd2e4Xa8GYhJVv4TBWJWsZ35zP7Wm2hQ==",
+        "resolved": "2.39.0",
+        "contentHash": "dFwISB7j5LOHtQIcgOSoPri4A9c+MQ1sihl1JcwawaLXkRLD9NEvZqwPUD1nStf0fG5CWINAHf71ZCm9y9lNsw==",
         "dependencies": {
           "ProtoBufJsonConverter": "0.12.0",
-          "WireMock.Net.Shared": "2.38.0"
+          "WireMock.Net.Shared": "2.39.0"
         }
       },
       "WireMock.Net.Shared": {
         "type": "Transitive",
-        "resolved": "2.38.0",
-        "contentHash": "IX5JDQmtUBAT8SRE/pNNXemk6fDCpdpWV2TEQ6vJ5BuV27AR6smp1G0vBipbKr4PosGyuMC4aH4E9seqOgcz3g==",
+        "resolved": "2.39.0",
+        "contentHash": "4X4XixgU5HiXnxK/snAf3hUMmJo5jFtJcd0uRJ5XGWbEWs2BapepeKi3FA2f9XNk8WFBOmi5AXyqaWIUFfk3nw==",
         "dependencies": {
           "AnyOf": "0.5.0.1",
           "Handlebars.Net.Helpers": "2.5.5",
@@ -2087,26 +2087,26 @@
           "JsonConverter.Newtonsoft.Json": "0.14.0",
           "JsonConverter.System.Text.Json": "0.14.0",
           "Stef.Validation": "0.3.0",
-          "WireMock.Net.Abstractions": "2.38.0"
+          "WireMock.Net.Abstractions": "2.39.0"
         }
       },
       "WireMock.Org.Abstractions": {
         "type": "Transitive",
-        "resolved": "2.38.0",
-        "contentHash": "Z6XOdJ+FgwU6TcaABkO9Bc+yQWoM2GHxjOVkxE2svxBJ0PKh0LnCaB82DRGhJpAyxpqw3q8Kv99lAEzOI4v0aA=="
+        "resolved": "2.39.0",
+        "contentHash": "ps0wcohLbn2YxLredY+gulBCEa76ZCWp8MBHV3AuGtquxYfnqTf1lljfkCz6CzFlGenxGkrSjdLxHBwXO/C/iA=="
       },
       "WolverineFx.Analyzers": {
         "type": "Transitive",
-        "resolved": "7.4.2",
-        "contentHash": "xjg900x7cmAC0Vgwa/xOyrvPRB3kwYOozKhvQylhpp5zatA8A4n9PNpZTE0cRGQ+n8YeJ8NupkUw66PBp+UtBg=="
+        "resolved": "7.4.3",
+        "contentHash": "kErecf7n6XS9TON9rmzzX/ZuKHtd0BwM9qvBBc4Qw8oVDy/oVT9iN0C0ZagvN66hsbIoWIxAM3c/b3sbOjF9Gw=="
       },
       "WolverineFx.RDBMS": {
         "type": "Transitive",
-        "resolved": "7.4.2",
-        "contentHash": "3zaJQEjRxuycE0UemKQlNhtYruzZUKd0HX4lTHJPljZdecFXT1oYNZxMvJrerZ2GyYG2rfLMzQhQ+AikOIFXQw==",
+        "resolved": "7.4.3",
+        "contentHash": "Wv4td5eFmgzQc6I21cvzcdLbHC8Ix2QG92pOAkB8a9nhgLT44dBJAT9xJRPOvwt1Ta4C4mLw3VcJcHlEfDwQbQ==",
         "dependencies": {
           "Weasel.Core": "10.5.1",
-          "WolverineFx": "7.4.2"
+          "WolverineFx": "7.4.3"
         }
       },
       "XPath2": {
@@ -2197,7 +2197,7 @@
           "FluentValidation": "[12.2.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
           "NetCommerce.Kernel.Application": "[1.0.0, )",
-          "WolverineFx": "[7.4.2, )"
+          "WolverineFx": "[7.4.3, )"
         }
       },
       "basket.infrastructure": {
@@ -2215,7 +2215,7 @@
           "FluentValidation": "[12.2.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
           "NetCommerce.Kernel.Application": "[1.0.0, )",
-          "WolverineFx": "[7.4.2, )"
+          "WolverineFx": "[7.4.3, )"
         }
       },
       "catalog.domain": {
@@ -2236,7 +2236,7 @@
           "NetCommerce.Domain.Shared": "[1.0.0, )",
           "NetCommerce.Kernel.EfCore": "[1.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )",
-          "WolverineFx": "[7.4.2, )"
+          "WolverineFx": "[7.4.3, )"
         }
       },
       "finance.application": {
@@ -2245,7 +2245,7 @@
           "Finance.Domain": "[1.0.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
           "NetCommerce.Kernel.Application": "[1.0.0, )",
-          "WolverineFx": "[7.4.2, )"
+          "WolverineFx": "[7.4.3, )"
         }
       },
       "finance.domain": {
@@ -2266,7 +2266,7 @@
           "NetCommerce.Kernel.EfCore": "[1.0.0, )",
           "NetCommerce.Kernel.Stripe": "[1.0.0, )",
           "Stripe.net": "[53.3.0, )",
-          "WolverineFx.EntityFrameworkCore": "[7.4.2, )"
+          "WolverineFx.EntityFrameworkCore": "[7.4.3, )"
         }
       },
       "inventory.application": {
@@ -2276,7 +2276,7 @@
           "Inventory.Domain": "[1.0.0, )",
           "NetCommerce.Domain.Shared": "[1.0.0, )",
           "NetCommerce.Kernel.Application": "[1.0.0, )",
-          "WolverineFx": "[7.4.2, )"
+          "WolverineFx": "[7.4.3, )"
         }
       },
       "inventory.domain": {
@@ -2300,7 +2300,7 @@
         "dependencies": {
           "FluentValidation": "[12.2.0, )",
           "NetCommerce.Kernel.Application": "[1.0.0, )",
-          "WolverineFx": "[7.4.2, )"
+          "WolverineFx": "[7.4.3, )"
         }
       },
       "media.infrastructure": {
@@ -2349,11 +2349,11 @@
           "Scalar.AspNetCore": "[3.6.0, )",
           "Shipping.Application": "[1.0.0, )",
           "Shipping.Infrastructure": "[1.0.0, )",
-          "WolverineFx": "[7.4.2, )",
-          "WolverineFx.EntityFrameworkCore": "[7.4.2, )",
-          "WolverineFx.FluentValidation": "[7.4.2, )",
-          "WolverineFx.Postgresql": "[7.4.2, )",
-          "WolverineFx.RuntimeCompilation": "[7.4.2, )"
+          "WolverineFx": "[7.4.3, )",
+          "WolverineFx.EntityFrameworkCore": "[7.4.3, )",
+          "WolverineFx.FluentValidation": "[7.4.3, )",
+          "WolverineFx.Postgresql": "[7.4.3, )",
+          "WolverineFx.RuntimeCompilation": "[7.4.3, )"
         }
       },
       "netcommerce.domain.shared": {
@@ -2361,8 +2361,8 @@
         "dependencies": {
           "NetCommerce.Kernel.Application": "[1.0.0, )",
           "NetCommerce.Kernel.Core": "[1.0.0, )",
-          "WolverineFx": "[7.4.2, )",
-          "WolverineFx.SignalR": "[7.4.2, )"
+          "WolverineFx": "[7.4.3, )",
+          "WolverineFx.SignalR": "[7.4.3, )"
         }
       },
       "netcommerce.kernel.application": {
@@ -2399,7 +2399,7 @@
           "NetCommerce.Kernel.Compliance": "[1.0.0, )",
           "NetCommerce.Kernel.Core": "[1.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )",
-          "WolverineFx.EntityFrameworkCore": "[7.4.2, )"
+          "WolverineFx.EntityFrameworkCore": "[7.4.3, )"
         }
       },
       "netcommerce.kernel.security": {
@@ -2424,8 +2424,8 @@
           "NetCommerce.Kernel.Application": "[1.0.0, )",
           "NetCommerce.Kernel.Compliance": "[1.0.0, )",
           "Npgsql": "[11.0.0, )",
-          "WolverineFx": "[7.4.2, )",
-          "WolverineFx.EntityFrameworkCore": "[7.4.2, )"
+          "WolverineFx": "[7.4.3, )",
+          "WolverineFx.EntityFrameworkCore": "[7.4.3, )"
         }
       },
       "netcommerce.servicedefaults": {
@@ -2659,9 +2659,9 @@
       },
       "JasperFx": {
         "type": "CentralTransitive",
-        "requested": "[3.38.1, )",
-        "resolved": "3.38.1",
-        "contentHash": "pJMOB6I8lnJyQiCjXKSO7jGnhkSL4E4o5fmKwvZYONmGwkw/oxMAai9dbCQtq201UBNtZGaNgIL+XraoNcZAxg==",
+        "requested": "[3.40.0, )",
+        "resolved": "3.40.0",
+        "contentHash": "Ehyr/hGiQyBZMZxx/7PlvHN2gTuZX11bRhe5YqVxSu5Tk4gxL4fM/1rI4qEY9Pf1sSgW1T7IIYKUY7RxZjxFMw==",
         "dependencies": {
           "FastExpressionCompiler": "6.0.0",
           "ImTools": "4.0.0",
@@ -2702,9 +2702,9 @@
       },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "CentralTransitive",
-        "requested": "[5.12.0, )",
-        "resolved": "5.12.0",
-        "contentHash": "9tqr42A8A0CdhIJylAW9/Ca6Bd+kZPXQbWVBxl5CaklvUIdjdN1jYKsmCNvW1GsvnJalug4kfvFPsW17wjhCGA=="
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "FlGLBJKKn0KkzWjlsN2hRYk5E3i5LLMCmsPetUNbjgK1oQrN/3V1qOjF+lIgvon6qRV23uYEyw3mKYX7D8aF8A=="
       },
       "Microsoft.CodeAnalysis.Common": {
         "type": "CentralTransitive",
@@ -3055,9 +3055,9 @@
       },
       "WolverineFx": {
         "type": "CentralTransitive",
-        "requested": "[7.4.2, )",
-        "resolved": "7.4.2",
-        "contentHash": "03kR5wB0ldntua49tMGZKST6/UaQJnu1NiaRsywnlbhTMEz8XUWf182JfbYXjzy2viv/+Xfe9krTWgJwTbVZYg==",
+        "requested": "[7.4.3, )",
+        "resolved": "7.4.3",
+        "contentHash": "UVodoJhQGf8GecbQMZxYDVz5243jS/rkK6n5ttq8gaCM32XbVf94hkKhl7+/GXRb8tEd0p2d8ZKDlddMdFR1+Q==",
         "dependencies": {
           "Cronos": "0.11.0",
           "JasperFx": "3.38.1",
@@ -3071,28 +3071,28 @@
           "Microsoft.Extensions.Hosting": "11.0.0",
           "Microsoft.Extensions.ObjectPool": "11.0.0",
           "NewId": "4.0.1",
-          "WolverineFx.Analyzers": "7.4.2"
+          "WolverineFx.Analyzers": "7.4.3"
         }
       },
       "WolverineFx.FluentValidation": {
         "type": "CentralTransitive",
-        "requested": "[7.4.2, )",
-        "resolved": "7.4.2",
-        "contentHash": "+f5ZdSMg2l80jIYpW6k+2o5Za2icxotjpta9qvwuSWno2/6S1GE9nVh2ko1XTq02nvLhQ8F39BfrsdenRORmgQ==",
+        "requested": "[7.4.3, )",
+        "resolved": "7.4.3",
+        "contentHash": "/Oq2qnDEQHwT0Xi17kJ0FpVD6TaKL9Dk0QBtYCxBVoLxh85U7ocAVvh+gMgzddiuBJTP9eR9qZADfyMIO0fhzA==",
         "dependencies": {
           "FluentValidation": "12.0.0",
-          "WolverineFx": "7.4.2"
+          "WolverineFx": "7.4.3"
         }
       },
       "WolverineFx.SignalR": {
         "type": "CentralTransitive",
-        "requested": "[7.4.2, )",
-        "resolved": "7.4.2",
-        "contentHash": "YOViuyOaZiV3AU0EGxrpISfSm3bV6+rEw1sYNzenhdV+en6vCbeNBc7taUTErxqdfWWWNNvogaxf9YbeDDplWQ==",
+        "requested": "[7.4.3, )",
+        "resolved": "7.4.3",
+        "contentHash": "7Y6hW5R5hQpqtmwfVo7CM+9TkThHQLb2qxK7LqRBLMct5vSJb+bffXQYSkuu6x9fdCUQhk+RRcdyTOBgggPntA==",
         "dependencies": {
           "Microsoft.AspNetCore.SignalR.Client": "11.0.0",
           "Microsoft.Azure.SignalR": "1.32.0",
-          "WolverineFx": "7.4.2"
+          "WolverineFx": "7.4.3"
         }
       }
     }

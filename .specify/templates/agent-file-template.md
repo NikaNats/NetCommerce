@@ -4,10 +4,10 @@ Auto-generated from all feature plans. Last updated: 2026-02-28
 
 ## Active Technologies
 
-- **Runtime**: C# 13 / .NET 10 (Native AOT, `PublishAot=true`, `IlcDisableReflection=true`)
+- **Runtime**: C# 15 / .NET 11 (Native AOT, `PublishAot=true`, `IlcDisableReflection=true`)
 - **Orchestration**: .NET Aspire 13.1 (AppHost, ServiceDefaults, resource provisioning)
 - **Messaging**: Wolverine with EF Core transactional outbox (static handler classes, `[WolverineHandler]`)
-- **ORM**: Entity Framework Core 10 (code-first, per-module `DbContext`, `StronglyTypedIdConvention`)
+- **ORM**: Entity Framework Core 11 (code-first, per-module `DbContext`, `StronglyTypedIdConvention`)
 - **Database**: PostgreSQL — one schema per bounded context
 - **Cache**: Redis via `IHybridCache` (HybridCache) + token introspection cache
 - **Auth**: Keycloak 26 — OAuth 2.1, PKCE, BFF pattern (`KeycloakTokenProxy`), no ROPC

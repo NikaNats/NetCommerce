@@ -25,7 +25,7 @@
 .NOTES
     Author: GitHub Copilot (Native AOT Migration Guide)
     Version: 1.0
-    Requires: Docker, .NET 10 SDK
+    Requires: Docker, .NET 11 SDK
 #>
 
 [CmdletBinding()]
