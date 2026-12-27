@@ -20,7 +20,6 @@ public class InventoryEndpoints : IEndpointGroup
 
         group.MapGet("/product/{productId:guid}", GetByProductId)
             .WithName("GetStockByProductId")
-            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Get stock by product ID")
             .AllowAnonymous();
 

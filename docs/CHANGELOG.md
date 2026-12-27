@@ -2,6 +2,21 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Release Hardening — The Shop in a Real Browser
+
+**Status:** Complete
+
+Found by buying, selling and refunding in Chrome against the production compose stack and a real Keycloak.
+
+### Fixed
+- **Nobody could cancel an order (critical).** Keycloak gives every account three roles of its own, the audit entry was then longer than its column, and the cancellation failed with it, for customers and administrators. Test tokens did not have those roles; now they do.
+- **Signing out did not sign out (critical).** The API ended the Keycloak session as the wrong client, Keycloak refused, and the next click signed the same person in without a password.
+- **A photo could not be added to a saved product**, and with an S3-compatible store other than Amazon's the saved file was damaged or refused.
+- A new category or a changed price took minutes to show, because the API kept old answers in a cache. That cache is gone.
+- The checkout filled in the email as the name, and let the customer edit a name and email that were then ignored. Both now come from the account.
+- A cancelled order read "Could not be completed" until the page was reloaded, and an open order page stopped updating once the order was confirmed.
+- Audit entries said "anonymous" instead of who acted.
+
 ## Release Hardening — Audit Against the Production Checklist
 
 **Status:** Complete

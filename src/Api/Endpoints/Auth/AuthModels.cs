@@ -117,6 +117,10 @@ public sealed class SessionInfoResponse
     [JsonPropertyName("username")]
     public string Username { get; init; } = default!;
 
+    /// <summary>First and last name. The user name is the email address.</summary>
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+
     [JsonPropertyName("email")]
     public string? Email { get; init; }
 

@@ -9,16 +9,6 @@ using Microsoft.Extensions.Hosting;
 
 namespace NetCommerce.Kernel.AspNetCore;
 
-/// <summary>Names of the output cache policies.</summary>
-public static class OutputCachePolicies
-{
-    /// <summary>
-    ///     30 seconds for answers that are the same for every visitor. Calls that carry an
-    ///     Authorization header are never stored, so staff always see their own changes.
-    /// </summary>
-    public const string Public = "Public";
-}
-
 /// <summary>
 ///     Kestrel configuration extensions for enterprise-hardened web hosting.
 /// </summary>
@@ -46,12 +36,7 @@ public static class KestrelExtensions
             options.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(30);
         });
 
-        // 2. Output caching, only for the endpoints that ask for it. As a policy for every GET
-        // it also stored health probes, so a broken server looked healthy for 30 more seconds.
-        builder.Services.AddOutputCache(options =>
-            options.AddPolicy(OutputCachePolicies.Public, policy => policy.Expire(TimeSpan.FromSeconds(30))));
-
-        // 3. Hardened Form Options
+        // 2. Hardened Form Options
         builder.Services.Configure<FormOptions>(o =>
         {
             o.ValueLengthLimit = 10 * 1024 * 1024; // 10MB limit for form fields

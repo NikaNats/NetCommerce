@@ -143,8 +143,8 @@ public sealed class KeycloakTokenProxy
         {
             ["token"] = token,
             ["token_type_hint"] = tokenTypeHint,
-            ["client_id"] = _options.ClientId,
-            ["client_secret"] = _options.ClientSecret
+            // Keycloak refuses a token that was issued to another client.
+            ["client_id"] = _options.BffClientId
         };
 
         try
@@ -178,33 +178,21 @@ public sealed class KeycloakTokenProxy
     }
 
     /// <summary>
-    ///     Ends the Keycloak session (RP-Initiated Logout).
-    ///     Revokes the refresh token first, then calls the end-session endpoint
-    ///     to terminate the server-side session and invalidate all tokens in it.
+    ///     Ends the Keycloak session (RP-Initiated Logout), and with it every token of the
+    ///     session. The refresh token is revoked only when that fails: Keycloak no longer
+    ///     accepts a revoked token for ending the session, and the browser would then be
+    ///     signed in again without a password.
     /// </summary>
     public async Task<KeycloakOperationResult> LogoutAsync(
         string refreshToken,
         CancellationToken ct = default)
     {
-        // Step 1: Revoke the refresh token
-        var revokeResult = await RevokeTokenAsync(refreshToken, "refresh_token", ct);
-        if (!revokeResult.Succeeded)
-        {
-            _logger.LogWarning(
-                "Revocation during logout failed (continuing): {Error}",
-                revokeResult.ErrorDescription);
-        }
-
-        // Step 2: End the Keycloak session
         if (string.IsNullOrEmpty(_options.EndSessionEndpoint))
-        {
-            return revokeResult; // Best effort — revocation was attempted
-        }
+            return await RevokeTokenAsync(refreshToken, "refresh_token", ct);
 
         var formFields = new Dictionary<string, string>
         {
-            ["client_id"] = _options.ClientId,
-            ["client_secret"] = _options.ClientSecret,
+            ["client_id"] = _options.BffClientId,
             ["refresh_token"] = refreshToken
         };
 
@@ -213,7 +201,7 @@ public sealed class KeycloakTokenProxy
             using var content = new FormUrlEncodedContent(formFields);
             var response = await _httpClient.PostAsync(_options.EndSessionEndpoint, content, ct);
 
-            if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NoContent)
+            if (response.IsSuccessStatusCode)
             {
                 _logger.LogInformation("Keycloak session ended successfully");
                 return KeycloakOperationResult.Success();
@@ -223,20 +211,14 @@ public sealed class KeycloakTokenProxy
             _logger.LogWarning(
                 "Keycloak end-session returned {StatusCode}: {Body}",
                 (int)response.StatusCode, body);
-
-            // Still consider this a success if revocation worked
-            return revokeResult.Succeeded
-                ? KeycloakOperationResult.Success()
-                : KeycloakOperationResult.Failed("logout_partial", "Token revoked but session end failed.");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Keycloak end-session endpoint unreachable");
-            return revokeResult.Succeeded
-                ? KeycloakOperationResult.Success()
-                : KeycloakOperationResult.Failed("service_unavailable",
-                    "The authentication service is temporarily unavailable.");
         }
+
+        await RevokeTokenAsync(refreshToken, "refresh_token", ct);
+        return KeycloakOperationResult.Failed("logout_failed", "The Keycloak session could not be ended.");
     }
 
     // ========================================================================

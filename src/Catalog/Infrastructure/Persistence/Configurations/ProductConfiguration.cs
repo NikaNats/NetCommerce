@@ -82,6 +82,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
             imageBuilder.HasKey(i => i.Id);
 
+            // The domain makes the id. Without this EF takes a photo added to a saved product
+            // for a row that already exists, and the update finds nothing.
+            imageBuilder.Property(i => i.Id).ValueGeneratedNever();
+
             imageBuilder.Property(i => i.ImageKey)
                 .IsRequired()
                 .HasMaxLength(500);

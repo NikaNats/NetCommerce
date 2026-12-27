@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   isKnownRealtimeStatus,
-  isTerminalRealtimeStatus,
+  isFinalOrderStatus,
+  isSagaFinished,
   mapRealtimeStatus,
   needsManualIntervention,
   ORDER_STATUS_CHANGED_TYPE,
@@ -65,11 +66,19 @@ describe('realtime status vocabulary', () => {
     expect(mapRealtimeStatus('Mystery')).not.toBe(REALTIME_STATUS.Error);
   });
 
-  it('treats Success and Error as terminal', () => {
-    expect(isTerminalRealtimeStatus('Success')).toBe(true);
-    expect(isTerminalRealtimeStatus('Error')).toBe(true);
-    expect(isTerminalRealtimeStatus('ProcessingPayment')).toBe(false);
-    expect(isTerminalRealtimeStatus('ManualInterventionRequired')).toBe(false);
+  it('knows when the saga is finished', () => {
+    expect(isSagaFinished('Success')).toBe(true);
+    expect(isSagaFinished('Error')).toBe(true);
+    expect(isSagaFinished('ProcessingPayment')).toBe(false);
+    expect(isSagaFinished('ManualInterventionRequired')).toBe(false);
+  });
+
+  it('does not take the end of the saga for the end of the order', () => {
+    for (const status of ['Success', 'Error', 'Paid', 'Shipped']) {
+      expect(isFinalOrderStatus(status)).toBe(false);
+    }
+    expect(isFinalOrderStatus('Delivered')).toBe(true);
+    expect(isFinalOrderStatus('Cancelled')).toBe(true);
   });
 
   it('flags manual intervention distinctly from failure', () => {

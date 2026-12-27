@@ -158,7 +158,7 @@ Each module owns an isolated PostgreSQL schema, with no joins or foreign keys be
 
 | Layer | Technology | TTL | Purpose |
 |---|---|---|---|
-| Output cache | ASP.NET Core | 30 s | The same public catalog answer for every visitor |
+| Site | Next.js data cache | 30 s to 5 min | Catalog pages. A change made in the admin pages empties it at once |
 | L1 (in-process) | HybridCache | 5 min | Hot product data |
 | L2 (distributed) | Redis | 60 min | Cross-instance consistency |
 
@@ -217,13 +217,12 @@ The order is part of the security design. It is set in
 6. Request timeouts and HSTS
 7. HTTPS redirection
 8. CORS
-9. Output cache
-10. Authentication
-11. Rate limiter: counts signed-in users by id, others by address
-12. Authorization
-13. Token introspection (kill switch)
-14. Antiforgery
-15. Endpoints, health checks and the SignalR hub (`/api/messages`)
+9. Authentication
+10. Rate limiter: counts signed-in users by id, others by address
+11. Authorization
+12. Token introspection (kill switch)
+13. Antiforgery
+14. Endpoints, health checks and the SignalR hub (`/api/messages`)
 
 ## Native AOT
 

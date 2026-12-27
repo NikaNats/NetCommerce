@@ -33,7 +33,6 @@ public class ProductEndpoints : IEndpointGroup
         // GET /api/v{version:apiVersion}/products/{id} - Retrieve a single product
         group.MapGet("/{id:guid}", GetById)
             .WithName("GetProductById")
-            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Get a product by its ID")
             .WithDescription("Retrieves a single product resource by its unique identifier.")
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
@@ -42,7 +41,6 @@ public class ProductEndpoints : IEndpointGroup
         // GET /api/v{version:apiVersion}/products/slug/{slug} - Retrieve by slug (alternative identifier)
         group.MapGet("/slug/{slug}", GetBySlug)
             .WithName("GetProductBySlug")
-            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Get a product by its URL-friendly slug")
             .WithDescription("Retrieves a single product resource using its SEO-friendly slug identifier.")
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
@@ -51,7 +49,6 @@ public class ProductEndpoints : IEndpointGroup
         // GET /api/v{version:apiVersion}/products - Search/List products with pagination and filtering
         group.MapGet("/", Search)
             .WithName("ListProducts")
-            .CacheOutput(OutputCachePolicies.Public)
             .WithSummary("Search and list products with pagination")
             .WithDescription(
                 "Returns a paginated list of products. Supports filtering by category, price range, and full-text search.")

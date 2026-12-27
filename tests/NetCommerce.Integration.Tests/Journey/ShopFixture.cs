@@ -149,10 +149,15 @@ public sealed class ShopFixture : IAsyncLifetime
 
             var identity = new ClaimsIdentity(
                 [
-                    new Claim("sub", user),
+                    // The same shape as the tokens of our Keycloak: no "sub", and its own roles
+                    // next to the one of the shop.
+                    new Claim("user_id", user),
                     new Claim("email", $"{user}@example.com"),
                     new Claim("name", "Nino Buyer"),
                     new Claim("auth_time", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString()),
+                    new Claim(ClaimTypes.Role, "default-roles-netcommerce"),
+                    new Claim(ClaimTypes.Role, "offline_access"),
+                    new Claim(ClaimTypes.Role, "uma_authorization"),
                     new Claim(ClaimTypes.Role, Request.Headers[RoleHeader].ToString())
                 ],
                 Scheme);

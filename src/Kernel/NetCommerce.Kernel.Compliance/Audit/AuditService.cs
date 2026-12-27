@@ -47,7 +47,7 @@ public class AuditService
 
         var auditEntry = AuditEntry.Create(
             _userContext.UserId,
-            string.Join(",", _userContext.Roles) ?? "Unknown",
+            string.Join(",", _userContext.Roles),
             $"{command.Module}.{actionName}",
             command.GetResourceId(),
             command.Module,
@@ -77,7 +77,7 @@ public class AuditService
 
         var auditEntry = AuditEntry.Create(
             _userContext.UserId,
-            string.Join(",", _userContext.Roles) ?? "Unknown",
+            string.Join(",", _userContext.Roles),
             action,
             resourceId,
             module,

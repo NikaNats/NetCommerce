@@ -325,8 +325,8 @@ public class KeycloakTokenProxyTests
         var formData = await handler.CapturedContent!.ReadAsStringAsync();
         formData.ShouldContain("token=rt-123");
         formData.ShouldContain("token_type_hint=refresh_token");
-        formData.ShouldContain("client_id=netcommerce-api");
-        formData.ShouldContain("client_secret=test-secret");
+        formData.ShouldContain("client_id=netcommerce-web");
+        formData.ShouldNotContain("client_secret");
     }
 
     [Fact]
@@ -364,35 +364,36 @@ public class KeycloakTokenProxyTests
     // Logout (Revoke + End Session)
     // ========================================================================
 
+    /// <summary>
+    ///     Keycloak answers 400 when the token belongs to another client, and the customer who
+    ///     pressed "sign out" on a shared computer then stays signed in.
+    /// </summary>
     [Fact]
-    public async Task Logout_Success_ReturnsSucceeded()
+    public async Task Logout_EndsTheSession_AsTheClientTheTokenWasIssuedTo()
     {
-        // Arrange — both revoke and end-session succeed
-        var handler = new FakeHttpHandler(HttpStatusCode.OK, "");
+        var handler = new SequentialHttpHandler((HttpStatusCode.NoContent, ""));
         var proxy = CreateProxy(handler);
 
-        // Act
         var result = await proxy.LogoutAsync("refresh-token");
 
-        // Assert
         result.Succeeded.ShouldBeTrue();
+        var (url, body) = handler.Requests.ShouldHaveSingleItem();
+        url.ShouldEndWith("/protocol/openid-connect/logout");
+        body.ShouldBe("client_id=netcommerce-web&refresh_token=refresh-token");
     }
 
     [Fact]
-    public async Task Logout_EndSessionReturns204_StillSucceeds()
+    public async Task Logout_WhenTheSessionCannotBeEnded_RevokesTheTokenAndSaysSo()
     {
-        // Arrange
-        var handler = new SequentialHttpHandler(
-            (HttpStatusCode.OK, ""),      // revoke
-            (HttpStatusCode.NoContent, "") // end-session
-        );
+        var handler = new SequentialHttpHandler((HttpStatusCode.BadRequest, "{}"), (HttpStatusCode.OK, ""));
         var proxy = CreateProxy(handler);
 
-        // Act
         var result = await proxy.LogoutAsync("refresh-token");
 
-        // Assert
-        result.Succeeded.ShouldBeTrue();
+        result.Succeeded.ShouldBeFalse();
+        handler.Requests.Count.ShouldBe(2);
+        handler.Requests[1].Url.ShouldEndWith("/protocol/openid-connect/revoke");
+        handler.Requests[1].Body.ShouldContain("client_id=netcommerce-web");
     }
 
     // ========================================================================
@@ -552,17 +553,22 @@ public class KeycloakTokenProxyTests
             _responses = new Queue<(HttpStatusCode, string)>(responses);
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(
+        public List<(string Url, string Body)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Requests.Add((request.RequestUri!.ToString(),
+                await request.Content!.ReadAsStringAsync(cancellationToken)));
+
             var (status, body) = _responses.Count > 0
                 ? _responses.Dequeue()
                 : (HttpStatusCode.OK, "");
 
-            return Task.FromResult(new HttpResponseMessage(status)
+            return new HttpResponseMessage(status)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
-            });
+            };
         }
     }
 

@@ -78,7 +78,9 @@ export default async function OrderPage({
           </p>
         ) : null}
 
+        {/* The key restarts it from the new status after the customer cancels here. */}
         <OrderTracker
+          key={statusName}
           orderId={order.id}
           initialStatus={statusName}
           orderNumber={order.orderNumber}

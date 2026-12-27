@@ -117,11 +117,12 @@ public sealed class AuthEndpointTests : IDisposable
     public void Session_ComesFromTheToken_WithEachRoleOnce()
     {
         var session = Session(
-            new Claim("sub", "u-1"), new Claim("preferred_username", "nino"), new Claim("email", "nino@example.com"),
+            new Claim("sub", "u-1"), new Claim("preferred_username", "nino"), new Claim("name", "Nino Buyer"), new Claim("email", "nino@example.com"),
             new Claim(ClaimTypes.Role, "admin"), new Claim("roles", "admin"), new Claim("exp", "1800000000"));
 
         session.UserId.ShouldBe("u-1");
         session.Username.ShouldBe("nino");
+        session.Name.ShouldBe("Nino Buyer");
         session.Email.ShouldBe("nino@example.com");
         session.RealmRoles.ShouldBe(["admin"]);
         session.TokenExpiresAt.ShouldBe(DateTimeOffset.FromUnixTimeSeconds(1800000000).UtcDateTime);

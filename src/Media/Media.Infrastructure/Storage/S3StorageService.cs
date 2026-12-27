@@ -52,7 +52,10 @@ public sealed class S3StorageService : IStorageService
                 BucketName = _options.BucketName,
                 Key = key,
                 InputStream = fileStream,
-                ContentType = validatedImage.MimeType
+                ContentType = validatedImage.MimeType,
+                // Sent in one piece. The SDK's default splits the file into signed chunks, which
+                // S3-compatible stores other than Amazon refuse or save as part of the picture.
+                UseChunkEncoding = false
             };
 
             await _s3Client.PutObjectAsync(request, cancellationToken);
