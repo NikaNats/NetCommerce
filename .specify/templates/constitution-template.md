@@ -56,10 +56,10 @@ Cross-module dependencies are forbidden. Shared concepts live exclusively in `Ne
 
 | Layer | Technology |
 |-------|------------|
-| Runtime | .NET 10, Native AOT |
+| Runtime | .NET 11, Native AOT |
 | Orchestration | .NET Aspire 13.1 |
 | Messaging | Wolverine (transactional outbox) |
-| ORM | EF Core 10 (per-module DbContext, code-first migrations) |
+| ORM | EF Core 11 (per-module DbContext, code-first migrations) |
 | Database | PostgreSQL (per module schema) |
 | Cache | Redis (HybridCache, introspection cache) |
 | Auth | Keycloak 26 (OIDC, OAuth 2.1, PKCE) |

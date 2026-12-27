@@ -25,7 +25,7 @@ namespace NetCommerce.LoadTests.Fixtures;
 ///       without it the Oakton entry-point interop dies with ObjectDisposedException inside
 ///       WebApplicationFactory.ConfigureHostBuilder. Set via the JasperFx package directly.
 ///       (Oakton itself cannot be referenced: 6.3.0 caps Microsoft.Extensions.Hosting to
-///       [6.0.0, 10.0.0), unresolvable against this repo's central Hosting 10.0.12 pin.)
+///       [6.0.0, 10.0.0), unresolvable against this repo's central Hosting 11.x pin.)
 ///     - Kestrel is deliberately NOT used: WebApplicationFactory always serves via TestServer
 ///       (UseKestrel() in any form never yields a listening socket here — proved by 120s of
 ///       refused connects plus the derived-factory delegation gap in the Mvc.Testing source).

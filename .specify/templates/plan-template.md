@@ -17,8 +17,8 @@
   the iteration process.
 -->
 
-**Language/Version**: C# 13 / .NET 10 (Native AOT, `PublishAot=true`)
-**Primary Dependencies**: EF Core 10, Wolverine (outbox), Keycloak 26 (BFF), HybridCache (Redis), Aspire 13.1
+**Language/Version**: C# 15 / .NET 11 (Native AOT, `PublishAot=true`)
+**Primary Dependencies**: EF Core 11, Wolverine (outbox), Keycloak 26 (BFF), HybridCache (Redis), Aspire 13.1
 **Storage**: PostgreSQL — per-module schema (`HasDefaultSchema`); Redis for HybridCache + introspection
 **Testing**: xUnit 2.9 + Shouldly + NSubstitute + Bogus (unit); Testcontainers + Respawn (integration); NetArchTest (architecture)
 **Target Platform**: Linux container / .NET Aspire local dev; Native AOT Linux x64 for production
