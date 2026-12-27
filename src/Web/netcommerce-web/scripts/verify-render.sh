@@ -74,11 +74,5 @@ echo
 node scripts/check-render.mjs
 STATUS=$?
 
-if [ $STATUS -ne 0 ]; then
-  echo
-  echo "########## DIAGNOSTIC: locate banned-font mentions ##########"
-  node scripts/locate-font-mentions.mjs
-fi
-
 kill $DEV_PID 2>/dev/null
 exit $STATUS
