@@ -32,7 +32,7 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditEntry>
 
         builder.Property(a => a.UserRole)
             .HasColumnName("user_role")
-            .HasMaxLength(50)
+            .HasMaxLength(AuditEntry.MaxUserRoleLength)
             .IsRequired();
 
         builder.Property(a => a.Action)
@@ -57,16 +57,16 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditEntry>
 
         builder.Property(a => a.CorrelationId)
             .HasColumnName("correlation_id")
-            .HasMaxLength(100)
+            .HasMaxLength(AuditEntry.MaxCorrelationIdLength)
             .IsRequired();
 
         builder.Property(a => a.IpAddress)
             .HasColumnName("ip_address")
-            .HasMaxLength(45);
+            .HasMaxLength(AuditEntry.MaxIpAddressLength);
 
         builder.Property(a => a.UserAgent)
             .HasColumnName("user_agent")
-            .HasMaxLength(500);
+            .HasMaxLength(AuditEntry.MaxUserAgentLength);
 
         // Indexes for common query patterns
         builder.HasIndex(a => a.ResourceId).HasDatabaseName("ix_audit_logs_resource_id");

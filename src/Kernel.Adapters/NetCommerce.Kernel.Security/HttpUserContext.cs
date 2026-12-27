@@ -26,6 +26,8 @@ public sealed class HttpUserContext : IUserContext
     public string UserId => _cachedUserId ??=
         User.FindFirst(ClaimTypes.NameIdentifier)?.Value
         ?? User.FindFirst("sub")?.Value
+        // The access tokens of our Keycloak have no "sub".
+        ?? User.FindFirst("user_id")?.Value
         ?? "anonymous";
 
     public string? TenantId => _cachedTenantId ??=
@@ -46,7 +48,15 @@ public sealed class HttpUserContext : IUserContext
         };
     }
 
-    public IEnumerable<string> Roles => User.FindAll(ClaimTypes.Role).Select(c => c.Value);
+    /// <summary>The roles that mean something in the shop, without those Keycloak gives to every account.</summary>
+    public IEnumerable<string> Roles => User.FindAll(ClaimTypes.Role)
+        .Select(c => c.Value)
+        .Where(role => !IsGivenToEveryone(role))
+        .Distinct();
 
     public bool IsInRole(string role) => User.IsInRole(role);
+
+    private static bool IsGivenToEveryone(string role) =>
+        role is "offline_access" or "uma_authorization"
+        || role.StartsWith("default-roles-", StringComparison.Ordinal);
 }

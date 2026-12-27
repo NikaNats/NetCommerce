@@ -8,6 +8,11 @@ namespace NetCommerce.Kernel.Compliance.Audit;
 /// </summary>
 public sealed record AuditEntry
 {
+    public const int MaxUserRoleLength = 50;
+    public const int MaxCorrelationIdLength = 100;
+    public const int MaxIpAddressLength = 45;
+    public const int MaxUserAgentLength = 500;
+
     /// <summary>
     ///     Unique identifier for this audit entry.
     /// </summary>
@@ -77,7 +82,8 @@ public sealed record AuditEntry
     public string? UserAgent { get; init; }
 
     /// <summary>
-    ///     Factory method for creating audit entries with validation.
+    ///     Factory method for creating audit entries with validation. What the caller's token or
+    ///     browser decides is cut to its column: a long value must not stop the audited action.
     /// </summary>
     public static AuditEntry Create(
         string userId,
@@ -104,14 +110,16 @@ public sealed record AuditEntry
             Id = Guid.NewGuid(),
             Timestamp = DateTime.UtcNow,
             UserId = userId,
-            UserRole = userRole,
+            UserRole = Cut(userRole, MaxUserRoleLength),
             Action = action,
             ResourceId = resourceId,
             Module = module,
             Context = context,
-            CorrelationId = correlationId,
-            IpAddress = ipAddress,
-            UserAgent = userAgent
+            CorrelationId = Cut(correlationId, MaxCorrelationIdLength),
+            IpAddress = ipAddress is null ? null : Cut(ipAddress, MaxIpAddressLength),
+            UserAgent = userAgent is null ? null : Cut(userAgent, MaxUserAgentLength)
         };
     }
+
+    private static string Cut(string value, int length) => value.Length <= length ? value : value[..length];
 }

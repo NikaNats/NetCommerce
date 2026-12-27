@@ -96,8 +96,6 @@ public static class PipelineExtensions
 
         app.UseHttpsRedirection();
         app.UseCors("AllowConfigured");
-        // After CORS: a stored answer must not carry the CORS headers of another origin.
-        app.UseOutputCache();
         app.UseAuthentication();
         // After authentication, so that a signed-in user is limited by user id and not by an
         // address shared with others. Checking a token is local work (no network call), and a

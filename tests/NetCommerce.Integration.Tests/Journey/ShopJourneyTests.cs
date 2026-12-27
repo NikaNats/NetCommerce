@@ -346,6 +346,21 @@ public sealed class ShopJourneyTests(ShopFixture shop) : IClassFixture<ShopFixtu
     }
 
     [Fact]
+    public async Task PhotosAddedToASavedProduct_AreShownWithOneMainPhoto()
+    {
+        foreach (var key in new[] { "products/front.jpg", "products/back.jpg" })
+            await PostAsync(_vendor, $"/api/v1/products/{_product}/images", new { imageKey = key, displayOrder = 0, isPrimary = true });
+
+        using var visitor = shop.Anonymous();
+        var product = await visitor.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/products/{_product}", TestContext.Current.CancellationToken);
+
+        var photos = product.GetProperty("images").EnumerateArray().ToList();
+        photos.Count.ShouldBe(2);
+        photos.Single(i => i.GetProperty("isPrimary").GetBoolean()).GetProperty("url").GetString()!.ShouldEndWith("products/back.jpg");
+    }
+
+    [Fact]
     public async Task ChangedPrice_IsNotChargedSilently()
     {
         using var newPrice = JsonContent.Create(

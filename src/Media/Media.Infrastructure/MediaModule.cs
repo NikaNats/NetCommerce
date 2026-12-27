@@ -1,4 +1,5 @@
 using Amazon;
+using Amazon.Runtime;
 using Amazon.S3;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,7 +50,10 @@ public static class MediaModule
                 var config = new AmazonS3Config
                 {
                     ServiceURL = string.IsNullOrEmpty(options.Endpoint) ? null : options.Endpoint,
-                    ForcePathStyle = options.ForcePathStyle
+                    ForcePathStyle = options.ForcePathStyle,
+                    // The SDK's own checksum trailer is another thing only Amazon understands.
+                    RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+                    ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED
                 };
 
                 if (!string.IsNullOrEmpty(options.AccessKey) && !string.IsNullOrEmpty(options.SecretKey))

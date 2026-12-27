@@ -1,5 +1,6 @@
 #nullable enable
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
@@ -161,17 +162,32 @@ public sealed class ApiRulesTests(ShopFixture shop) : IClassFixture<ShopFixture>
         orders[0].ShouldNotBe(orders[1]);
     }
 
+    /// <summary>
+    ///     The site keeps answers itself and asks again at the moment something changes. An old
+    ///     answer at that moment would stay on its pages for minutes.
+    /// </summary>
     [Fact]
-    public async Task HealthAnswers_AreNeverReused_ButThePublicCatalogIs()
+    public async Task Visitors_SeeAChangeAtOnce()
     {
+        using var vendor = shop.SignIn(Guid.NewGuid(), "vendor");
         using var visitor = shop.Anonymous();
-
-        foreach (var (path, reused) in new[] { ("/health/live", false), ("/health/ready", false), ("/api/v1/categories", true) })
-        {
+        var (product, _) = await AddProductAsync(vendor, "Lamp");
+        (await vendor.PostAsync($"/api/v1/products/{product}/publish", null, Ct)).EnsureSuccessStatusCode();
+        string[] paths = [$"/api/v1/products/{product}", "/api/v1/categories", "/health/ready"];
+        foreach (var path in paths)
             (await visitor.GetAsync(path, Ct)).EnsureSuccessStatusCode();
-            using var second = await visitor.GetAsync(path, Ct);
-            second.Headers.Age.HasValue.ShouldBe(reused, path);
-        }
+
+        using var change = await vendor.PatchAsync($"/api/v1/products/{product}/price",
+            JsonContent.Create(new { amount = 55m, currency = "GEL" },
+                new MediaTypeHeaderValue("application/merge-patch+json")), Ct);
+        change.IsSuccessStatusCode.ShouldBeTrue(await change.Content.ReadAsStringAsync(Ct));
+        var name = $"New {Guid.NewGuid():N}";
+        using var category = await vendor.PostAsJsonAsync("/api/v1/categories", new { name, description = name, displayOrder = 1 }, Ct);
+        category.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        (await JsonAsync(await visitor.GetAsync(paths[0], Ct))).GetProperty("price").GetDecimal().ShouldBe(55m);
+        (await visitor.GetStringAsync(paths[1], Ct)).ShouldContain(name);
+        (await visitor.GetAsync(paths[2], Ct)).Headers.Age.ShouldBeNull();
     }
 
     [Fact]

@@ -376,7 +376,6 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.OwnsMany("NetCommerce.Catalog.Domain.Products.ProductImage", "Images", b1 =>
                     {
                         b1.Property<Guid>("Id")
-                            .ValueGeneratedOnAdd()
                             .HasColumnType("uuid");
 
                         b1.Property<int>("DisplayOrder")

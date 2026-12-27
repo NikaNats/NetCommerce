@@ -156,6 +156,8 @@ export async function apiFetch<T>(
 export interface SessionInfo {
   user_id: string;
   username: string;
+  /** First and last name. The user name is the email address. */
+  name: string | null;
   email: string | null;
   realm_roles: string[];
   client_roles: string[];

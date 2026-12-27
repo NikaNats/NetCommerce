@@ -245,6 +245,8 @@ function CheckoutFormInner({
             name="customerName"
             type="text"
             defaultValue={defaults.customerName}
+            // The order and its emails always use the account, so an edit here would be lost.
+            readOnly={defaults.customerName !== ''}
             required
             autoComplete="name"
           />
@@ -260,6 +262,7 @@ function CheckoutFormInner({
             name="customerEmail"
             type="email"
             defaultValue={defaults.customerEmail}
+            readOnly={defaults.customerEmail !== ''}
             required
             autoComplete="email"
           />

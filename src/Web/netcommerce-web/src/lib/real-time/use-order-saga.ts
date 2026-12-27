@@ -9,7 +9,8 @@ import {
 } from '@microsoft/signalr';
 
 import {
-  isTerminalRealtimeStatus,
+  isFinalOrderStatus,
+  isSagaFinished,
   mapRealtimeStatus,
   needsManualIntervention,
   ORDER_STATUS_CHANGED_TYPE,
@@ -216,6 +217,9 @@ export function useOrderSaga(
         status,
         needsIntervention: needsManualIntervention(status),
       }));
+
+      // Without this a customer who cancelled kept reading "Could not be completed".
+      if (isSagaFinished(status)) void reconcile();
     };
 
     const handleEvent = (json: string) => {
@@ -264,11 +268,11 @@ export function useOrderSaga(
     };
   }, [orderId, reconcile]);
 
-  // Keep polling while the saga is live. Stop on terminal states and on manual
+  // Keep polling while the order can still change. Stop on final states and on manual
   // intervention — the latter is parked awaiting a human, so polling forever
   // just burns requests.
   useEffect(() => {
-    if (isTerminalRealtimeStatus(state.status)) return;
+    if (isFinalOrderStatus(state.status)) return;
     if (needsManualIntervention(state.status)) return;
 
     const timer = setInterval(() => void reconcile(), 15_000);

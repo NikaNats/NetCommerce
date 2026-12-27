@@ -105,6 +105,7 @@ describe('requireRole', () => {
     fetchSessionInfoMock.mockResolvedValue({
       user_id: 'u1',
       username: 'admin@netcommerce.com',
+      name: 'Shop Admin',
       email: null,
       realm_roles: realmRoles,
       client_roles: clientRoles,

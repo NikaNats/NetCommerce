@@ -1,5 +1,6 @@
 #nullable enable
 using System.Security.Claims;
+using NetCommerce.Api.Extensions;
 using NetCommerce.Kernel.Security.Authentication;
 
 namespace NetCommerce.Api.Endpoints.Auth;
@@ -28,6 +29,7 @@ public static class SessionHandlers
                      ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "unknown",
             Username = user.FindFirst("preferred_username")?.Value
                        ?? user.Identity?.Name ?? "unknown",
+            Name = user.TryGetDisplayName(),
             Email = user.FindFirst("email")?.Value,
             RealmRoles = user.FindAll(ClaimTypes.Role)
                 .Concat(user.FindAll("roles"))

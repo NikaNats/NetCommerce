@@ -188,6 +188,7 @@ describe('fetchSessionInfo', () => {
     const info = {
       user_id: 'u1',
       username: 'admin@netcommerce.com',
+      name: 'Shop Admin',
       email: null,
       realm_roles: ['admin'],
       client_roles: [],

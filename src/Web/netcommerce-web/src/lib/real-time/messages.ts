@@ -47,9 +47,17 @@ export function mapRealtimeStatus(raw: string): AnyRealtimeStatus {
   return isKnownRealtimeStatus(raw) ? raw : `Unknown(${raw})`;
 }
 
-/** True when the saga is done and no further transitions are expected. */
-export function isTerminalRealtimeStatus(status: string): boolean {
+/**
+ * True when the saga is done. The order itself goes on: a confirmed one is still to be
+ * delivered, and "Error" does not say whether it was cancelled or could not be paid.
+ */
+export function isSagaFinished(status: string): boolean {
   return status === REALTIME_STATUS.Success || status === REALTIME_STATUS.Error;
+}
+
+/** True when the persisted order status can no longer change. */
+export function isFinalOrderStatus(status: string): boolean {
+  return status === 'Delivered' || status === 'Cancelled';
 }
 
 /**

@@ -41,7 +41,6 @@ public class MediaEndpoints : IEndpointGroup
 
         group.MapGet("/url", GetPublicUrl)
             .WithName("GetMediaPublicUrl")
-            .CacheOutput(OutputCachePolicies.Public)
             .AllowAnonymous();
     }
 

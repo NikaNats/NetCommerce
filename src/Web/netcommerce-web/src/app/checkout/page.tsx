@@ -123,7 +123,7 @@ export default async function CheckoutPage() {
           totalPrice={basket.totalPrice}
           currency={basket.currency ?? null}
           defaults={{
-            customerName: sessionInfo?.username ?? '',
+            customerName: sessionInfo?.name ?? '',
             customerEmail: sessionInfo?.email ?? '',
             idempotencyKey,
           }}
