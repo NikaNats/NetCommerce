@@ -67,9 +67,12 @@ export interface AddBasketItemRequest {
  */
 export const MIN_ITEM_QUANTITY = 1;
 
-/** Reject a non-positive quantity before it reaches the server. */
+/** More than this in one line is a typing mistake, not an order. */
+export const MAX_ITEM_QUANTITY = 99;
+
+/** Reject an impossible quantity before it reaches the server. */
 export function isValidQuantity(quantity: number): boolean {
-  return Number.isInteger(quantity) && quantity >= MIN_ITEM_QUANTITY;
+  return Number.isInteger(quantity) && quantity >= MIN_ITEM_QUANTITY && quantity <= MAX_ITEM_QUANTITY;
 }
 
 /**

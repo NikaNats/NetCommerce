@@ -16,6 +16,7 @@
 
 import { isGuid } from '@/lib/validation/guid';
 import { isCountryCode } from '@/lib/orders/countries';
+import { readPhone } from '@/lib/orders/phone';
 import type { Messages } from '@/lib/i18n';
 
 export interface CheckoutAddressInput {
@@ -63,6 +64,7 @@ function checkAddress(
   if (!address.street.trim()) errors[`${prefix}.street`] = text.street;
   if (!address.city.trim()) errors[`${prefix}.city`] = text.city;
   if (!isCountryCode(address.country)) errors[`${prefix}.country`] = text.country;
+  if (address.phone.trim() && !readPhone(address.phone)) errors[`${prefix}.phone`] = text.phone;
 }
 
 /**
@@ -95,4 +97,31 @@ export function validateCheckoutInput(input: CheckoutInput, t: Messages): Checko
 
 export function hasCheckoutErrors(errors: CheckoutErrors): boolean {
   return Object.keys(errors).length > 0;
+}
+
+const field = (form: FormData, name: string): string => String(form.get(name) ?? '').trim();
+
+function readAddress(form: FormData, prefix: 'shipping' | 'billing'): CheckoutAddressInput {
+  return {
+    recipientName: field(form, `${prefix}.recipientName`),
+    street: field(form, `${prefix}.street`),
+    city: field(form, `${prefix}.city`),
+    state: field(form, `${prefix}.state`),
+    postalCode: field(form, `${prefix}.postalCode`),
+    country: field(form, `${prefix}.country`),
+    phone: field(form, `${prefix}.phone`),
+  };
+}
+
+/** Reads the form the same way in the browser and in the server action. */
+export function readCheckoutForm(form: FormData): CheckoutInput {
+  const sameAsBilling = form.get('sameAsBilling') === 'on';
+  return {
+    customerName: field(form, 'customerName'),
+    customerEmail: field(form, 'customerEmail'),
+    shipping: readAddress(form, 'shipping'),
+    billing: sameAsBilling ? undefined : readAddress(form, 'billing'),
+    sameAsBilling,
+    couponCode: field(form, 'couponCode') || undefined,
+  };
 }

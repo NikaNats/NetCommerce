@@ -20,10 +20,11 @@ import {
 import {
   hasCheckoutErrors,
   isGuid,
+  readCheckoutForm,
   validateCheckoutInput,
-  type CheckoutAddressInput,
   type CheckoutErrors,
 } from '@/lib/orders/checkout';
+import { readPhone } from '@/lib/orders/phone';
 
 export interface PlaceOrderState {
   ok: boolean;
@@ -88,18 +89,6 @@ function field(formData: FormData, name: string): string {
   return String(formData.get(name) ?? '').trim();
 }
 
-function readAddress(formData: FormData, prefix: string): CheckoutAddressInput {
-  return {
-    recipientName: field(formData, `${prefix}.recipientName`),
-    street: field(formData, `${prefix}.street`),
-    city: field(formData, `${prefix}.city`),
-    state: field(formData, `${prefix}.state`),
-    postalCode: field(formData, `${prefix}.postalCode`),
-    country: field(formData, `${prefix}.country`),
-    phone: field(formData, `${prefix}.phone`),
-  };
-}
-
 /**
  * POST /api/v1/orders — the only route that turns a basket into an order.
  *
@@ -116,18 +105,11 @@ export async function placeOrderAction(
   await requireSession('/checkout');
   const { locale, t } = await getI18n();
 
-  const sameAsBilling = formData.get('sameAsBilling') === 'on';
-  const shipping = readAddress(formData, 'shipping');
-  const billing = sameAsBilling ? { ...shipping } : readAddress(formData, 'billing');
+  const input = readCheckoutForm(formData);
+  const { shipping } = input;
+  const billing = input.billing ?? shipping;
 
-  const errors = validateCheckoutInput({
-    customerName: field(formData, 'customerName'),
-    customerEmail: field(formData, 'customerEmail'),
-    shipping,
-    billing: sameAsBilling ? undefined : billing,
-    sameAsBilling,
-    couponCode: field(formData, 'couponCode') || undefined,
-  }, t);
+  const errors = validateCheckoutInput(input, t);
 
   if (hasCheckoutErrors(errors)) {
     return { ok: false, message: t.checkout.checkFields, errors };
@@ -172,8 +154,8 @@ export async function placeOrderAction(
 
     const created = await createOrder(
       {
-        customerEmail: field(formData, 'customerEmail'),
-        customerName: field(formData, 'customerName'),
+        customerEmail: input.customerEmail,
+        customerName: input.customerName,
         items: orderItems(basket),
         expectedTotal,
         language: locale,
@@ -184,7 +166,7 @@ export async function placeOrderAction(
           postalCode: shipping.postalCode,
           country: shipping.country,
           recipientName: shipping.recipientName,
-          phoneNumber: shipping.phone,
+          phoneNumber: readPhone(shipping.phone) ?? '',
         },
         billingAddress: {
           street: billing.street,
@@ -199,7 +181,7 @@ export async function placeOrderAction(
         // period ends. Previously a 'card' constant was sent, which Stripe
         // cannot charge, so every production order failed payment.
         paymentMethod: paymentMethodId,
-        couponCode: field(formData, 'couponCode') || undefined,
+        couponCode: input.couponCode,
       },
       idempotencyKey,
     );
@@ -246,7 +228,5 @@ export async function placeOrderAction(
   }
 
   revalidatePath('/basket');
-  redirect(
-    (warning ? `/orders/${orderId}?warning=${warning}` : `/orders/${orderId}`) as Route,
-  );
+  redirect(`/orders/${orderId}?placed=1${warning ? `&warning=${warning}` : ''}` as Route);
 }

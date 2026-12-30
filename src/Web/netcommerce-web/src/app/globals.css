@@ -1,1004 +1,525 @@
-/* ============================================================================
-   NetCommerce — editorial/Swiss direction.
+/*
+ * The design system: tokens, base styles and the shared component classes. Layout of a single
+ * component is written with Tailwind utilities in the component. docs/DESIGN_SYSTEM.md explains
+ * the choices.
+ *
+ * Fonts are self-hosted by next/font (src/app/fonts.ts). Never @import them from
+ * fonts.googleapis.com: the Content Security Policy blocks it.
+ */
+@import 'tailwindcss';
 
-   Rationale: this storefront fronts a system whose defining property is
-   financial integrity (webhook-first payments, idempotency keys, a documented
-   grace period). So the design leans editorial and ledger-like rather than
-   "retail friendly": warm paper, near-black ink, one vermilion signal, and
-   monospace for every number. Prices, SKUs and status codes are set in mono so
-   they align in columns and read as figures rather than marketing copy.
-
-   No Inter / Roboto / Arial / system stack. No purple-on-white gradient.
-   No emoji as icons — inline SVG only.
-
-   Contrast is MEASURED, not assumed. WCAG ratios computed before this file was
-   written:
-     ink on paper          16.67  AAA
-     ink-soft on paper      8.53  AAA
-     vermilion on paper     4.61  AA
-   Vermilion is therefore restricted to LARGE text (>=24px), rules and focus
-   rings. It is never used for body copy on --paper-deep (4.06) nor ink on
-   vermilion (3.62) — both fall below the 4.5 body threshold.
-   ========================================================================= */
-
-/* Typography is self-hosted via next/font/google — see src/app/fonts.ts.
-   There is deliberately NO `@import url('https://fonts.googleapis.com/...')`
-   here: the Content Security Policy declares `style-src 'self' 'unsafe-inline'`
-   and `font-src 'self' data:`, which allowlist neither fonts.googleapis.com nor
-   fonts.gstatic.com, so the browser dropped the import and the woff2 downloads
-   and the whole type system silently fell back to system serif/sans.
-
-   Do not "fix" this by re-adding the @import or by allowlisting those origins
-   unless the CSP posture is deliberately relaxed — the reason for
-   `default-src 'self'` is to have no third-party runtime dependency. */
+/* ------------------------------------------------------------------ tokens */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
-  /* Surfaces — warm paper, not white. */
-  --paper: #f4f1ea;
-  --paper-deep: #e8e3d7;
-  --ink: #14110f;
-  --ink-soft: #4a443c;
+  --bg: #ffffff;
+  --bg-subtle: #f9f9f8;
+  --bg-muted: #f5f5f3;
+  --bg-hover: #f1f1ef;
+  --bg-active: #e9e9e7;
+  --bg-raised: #ffffff;
 
-  /* The single signal. Large text, rules and focus rings only. */
-  --vermilion: #c2401a;
-  --vermilion-lift: #e2683f;
+  --text: #191919;
+  --text-2: #525252;
+  --text-3: #6b6b68;
 
-  --rule: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
-  --rule-strong: 2px solid var(--ink);
+  /* Decorative lines. A form control needs 3:1 against the page, so it has a darker one. */
+  --line: #eeeeec;
+  --line-2: #e5e5e3;
+  --line-3: #d4d4d0;
+  --line-field: #8a8a86;
 
-  /* The loaded family name comes first (var(--loaded-*), published onto <html> by
-     next/font in src/app/fonts.ts), then the literal family name for the case
-     where the CSS is read outside that element, then concrete fallbacks.
+  --primary: #191919;
+  --primary-hover: #333333;
+  --on-primary: #ffffff;
 
-     Referencing BOTH the variable and the literal is deliberate belt-and-braces:
-     the variable binds to next/font's self-hosted @font-face, while the literal
-     keeps the stack correct if these rules are ever applied without <html>'s
-     class. The fallbacks are concrete on purpose — no system-ui/ui-monospace,
-     which is exactly the generic default this design system avoids. */
-  --font-display: var(--loaded-display, 'Bodoni Moda'),
-    var(--loaded-georgian-display, 'Noto Serif Georgian'), 'Didot', Georgia, serif;
-  --font-body: var(--loaded-body, 'Archivo'),
-    var(--loaded-georgian-text, 'Noto Sans Georgian'), 'Helvetica Neue', sans-serif;
-  /* No system-ui/ui-monospace here: the mono stack should name the face we
-     actually want, with a concrete fallback rather than deferring to the OS. */
-  --font-mono: var(--loaded-mono, 'IBM Plex Mono'),
-    var(--loaded-georgian-text, 'Noto Sans Georgian'), 'DejaVu Sans Mono', monospace;
+  --blue: #175cd3;
+  --blue-bg: #eff6ff;
+  --green: #166534;
+  --green-bg: #f0fdf4;
+  --red: #b42318;
+  --red-bg: #fef3f2;
+  --orange: #92400e;
+  --orange-bg: #fffbeb;
 
-  --t-fast: 160ms;
-  --t-base: 240ms;
-  --ease: cubic-bezier(0.2, 0, 0.2, 1);
+  --overlay: rgb(25 25 25 / 0.4);
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-2: 0 2px 4px rgb(0 0 0 / 0.04), 0 1px 2px rgb(0 0 0 / 0.03);
+  --shadow-3: 0 4px 16px rgb(0 0 0 / 0.06), 0 1px 4px rgb(0 0 0 / 0.04);
+  --shadow-4: 0 12px 40px rgb(0 0 0 / 0.1), 0 2px 8px rgb(0 0 0 / 0.04);
+
+  --duration-instant: 80ms;
+  --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  --duration-slow: 250ms;
+  --duration-panel: 300ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  --page-padding: 1rem;
+  --header-height: 4rem;
+  --bottom-nav-height: 0rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #14110f;
-    --paper-deep: #1e1a17;
-    --ink: #f4f1ea;
-    --ink-soft: #b8b0a4;
-    --vermilion: #e2683f;
-    --vermilion-lift: #f08a63;
+@media (width >= 30rem) {
+  :root { --page-padding: 1.25rem; }
+}
+@media (width >= 48rem) {
+  :root { --page-padding: 1.5rem; }
+}
+@media (width >= 64rem) {
+  :root { --page-padding: 2rem; }
+}
+@media (width >= 80rem) {
+  :root { --page-padding: 3rem; }
+}
+@media (width >= 96rem) {
+  :root { --page-padding: 4rem; }
+}
+
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme='system'], [data-theme='system'] *) {
+      @slot;
+    }
   }
 }
 
-* {
-  box-sizing: border-box;
+:root {
+  @variant dark {
+    color-scheme: dark;
+
+    --bg: #191919;
+    --bg-subtle: #202020;
+    --bg-muted: #252525;
+    --bg-hover: #303030;
+    --bg-active: #3a3a3a;
+    --bg-raised: #202020;
+
+    --text: #f5f5f5;
+    --text-2: #b8b8b8;
+    --text-3: #a3a3a3;
+
+    --line: #2a2a2a;
+    --line-2: #353535;
+    --line-3: #454545;
+    --line-field: #858585;
+
+    --primary: #f5f5f5;
+    --primary-hover: #dedede;
+    --on-primary: #191919;
+
+    --blue: #84adff;
+    --blue-bg: #1b2a44;
+    --green: #86d9a2;
+    --green-bg: #18301f;
+    --red: #fda29b;
+    --red-bg: #3a1d1a;
+    --orange: #f0b86c;
+    --orange-bg: #372712;
+
+    --overlay: rgb(0 0 0 / 0.6);
+
+    --shadow-2: 0 0 0 1px #353535, 0 2px 4px rgb(0 0 0 / 0.3);
+    --shadow-3: 0 0 0 1px #353535, 0 4px 16px rgb(0 0 0 / 0.4);
+    --shadow-4: 0 0 0 1px #353535, 0 12px 40px rgb(0 0 0 / 0.5);
+  }
 }
 
-html {
-  -webkit-text-size-adjust: 100%;
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--bg);
+  --color-subtle: var(--bg-subtle);
+  --color-muted: var(--bg-muted);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+  --color-raised: var(--bg-raised);
+  --color-fg: var(--text);
+  --color-fg-2: var(--text-2);
+  --color-fg-3: var(--text-3);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-line-3: var(--line-3);
+  --color-field: var(--line-field);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-blue: var(--blue);
+  --color-blue-bg: var(--blue-bg);
+  --color-green: var(--green);
+  --color-green-bg: var(--green-bg);
+  --color-red: var(--red);
+  --color-red-bg: var(--red-bg);
+  --color-orange: var(--orange);
+  --color-orange-bg: var(--orange-bg);
+  --color-overlay: var(--overlay);
+
+  /* Georgian letters come from the second family, because the first has none. */
+  --font-sans: var(--loaded-latin), var(--loaded-georgian), sans-serif;
+  --font-mono: var(--loaded-mono), var(--loaded-georgian), monospace;
+
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+
+  --shadow-*: initial;
+  --shadow-xs: var(--shadow-1);
+  --shadow-sm: var(--shadow-2);
+  --shadow-md: var(--shadow-3);
+  --shadow-lg: var(--shadow-4);
+
+  --breakpoint-xs: 30rem;
+  --breakpoint-3xl: 120rem;
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+
+  --animate-fade-in: fade-in 180ms var(--ease-enter);
+  --animate-fade-out: fade-out 120ms var(--ease-exit) forwards;
+  --animate-pop-in: pop-in 180ms var(--ease-enter);
+  --animate-from-right: from-right 300ms var(--ease-standard);
+  --animate-to-right: to-right 180ms var(--ease-exit) forwards;
+  --animate-from-left: from-left 300ms var(--ease-standard);
+  --animate-to-left: to-left 180ms var(--ease-exit) forwards;
+  --animate-from-bottom: from-bottom 300ms var(--ease-standard);
+  --animate-to-bottom: to-bottom 180ms var(--ease-exit) forwards;
 }
 
-body {
-  margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-body);
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.99); } }
+@keyframes from-right { from { transform: translateX(100%); } }
+@keyframes to-right { to { transform: translateX(100%); } }
+@keyframes from-left { from { transform: translateX(-100%); } }
+@keyframes to-left { to { transform: translateX(-100%); } }
+@keyframes from-bottom { from { transform: translateY(100%); } }
+@keyframes to-bottom { to { transform: translateY(100%); } }
+@keyframes pulse { 50% { opacity: 0.55; } }
+
+/* -------------------------------------------------------------- typography */
+
+@utility text-hero {
+  font-size: clamp(2.25rem, 1.55rem + 2.9vw, 3.5rem);
+  line-height: 1.15;
+  font-weight: 700;
+  /* Georgian words are long and do not break: the longest one fills the column. */
+  &:lang(ka) { font-size: min(clamp(2.25rem, 1.55rem + 2.9vw, 3.5rem), 7.1cqi); }
+}
+@utility text-page {
+  font-size: clamp(1.875rem, 1.55rem + 1.35vw, 2.5rem);
+  line-height: 1.2;
+  font-weight: 700;
+}
+@utility text-h2 {
+  font-size: clamp(1.625rem, 1.45rem + 0.8vw, 2rem);
+  line-height: 1.25;
+  font-weight: 650;
+}
+@utility text-h3 {
+  font-size: clamp(1.3125rem, 1.22rem + 0.4vw, 1.5rem);
+  line-height: 1.3;
+  font-weight: 600;
+}
+@utility text-h4 {
+  font-size: clamp(1.125rem, 1.07rem + 0.25vw, 1.25rem);
+  line-height: 1.4;
+  font-weight: 600;
+}
+@utility text-product {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-weight: 550;
+  @variant md { font-size: 1rem; }
+}
+@utility text-price {
+  font-size: 1rem;
+  line-height: 1.4;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  @variant md { font-size: 1.125rem; }
+}
+@utility text-lead {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  @variant md { font-size: 1.125rem; }
+}
+@utility text-body {
   font-size: 1rem;
   line-height: 1.6;
-  font-feature-settings: 'kern' 1;
 }
-
-/* Every figure is set in mono so columns align and numbers read as data. */
-.figure {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-/* --------------------------------------------------------------------------
-   Layout: asymmetric editorial grid — a narrow rail for metadata, a wide
-   measure for content. Deliberately not a centered SaaS card stack.
-   -------------------------------------------------------------------------- */
-.shell {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2.5rem;
-  max-width: 84rem;
-  margin: 0 auto;
-  padding: 2rem clamp(1.25rem, 4vw, 4rem) 6rem;
-}
-
-@media (min-width: 64rem) {
-  .shell {
-    grid-template-columns: 15rem minmax(0, 1fr);
-    gap: 4.5rem;
-    padding-top: 3rem;
-  }
-}
-
-.masthead {
-  border-bottom: var(--rule-strong);
-  padding-bottom: 1rem;
-  margin-bottom: 2.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.wordmark {
-  font-family: var(--font-display);
-  font-size: clamp(1.75rem, 4vw, 2.5rem);
-  /* A didone's hairlines vanish at small optical sizes; 700 keeps the wordmark
-     solid while the italic stays lighter by contrast. */
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  margin: 0;
-}
-
-.wordmark em {
-  font-style: italic;
-  color: var(--vermilion);
-}
-
-/* No .eyebrow class.
-   A kicker/eyebrow above a heading is refused by the design system: the heading
-   must carry its own weight. Where a small uppercase label is genuinely needed
-   as a FIELD label (a <dt> naming a value), use .field-label, which is set in
-   the body face — mono is reserved for real data, never used as costume. */
-
-.field-label {
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--ink-soft);
-  margin: 0;
-}
-
-/* Small uppercase label for an actual section heading's supporting line, not
-   a kicker. Used only where the label IS the heading (e.g. "Not signed in"). */
-.heading-minor {
-  font-family: var(--font-display);
-  font-size: 1.0625rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  margin: 0;
-}
-
-.lede {
-  font-family: var(--font-display);
-  font-size: clamp(1.375rem, 2.6vw, 1.875rem);
-  font-weight: 400;
-  line-height: 1.28;
-  letter-spacing: -0.02em;
-  max-width: 34ch;
-  margin: 0 0 2rem;
-}
-
-/* --------------------------------------------------------------------------
-   Components
-   -------------------------------------------------------------------------- */
-.panel {
-  border: var(--rule);
-  border-radius: 2px; /* near-square: editorial, not pill-shaped */
-  padding: 1.5rem;
-  background: color-mix(in srgb, var(--paper-deep) 45%, transparent);
-}
-
-.panel--flush {
-  background: transparent;
-}
-
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.btn {
-  font-family: var(--font-body);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  padding: 0.6875rem 1.375rem;
-  border: var(--rule-strong);
-  border-radius: 2px;
-  background: var(--ink);
-  color: var(--paper);
-  cursor: pointer;
-  transition:
-    background var(--t-fast) var(--ease),
-    color var(--t-fast) var(--ease),
-    border-color var(--t-fast) var(--ease);
-}
-
-.btn:hover {
-  background: var(--vermilion);
-  border-color: var(--vermilion);
-}
-
-.btn--ghost {
-  background: transparent;
-  color: var(--ink);
-}
-
-.btn--ghost:hover {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-/* Stable hover: colour only. A scaling card shifts layout and makes a grid
-   feel unstable. */
-.lift {
-  transition:
-    border-color var(--t-fast) var(--ease),
-    background var(--t-fast) var(--ease);
-}
-
-.lift:hover {
-  border-color: var(--vermilion);
-  background: color-mix(in srgb, var(--vermilion) 7%, transparent);
-}
-
-.lift:focus-within {
-  outline: 3px solid var(--vermilion);
-  outline-offset: 2px;
-}
-
-/* Status. The label is prose about an order, so it is set in the BODY face —
-   mono is reserved for real data (ids, prices, codes), not used as costume for
-   anything that merely looks technical. */
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
+@utility text-secondary {
   font-size: 0.875rem;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
+  line-height: 1.5;
 }
-
-.status__mark {
-  width: 0.5rem;
-  height: 0.5rem;
-  flex: none;
-  border-radius: 50%;
-  background: var(--ink-soft);
-}
-
-.status[data-tone='live'] .status__mark {
-  background: var(--vermilion);
-  animation: pulse 1.8s var(--ease) infinite;
-}
-
-.status[data-tone='good'] .status__mark {
-  background: var(--ink);
-}
-
-.status[data-tone='alert'] .status__mark {
-  background: var(--vermilion);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%); /* triangle: distinct shape */
-  border-radius: 0;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-
-/* Callout. Depth comes from an offset + soft-blur shadow, NOT a thick coloured
-   left border — a >1px accent rule on a callout is refused. The vermilion lives
-   in the label's glyph and colour instead. */
-.notice {
-  border: var(--rule);
-  border-radius: 2px;
-  padding: 1rem 1.25rem;
-  background: color-mix(in srgb, var(--vermilion) 6%, transparent);
-  box-shadow:
-    2px 2px 0 -1px color-mix(in srgb, var(--ink) 12%, transparent),
-    0 6px 18px -10px color-mix(in srgb, var(--ink) 30%, transparent);
-}
-
-.notice strong {
-  display: block;
-  margin-bottom: 0.25rem;
-  font-family: var(--font-display);
-  font-size: 1.0625rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--vermilion);
-}
-
-/* Loading skeleton. Placeholder bars in the paper-deep surface tone — no
-   shimmer gradient (motion for decoration alone) and none under
-   prefers-reduced-motion, where the bars render static. */
-.skeleton {
-  border-radius: 2px;
-  background: var(--paper-deep);
-  animation: skeleton-pulse 1.2s ease-in-out infinite;
-}
-
-.skeleton--title {
-  height: 2.5rem;
-  width: min(22rem, 70%);
-}
-
-.skeleton--line {
-  height: 1rem;
-  width: 100%;
-}
-
-.skeleton--short {
-  width: 55%;
-}
-
-@keyframes skeleton-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
-  }
-}
-
-/* Order milestone timeline: a plain stack, not a bulleted list — the dates
-   carry the sequence, and bullets would read as decoration. */
-.order-timeline {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.25rem;
-}
-
-a {
-  color: inherit;
-  text-underline-offset: 3px;
-  text-decoration-thickness: 1px;
-}
-
-a:hover {
-  color: var(--vermilion);
-}
-
-/* --------------------------------------------------------------------------
-   Browser surfaces.
-   Text selection, the caret and scrollbars ship with defaults that belong to no
-   design system. Left alone they are the clearest tell that a page was
-   assembled rather than designed, so they are themed from the palette here.
-   -------------------------------------------------------------------------- */
-::selection {
-  background: color-mix(in srgb, var(--vermilion) 28%, transparent);
-  color: var(--ink);
-}
-
-:root {
-  caret-color: var(--vermilion);
-}
-
-* {
-  scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent;
-  scrollbar-width: thin;
-}
-
-::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
-}
-
-::-webkit-scrollbar-track {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
-}
-
-::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ink) 26%, transparent);
-  border: 3px solid var(--paper);
-  border-radius: 6px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--ink) 40%, transparent);
-}
-
-/* Prose measure: 65-75ch is the readable band for body copy. */
-.prose {
-  max-width: 68ch;
-}
-
-.panel p,
-.notice p {
-  max-width: 68ch;
-}
-
-:focus-visible {
-  outline: 3px solid var(--vermilion);
-  outline-offset: 2px;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.skip-link {
-  position: absolute;
-  left: -9999px;
-  top: 0;
-  background: var(--ink);
-  color: var(--paper);
-  padding: 0.75rem 1.25rem;
-  z-index: 100;
-}
-
-.skip-link:focus {
-  left: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-/* --------------------------------------------------------------------------
-   Responsive rail.
-   Above 64rem the shell is a two-column grid with a narrow metadata rail, so
-   content sits in column 2. Below that the rail collapses and content spans
-   the full width — a hard-coded grid-column would push content off-screen on
-   mobile, which is why this is a class rather than an inline style.
-   -------------------------------------------------------------------------- */
-.rail {
-  grid-column: 1 / -1;
-}
-
-@media (min-width: 64rem) {
-  .rail {
-    grid-column: 2;
-  }
-}
-
-.rail--full {
-  grid-column: 1 / -1;
-}
-/* ==========================================================================
-   Storefront: catalog, product detail, basket
-   --------------------------------------------------------------------------
-   Extends the existing editorial/Swiss system rather than introducing a second
-   visual language. Every value below is an existing token.
-
-   Contrast, measured against the paper background (#f4f1ea):
-     ink          16.67  AAA
-     ink-soft      8.53  AAA
-     vermilion     4.61  AA  — large text, rules and focus rings only
-   Vermilion is NOT used for body-size text anywhere below.
-   ========================================================================== */
-
-/* --- Masthead nav -------------------------------------------------------- */
-.masthead__nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  align-items: baseline;
-}
-
-.masthead__nav a,
-.masthead__language {
-  color: var(--ink);
-  text-decoration: none;
-  border-bottom: 1px solid transparent;
-  padding-bottom: 2px;
-  /* Colour/border only: a transform here would shift layout on hover. */
-  transition: color var(--t-fast) var(--ease),
-    border-color var(--t-fast) var(--ease);
-}
-
-.masthead__nav a:hover,
-.masthead__language:hover {
-  color: var(--vermilion);
-  border-bottom-color: var(--vermilion);
-}
-
-/* The language switch is a button that looks like the links beside it. */
-.masthead__language {
-  background: none;
-  border-width: 0 0 1px;
-  padding: 0 0 2px;
-  font: inherit;
-  cursor: pointer;
-}
-
-/* --- Headings ------------------------------------------------------------ */
-.heading-major {
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 5vw, 3.25rem);
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-  margin: 0;
-  text-wrap: balance;
-}
-
-/* Beside the image there is room for half a page only, and Georgian words are long. */
-.detail .heading-major {
-  font-size: clamp(1.75rem, 3vw, 2.25rem);
-  overflow-wrap: break-word;
-}
-
-.heading-minor {
-  font-family: var(--font-display);
-  font-size: 1.125rem;
-  margin: 0;
-}
-
-/* --- Disabled control ---------------------------------------------------- */
-/* Rendered as a <span> with aria-disabled, not a disabled <button>: a disabled
-   button is skipped in keyboard navigation, so a screen-reader user would never
-   discover that the control exists, or why it is unavailable. */
-.is-disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* --- Breadcrumbs --------------------------------------------------------- */
-.crumbs a {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* --- Search bar ---------------------------------------------------------- */
-.searchbar {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  padding-bottom: 1rem;
-  border-bottom: var(--rule);
-}
-
-.searchbar__input {
-  flex: 1 1 12rem;
-  min-width: 0;
-  font-family: var(--font-body);
-  font-size: 1rem;
-  color: var(--ink);
-  background: transparent;
-  border: var(--rule);
-  border-radius: 0;
-  padding: 0.5rem 0.75rem;
-}
-
-.searchbar__input:focus-visible {
-  outline: 2px solid var(--vermilion);
-  outline-offset: 1px;
-  border-color: var(--ink);
-}
-
-/* --- Product grid -------------------------------------------------------- */
-.grid-cards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 1.5rem;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-}
-
-.card {
-  height: 100%;
-  border: var(--rule);
-  background: color-mix(in srgb, var(--paper) 60%, var(--paper-deep));
-  transition: border-color var(--t-base) var(--ease),
-    background-color var(--t-base) var(--ease);
-}
-
-.card:hover {
-  border-color: var(--ink);
-  background: color-mix(in srgb, var(--paper) 85%, var(--paper-deep));
-}
-
-.card[aria-disabled='true'] {
-  opacity: 0.6;
-}
-
-/* The whole card is one link; the inner block carries the composition. */
-.card__link {
-  display: block;
-  color: inherit;
-  text-decoration: none;
-  height: 100%;
-}
-
-.card__link:focus-visible {
-  outline: 2px solid var(--vermilion);
-  outline-offset: 2px;
-}
-
-.card__plate {
-  aspect-ratio: 4 / 3;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-bottom: var(--rule);
-  /* Deterministic per-product tint, set inline via --plate-hue. Keeps a product
-     identifiable in a grid without shipping artwork.
-
-     conic-gradient, not linear-gradient: the design system's anti-slop gate
-     (scripts/check-render.mjs:75) forbids linear/radial gradients outright, and
-     that rule exists to keep the surfaces flat and editorial. A two-stop conic
-     sweep reads as a flat tinted field at this size while still varying per
-     product. The gate is intentionally unconditional — do not weaken it to
-     accommodate one component. */
-  background: conic-gradient(
-    from 210deg at 50% 50%,
-    hsl(var(--plate-hue, 30) 20% 87%),
-    hsl(var(--plate-hue, 30) 24% 79%)
-  );
-}
-
-.card__image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.card__placeholder {
-  color: var(--ink-soft);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-}
-
-.card__body {
-  padding: 0.9rem 1rem 1rem;
-  display: grid;
-  gap: 0.2rem;
-}
-
-.card__title {
-  font-family: var(--font-display);
-  font-size: 1.0625rem;
-  line-height: 1.25;
-  margin: 0;
-  text-wrap: pretty;
-}
-
-.card__sku {
-  font-size: 0.75rem;
-  color: var(--ink-soft);
-}
-
-.card__price {
-  margin: 0.35rem 0 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
-.card__flag {
-  padding: 0 1rem 0.9rem;
-  color: var(--vermilion);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-size: 0.6875rem;
-}
-
-/* Georgian is not written in capitals: they are missing from many fonts. */
-.card__flag:lang(ka) {
-  text-transform: none;
-  letter-spacing: normal;
-}
-
-/* --- Pager --------------------------------------------------------------- */
-.pager {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  padding-top: 1rem;
-  border-top: var(--rule);
-}
-
-/* --- Product detail ------------------------------------------------------ */
-.detail {
-  display: grid;
-  gap: 2rem;
-  grid-template-columns: 1fr;
-}
-
-@media (min-width: 56rem) {
-  .detail {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-    gap: 3rem;
-  }
-}
-
-.detail__media {
-  border: var(--rule);
-  overflow: hidden;
-}
-
-.detail__image {
-  width: 100%;
-  height: auto;
-  display: block;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-}
-
-.detail__placeholder {
-  aspect-ratio: 4 / 3;
-  display: grid;
-  place-items: center;
-  background: var(--paper-deep);
-  color: var(--ink-soft);
+@utility text-caption {
   font-size: 0.8125rem;
+  line-height: 1.45;
 }
-
-.detail__body {
-  gap: 1.25rem;
-}
-
-.detail__sku {
+@utility text-badge {
   font-size: 0.75rem;
-  color: var(--ink-soft);
-  margin: 0;
+  line-height: 1.35;
+  font-weight: 500;
+}
+/* Room for a finger around a small control, without changing how it looks. */
+@utility touch {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+}
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
 }
 
-.detail__price {
-  font-size: 1.75rem;
-  font-weight: 600;
-  margin: 0;
+/* -------------------------------------------------------------------- base */
+
+@layer base {
+  html {
+    scroll-padding-top: calc(var(--header-height) + 1rem);
+    scrollbar-color: var(--line-3) transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 1rem;
+    line-height: 1.6;
+    caret-color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* The bottom menu covers the end of the page on a phone. */
+  @media (width < 48rem) {
+    :root { --bottom-nav-height: calc(3.5rem + env(safe-area-inset-bottom)); }
+    body { padding-bottom: var(--bottom-nav-height); }
+    body:has([data-sticky-buy]) { --bottom-nav-height: calc(4.75rem + env(safe-area-inset-bottom)); }
+  }
+
+  h1, h2, h3 { text-wrap: balance; overflow-wrap: break-word; }
+  p, li { text-wrap: pretty; }
+  h1 { @apply text-page; }
+
+  button:not(:disabled), [role='button'], summary, label:has(input[type='checkbox'], input[type='radio']) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--text);
+    color: var(--bg);
+  }
+
+  summary::-webkit-details-marker { display: none; }
+  summary { list-style: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
-/* --- Specification table ------------------------------------------------- */
-.specs {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-}
+/* ------------------------------------------------- shared component classes */
 
-.specs th,
-.specs td {
-  text-align: left;
-  padding: 0.5rem 0;
-  border-bottom: var(--rule);
-  vertical-align: top;
-}
-
-.specs th {
-  font-weight: 400;
-  width: 40%;
-}
-
-/* --- Add to cart --------------------------------------------------------- */
-.addtocart {
-  display: grid;
-  gap: 0.75rem;
-  padding-top: 1.25rem;
-  border-top: var(--rule-strong);
-}
-
-.addtocart__row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.addtocart__qty {
-  width: 5.5rem;
-  font-family: var(--font-mono);
-  font-size: 0.9375rem;
-  color: var(--ink);
-  background: transparent;
-  border: var(--rule);
-  padding: 0.45rem 0.6rem;
-}
-
-.addtocart__qty:focus-visible {
-  outline: 2px solid var(--vermilion);
-  outline-offset: 1px;
-}
-
-.addtocart__ok {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 0.875rem;
-  min-height: 1.25rem;
-}
-
-.addtocart__error {
-  margin: 0;
-  color: var(--vermilion);
-  font-size: 0.875rem;
-  font-weight: 600;
-  min-height: 1.25rem;
-}
-
-/* --- Basket -------------------------------------------------------------- */
-.basket {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.basket thead th {
-  text-align: left;
-  padding: 0 0.75rem 0.5rem 0;
-  border-bottom: var(--rule-strong);
-  font-weight: 400;
-}
-
-.basket__row > * {
-  padding: 0.9rem 0.75rem 0.9rem 0;
-  border-bottom: var(--rule);
-  vertical-align: top;
-  text-align: left;
-}
-
-.basket__name {
-  font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: 400;
-}
-
-.basket__sku {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  color: var(--ink-soft);
-  margin-top: 0.2rem;
-}
-
-.basket__unit,
-.basket__line-total {
-  white-space: nowrap;
-}
-
-.basket__qty form {
-  display: flex;
-  gap: 0.4rem;
-  align-items: center;
-}
-
-.basket__qty input {
-  width: 4.25rem;
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  color: var(--ink);
-  background: transparent;
-  border: var(--rule);
-  padding: 0.35rem 0.45rem;
-}
-
-.basket__qty input:focus-visible {
-  outline: 2px solid var(--vermilion);
-  outline-offset: 1px;
-}
-
-.basket__summary {
-  border-top: var(--rule-strong);
-}
-
-.basket__total {
-  font-size: 1.5rem;
-  font-weight: 600;
-}
-
-/* Collapse the table into stacked rows on narrow screens: a 5-column financial
-   table at 320px would either overflow, or shrink the quantity input to
-   something untappable. */
-@media (max-width: 44rem) {
-  .basket,
-  .basket tbody,
-  .basket tr,
-  .basket td:not(.sr-only),
-  .basket th {
-    display: block;
+@layer components {
+  /* Layout */
+  .container-page {
     width: 100%;
+    max-width: calc(90rem + 2 * var(--page-padding));
+    margin-inline: auto;
+    padding-inline: var(--page-padding);
+  }
+  .container-pdp { max-width: calc(80rem + 2 * var(--page-padding)); }
+  .container-checkout { max-width: calc(70rem + 2 * var(--page-padding)); }
+  .container-account { max-width: calc(67.5rem + 2 * var(--page-padding)); }
+  .container-text { max-width: calc(47.5rem + 2 * var(--page-padding)); }
+
+  .page { padding-block: 2rem 4rem; }
+  @media (width >= 64rem) {
+    .page { padding-block: 3rem 6rem; }
   }
 
-  .basket thead {
-    /* Column labels are dropped; each value carries a visible unit instead. */
-    display: none;
+  .stack { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1fr); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+
+  .skip-link {
+    position: fixed;
+    z-index: 100;
+    top: 0.5rem;
+    left: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background: var(--primary);
+    color: var(--on-primary);
+    transform: translateY(-200%);
+  }
+  .skip-link:focus { transform: none; }
+
+  .figure { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--loaded-mono), monospace; font-size: 0.9em; }
+
+  /* Text link */
+  .link {
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--line-3);
+    text-underline-offset: 0.25em;
+    transition: text-decoration-color var(--duration-fast);
+  }
+  .link:hover { text-decoration-color: currentColor; }
+
+  /* Surfaces */
+  .panel {
+    display: grid;
+    gap: 1.25rem;
+    min-width: 0;
+    padding: 1.25rem;
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+  }
+  @media (width >= 48rem) {
+    .panel { padding: 1.5rem; }
   }
 
-  .basket__row {
-    padding: 1rem 0;
-    border-bottom: var(--rule-strong);
+  .notice {
+    padding: 0.875rem 1rem;
+    border-radius: 8px;
+    background: var(--bg-muted);
+    font-size: 0.875rem;
+    line-height: 1.55;
+  }
+  .notice strong { display: block; font-weight: 600; }
+  .notice[data-tone='alert'] { background: var(--red-bg); color: var(--red); }
+  .notice[data-tone='warning'] { background: var(--orange-bg); color: var(--orange); }
+  .notice[data-tone='good'] { background: var(--green-bg); color: var(--green); }
+
+  /* Forms */
+  .field { display: grid; gap: 0.375rem; align-content: start; min-width: 0; flex: 1 1 12rem; }
+  .field-label { font-size: 0.875rem; line-height: 1.4; font-weight: 500; }
+  .field-hint { font-size: 0.8125rem; line-height: 1.45; color: var(--text-3); }
+  .field-error { font-size: 0.8125rem; line-height: 1.45; color: var(--red); }
+
+  .input,
+  .field :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--line-field);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 1rem;
+    line-height: 1.5;
+    transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+  }
+  .field textarea { min-height: 7rem; }
+  :is(.input, .field input, .field select, .field textarea)::placeholder { color: var(--text-3); }
+  :is(.input, .field input, .field select, .field textarea):hover:not(:disabled, [readonly]) {
+    border-color: var(--text-2);
+  }
+  :is(.input, .field input, .field select, .field textarea):is(:focus, :focus-within) {
+    outline: none;
+    border-color: var(--blue);
+    box-shadow: 0 0 0 1px var(--blue);
+  }
+  :is(.input, .field input, .field select, .field textarea)[aria-invalid='true'] {
+    border-color: var(--red);
+  }
+  :is(.input, .field input, .field select, .field textarea):is(:disabled, [readonly]) {
+    background: var(--bg-muted);
+    color: var(--text-2);
+    border-color: var(--line-3);
+  }
+  select.input,
+  .field select {
+    appearance: none;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23808080' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.875rem center;
+  }
+  input:is([type='checkbox'], [type='radio']) {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex: none;
+    accent-color: var(--primary);
+  }
+  input[type='search']::-webkit-search-cancel-button { display: none; }
+
+  /* A row of filters above a list */
+  .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; }
+
+  /* Tables: light horizontal lines only. A narrow screen scrolls the table, not the page. */
+  .table-scroll { overflow-x: auto; }
+  .table { width: 100%; border-collapse: collapse; text-align: left; }
+  .table :is(th, td) { padding: 0.875rem 1rem 0.875rem 0; vertical-align: top; }
+  .table :is(th, td):last-child { padding-right: 0; }
+  .table thead th {
+    padding-block: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+  .table tr { border-bottom: 1px solid var(--line-2); }
+  .table tbody th { font-weight: 550; }
+  .table .cell-end { text-align: right; white-space: nowrap; }
+  .table .cell-note { display: block; font-size: 0.8125rem; font-weight: 400; color: var(--text-3); }
+
+  /* Long text */
+  .prose { color: var(--text-2); }
+  .prose > * + * { margin-top: 1rem; }
+  .prose h2 { margin-top: 2.5rem; font-size: 1.25rem; line-height: 1.4; font-weight: 600; color: var(--text); }
+  .prose ol { list-style: decimal; padding-left: 1.25rem; }
+  .prose li + li { margin-top: 0.5rem; }
+  .prose a { color: var(--text); text-decoration: underline; text-underline-offset: 0.25em; }
+  .prose address { font-style: normal; }
+  .prose .blank-form { padding: 1.25rem 1.5rem; border: 1px solid var(--line-2); border-radius: 12px; }
+
+  .skeleton {
+    border-radius: 8px;
+    background: var(--bg-muted);
+    animation: pulse 1.8s var(--ease-standard) infinite;
   }
 
-  .basket__qty,
-  .basket__remove {
-    margin-top: 0.5rem;
+  /* Opens under its button. Native <details>, so it also works without JavaScript. */
+  .accordion > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 1.125rem;
+    font-weight: 550;
   }
-}
-
-/* --- Focus visibility --------------------------------------------------- */
-:where(a, button, input, select, textarea):focus-visible {
-  outline: 2px solid var(--vermilion);
-  outline-offset: 2px;
-}
-
-/* --- Reduced motion ------------------------------------------------------ */
-@media (prefers-reduced-motion: reduce) {
-  :where(a, button, .card) {
-    transition-duration: 0.01ms !important;
-  }
-}
-
-/* --- Form fields --------------------------------------------------------- */
-.field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.35rem;
-  max-width: 32rem;
-}
-
-.field :where(input, select, textarea) {
-  font: inherit;
-  color: var(--ink);
-  background: transparent;
-  border: var(--rule);
-  padding: 0.5rem 0.75rem;
-}
-
-/* A fieldset is never narrower than its widest child by default, and the longest
-   country name would then push the checkout off a phone screen. */
-fieldset {
-  min-width: 0;
-}
-
-.field select {
-  width: 100%;
-}
-
-/* The withdrawal form on the returns page: lines to copy or print and fill in. */
-.blank-form {
-  list-style: none;
-  padding: 0;
-}
-
-.blank-form li {
-  padding: 0.75rem 0 0.25rem;
-  border-bottom: 1px solid currentColor;
+  .accordion > summary > svg { flex: none; transition: transform var(--duration-normal); }
+  .accordion[open] > summary > svg { transform: rotate(180deg); }
 }

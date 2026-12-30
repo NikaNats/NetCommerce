@@ -1,13 +1,27 @@
-import type { Metadata } from 'next';
+import { ChevronDown, CreditCard, RotateCcw, Truck } from 'lucide-react';
+import type { Metadata, Route } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { ReactNode } from 'react';
 
-import { getStockByProductId } from '@/lib/api/catalog.server';
+import { Breadcrumbs } from '@/components/breadcrumbs';
+import { BuyBox } from '@/components/catalog/buy-box';
+import { CompareButton } from '@/components/catalog/compare-button';
+import { ProductGallery } from '@/components/catalog/product-gallery';
+import { ProductGrid } from '@/components/catalog/product-card';
+import { RecentlyViewed, RememberViewed } from '@/components/catalog/recently-viewed';
+import { WishlistButton } from '@/components/catalog/wishlist-button';
+import { JsonLd } from '@/components/json-ld';
+import { Section } from '@/components/section';
+import { button } from '@/components/ui/button';
+import { getCategories, getStockByProductId, searchCards } from '@/lib/api/catalog.server';
+import { categoryPath } from '@/lib/catalog/categories';
 import { isPublished, primaryImage, productHref, type Product } from '@/lib/catalog/products';
-import { canPurchaseStock } from '@/lib/inventory/stock';
-
-import { AddToCartForm } from '@/components/catalog/add-to-cart-form';
-import { StockBadge } from '@/components/catalog/stock-badge';
 import { getI18n } from '@/lib/i18n/server';
+import type { I18n } from '@/lib/i18n';
+import { stockState, type StockDto } from '@/lib/inventory/stock';
+import { countryNamer } from '@/lib/orders/countries';
+import { catalogCrumbs, productJsonLd } from '@/lib/seo/json-ld';
 import { getShop } from '@/lib/shop/shop.server';
 
 /**
@@ -20,19 +34,25 @@ import { getShop } from '@/lib/shop/shop.server';
  */
 type ProductLoader = () => Promise<Product | null>;
 
+const SIMILAR_PRODUCTS = 4;
+
 export async function productMetadata(load: ProductLoader): Promise<Metadata> {
   const { t } = await getI18n();
   try {
     const product = await load();
     if (!product) return { title: t.notFound.short };
 
+    // Prefer the server's own SEO fields; fall back to the name so a product
+    // is never published with an empty <title>.
+    const title = product.seoTitle || product.name;
+    const description = product.seoDescription || product.description || undefined;
+    const image = primaryImage(product.images);
     return {
-      // Prefer the server's own SEO fields; fall back to the name so a product
-      // is never published with an empty <title>.
-      title: product.seoTitle || product.name,
-      description: product.seoDescription || product.description || undefined,
+      title,
+      description,
       // Both addresses of a product name the same one, so search engines count them as one page.
       alternates: { canonical: productHref(product) },
+      openGraph: image ? { title, description, images: [{ url: image.url, alt: product.name }] } : { title, description },
     };
   } catch {
     // Must match the outage notice in the body, so not "Not found".
@@ -59,123 +79,194 @@ async function CatalogUnavailable() {
   const { t } = await getI18n();
 
   return (
-    <main id="main" className="stack rail">
-      <nav className="crumbs field-label" aria-label={t.product.breadcrumb}>
-        <a href="/catalog">{t.catalog.title}</a>
-      </nav>
-      <section className="notice" role="alert">
+    <main id="main" className="container-page container-text page stack">
+      <h1>{t.product.unavailableTitle}</h1>
+      <div className="notice" role="alert">
         <strong>{t.product.unavailable}</strong>
-        <p style={{ margin: 0 }}>
-          {t.product.unavailableBody}
-        </p>
-
-        <div style={{ marginTop: '1rem' }}>
-          <a className="btn" href="/catalog">
-            {t.product.backToCatalog}
-          </a>
-        </div>
-      </section>
+        {t.product.unavailableBody}
+      </div>
+      <div>
+        <Link className={button({ variant: 'secondary' })} href="/catalog">
+          {t.product.backToCatalog}
+        </Link>
+      </div>
     </main>
   );
 }
 
 async function ProductDetail({ product }: { product: Product }) {
-  const { t, money } = await getI18n();
-  const hero = primaryImage(product.images);
+  const i18n = await getI18n();
+  const { t, money, locale } = i18n;
   const published = isPublished(product.status);
-  // Best-effort availability: skipped entirely for unpublished products (the
-  // badge would contradict the not-for-sale notice), and any stock failure
-  // degrades to unknown — which never blocks a purchase the reservation saga
-  // might still fulfill.
-  const stock = published
-    ? await getStockByProductId(product.id).catch(() => null)
-    : null;
-  const vatRegistered = (await getShop())?.vatRegistered;
-  const purchasable = published && canPurchaseStock(stock);
+  const [stock, shop, categories, sameCategory] = await Promise.all([
+    // Best-effort: skipped for unpublished products (stock would contradict the notice), and a
+    // failure means "unknown", which never blocks a purchase the shop might still fulfil.
+    published ? getStockByProductId(product.id).catch(() => null) : null,
+    getShop(),
+    getCategories().catch(() => []),
+    searchCards({ categoryId: product.categoryId, pageSize: SIMILAR_PRODUCTS + 1 }).catch(() => null),
+  ]);
+  const state = stockState(stock);
+  const similar = (sameCategory?.items ?? []).filter(({ id }) => id !== product.id).slice(0, SIMILAR_PRODUCTS);
+  const path = categoryPath(categories, product.categoryId);
+  const main = primaryImage(product.images);
+  const photos = [
+    ...(main ? [main] : []),
+    ...product.images.filter((image) => image !== main).sort((a, b) => a.displayOrder - b.displayOrder),
+  ].map(({ url }) => url);
+  const price = money(product.price, product.currency);
+  const summary = product.description.split('\n')[0] ?? '';
 
   return (
-    <main id="main" className="stack rail">
-      <nav className="crumbs field-label" aria-label={t.product.breadcrumb}>
-        <a href="/catalog">{t.catalog.title}</a>
-        <span aria-hidden="true"> / </span>
-        <span>{product.name}</span>
-      </nav>
+    <main id="main" className="container-page container-pdp page pt-5! lg:pt-8!">
+      <JsonLd data={productJsonLd(product, stock, shop)} />
+      <RememberViewed productId={product.id} />
+      <Breadcrumbs
+        steps={[...catalogCrumbs(t.catalog.title, path), { name: product.name, path: productHref(product) ?? '/catalog' }]}
+      />
 
-      <div className="detail">
-        <div className="detail__media">
-          {hero ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={hero.url}
-              alt={product.name}
-              className="detail__image"
-              // The LCP element: never lazy-load it.
-              loading="eager"
-              fetchPriority="high"
-            />
+      <div className="mt-5 grid gap-8 lg:mt-8 lg:grid-cols-[58fr_42fr] lg:gap-12 xl:gap-16">
+        <ProductGallery photos={photos} name={product.name} />
+
+        <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+          {product.categoryName ? <p className="text-secondary text-fg-3">{product.categoryName}</p> : null}
+          <h1 className="mt-1 text-[clamp(1.625rem,1.4rem+1vw,2.125rem)]!">{product.name}</h1>
+          <p className="mt-4 text-2xl font-semibold tabular-nums">{price}</p>
+          {shop?.vatRegistered ? <p className="text-caption text-fg-3">{t.common.vatIncluded}</p> : null}
+          {summary ? <p className="mt-4 line-clamp-3 max-w-[60ch] text-fg-2">{summary}</p> : null}
+
+          {published ? (
+            <>
+              <StockLine stock={stock} t={t} />
+              {state === 'out-of-stock' ? null : (
+                <BuyBox
+                  productId={product.id}
+                  name={product.name}
+                  price={price}
+                  available={stock?.availableQuantity ?? null}
+                />
+              )}
+            </>
           ) : (
-            <div className="detail__placeholder" aria-hidden="true">
-              <span className="figure">{product.sku}</span>
-            </div>
-          )}
-        </div>
-
-        <div className="detail__body stack">
-          <div className="stack" style={{ gap: '0.5rem' }}>
-            {product.categoryName ? (
-              <p className="field-label">{product.categoryName}</p>
-            ) : null}
-            <h1 className="heading-major">{product.name}</h1>
-            <p className="figure detail__sku">{product.sku}</p>
-          </div>
-
-          <div>
-            <p className="detail__price figure">{money(product.price, product.currency)}</p>
-            {vatRegistered ? (
-              <p className="field-label" style={{ margin: 0 }}>
-                {t.common.vatIncluded}
-              </p>
-            ) : null}
-          </div>
-
-          {published ? <StockBadge stock={stock} /> : null}
-
-          {product.description ? (
-            <p className="prose">{product.description}</p>
-          ) : null}
-
-          {product.attributes.length > 0 ? (
-            <table className="specs">
-              <caption className="sr-only">{t.product.specifications(product.name)}</caption>
-              <tbody>
-                {product.attributes.map((attribute) => (
-                  <tr key={attribute.key}>
-                    <th scope="row" className="field-label">
-                      {attribute.displayName || attribute.key}
-                    </th>
-                    <td className="figure">{attribute.value}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : null}
-
-          {purchasable ? (
-            <AddToCartForm
-              productId={product.id}
-              productName={product.name}
-            />
-          ) : !published ? (
-            // Not-published is a normal state, not an error. Say so plainly
-            // instead of rendering a buy button that would fail. (Out-of-stock
-            // needs no extra branch: the StockBadge above already explains why
-            // no form follows.)
-            <p className="notice" role="status">
+            // Not published is a normal state, not an error, so no buy button that would fail.
+            <p className="notice mt-6" role="status">
               {t.product.notForSale}
             </p>
-          ) : null}
+          )}
+
+          <div className="mt-3 flex flex-wrap gap-1 max-lg:-ml-4 lg:-ml-4">
+            <WishlistButton productId={product.id} name={product.name} labelled />
+            <CompareButton productId={product.id} />
+          </div>
+
+          <dl className="mt-6 grid gap-5 border-t border-line-2 pt-6">
+            {shop ? (
+              <Assurance icon={Truck} title={t.product.delivery}>
+                {t.product.deliveryBody(shop.deliveryCountries.map(countryNamer(locale)).join(', '))}
+              </Assurance>
+            ) : null}
+            <Assurance icon={RotateCcw} title={t.product.returns}>
+              {t.product.returnsBody}{' '}
+              <Link className="link" href={'/legal/returns' as Route}>
+                {t.nav.returns}
+              </Link>
+            </Assurance>
+            <Assurance icon={CreditCard} title={t.product.payment}>
+              {t.product.paymentBody}
+            </Assurance>
+          </dl>
         </div>
       </div>
+
+      <div className="mt-12 max-w-[47.5rem] divide-y divide-line-2 border-y border-line-2 lg:mt-20">
+        {product.description ? (
+          <Fold title={t.product.description} open>
+            <p className="max-w-[70ch] whitespace-pre-line text-fg-2">{product.description}</p>
+          </Fold>
+        ) : null}
+        <Fold title={t.product.details} open={product.attributes.length > 0}>
+          <table className="table">
+            <caption className="sr-only">{t.product.specifications(product.name)}</caption>
+            <tbody>
+              {product.attributes.map((attribute) => (
+                <tr key={attribute.key} className="last:border-0">
+                  <th scope="row" className="w-2/5 font-normal! text-fg-3">
+                    {attribute.displayName || attribute.key}
+                  </th>
+                  <td>{attribute.value}</td>
+                </tr>
+              ))}
+              <tr className="last:border-0">
+                <th scope="row" className="w-2/5 font-normal! text-fg-3">
+                  {t.product.code}
+                </th>
+                <td className="mono">{product.sku}</td>
+              </tr>
+            </tbody>
+          </table>
+        </Fold>
+        <Fold title={t.product.questions}>
+          <dl className="grid gap-5">
+            {t.product.faq.map(({ question, answer }) => (
+              <div key={question}>
+                <dt className="font-medium">{question}</dt>
+                <dd className="mt-1 max-w-[70ch] text-fg-2">{answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </Fold>
+      </div>
+
+      {similar.length > 0 ? (
+        <Section title={t.product.similar}>
+          <ProductGrid products={similar} i18n={i18n} />
+        </Section>
+      ) : null}
+      <RecentlyViewed except={product.id} />
     </main>
+  );
+}
+
+const STOCK_DOTS = { 'in-stock': 'bg-green', 'low-stock': 'bg-orange', 'out-of-stock': 'bg-fg-3', unknown: '' };
+
+function StockLine({ stock, t }: { stock: StockDto | null; t: I18n['t'] }) {
+  const state = stockState(stock);
+  if (!stock || state === 'unknown') return null;
+  const text =
+    state === 'out-of-stock'
+      ? t.product.outOfStock
+      : state === 'low-stock'
+        ? `${t.product.lowStock}, ${t.product.onlyLeft(stock.availableQuantity)}`
+        : t.product.inStock;
+  return (
+    <div className="mt-6">
+      <p className="flex items-center gap-2 text-sm font-medium">
+        <span aria-hidden="true" className={`size-2 rounded-full ${STOCK_DOTS[state]}`} />
+        {text}
+      </p>
+      {state === 'out-of-stock' ? <p className="mt-1 text-secondary text-fg-2">{t.product.outOfStockBody}</p> : null}
+    </div>
+  );
+}
+
+function Assurance({ icon: Icon, title, children }: { icon: typeof Truck; title: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[1.25rem_1fr] gap-x-3.5 text-secondary">
+      <Icon size={20} strokeWidth={1.5} aria-hidden="true" className="row-span-2 mt-px" />
+      <dt className="font-medium">{title}</dt>
+      <dd className="text-fg-2">{children}</dd>
+    </div>
+  );
+}
+
+function Fold({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
+  return (
+    <details className="accordion" open={open}>
+      <summary>
+        <h2 className="text-h4">{title}</h2>
+        <ChevronDown size={20} strokeWidth={1.75} aria-hidden="true" />
+      </summary>
+      <div className="pb-6">{children}</div>
+    </details>
   );
 }

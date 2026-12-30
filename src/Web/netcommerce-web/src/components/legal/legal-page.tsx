@@ -14,8 +14,8 @@ export async function LegalPage({ page }: { page: 'terms' | 'returns' | 'privacy
 
   if (!settings) {
     return (
-      <main id="main" className="stack rail prose">
-        <h1 className="heading-major">{title}</h1>
+      <main id="main" className="container-page container-text page prose">
+        <h1>{title}</h1>
         <p className="notice" role="alert">
           {t.home.unavailable}
         </p>
@@ -25,8 +25,8 @@ export async function LegalPage({ page }: { page: 'terms' | 'returns' | 'privacy
 
   const shop = shopDetails(settings, countryNamer(locale));
   return (
-    <main id="main" className="stack rail prose">
-      <h1 className="heading-major">{title}</h1>
+    <main id="main" className="container-page container-text page prose">
+      <h1 className="text-fg">{title}</h1>
       {sections(shop).map((section) => (
         <Fragment key={section.heading}>
           <h2>{section.heading}</h2>

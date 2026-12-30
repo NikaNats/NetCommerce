@@ -44,3 +44,28 @@ export function browsableCategories(categories: readonly Category[]): Category[]
 export function isCategoryId(value: string): boolean {
   return isGuid(value);
 }
+
+/** Categories shown in menus and on the home page: those without a parent. */
+export function topCategories(categories: readonly Category[]): Category[] {
+  return browsableCategories(categories).filter((category) => !category.parentCategoryId);
+}
+
+export function subcategories(categories: readonly Category[], parentId: string): Category[] {
+  return browsableCategories(categories).filter((category) => category.parentCategoryId === parentId);
+}
+
+/** From the top category down to the given one. A loop in the data ends the walk. */
+export function categoryPath(categories: readonly Category[], id: string): Category[] {
+  const path: Category[] = [];
+  let next = categories.find((category) => category.id === id);
+  while (next && !path.includes(next)) {
+    path.unshift(next);
+    const parentId = next.parentCategoryId;
+    next = categories.find((category) => category.id === parentId);
+  }
+  return path;
+}
+
+export function categoryHref(category: Pick<Category, 'slug'>): string {
+  return `/catalog/${encodeURIComponent(category.slug)}`;
+}

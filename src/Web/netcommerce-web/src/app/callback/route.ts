@@ -14,6 +14,7 @@ import {
   persistSession,
   registerSession,
 } from '@/lib/auth/server-session';
+import { mergeGuestCart } from '@/lib/cart/cart.server';
 import { isValidPkceValue } from '@/lib/auth/pkce';
 import { safeReturnTo } from '@/lib/auth/return-to';
 
@@ -98,6 +99,9 @@ export async function GET(request: Request): Promise<never> {
       secure: shouldUseSecureCookie(request.url, process.env.NODE_ENV === 'production'),
     }),
   );
+
+  // What was collected before signing in moves into the account.
+  await mergeGuestCart();
 
   redirect((returnTo ?? '/') as Route);
 }

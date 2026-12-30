@@ -35,9 +35,9 @@ export default async function AdminProductPage({ params }: { params: Promise<{ i
   if (!product) notFound();
 
   return (
-    <main id="main" className="stack rail">
+    <main id="main" className="container-page container-account page stack">
       <header>
-        <h1 className="heading-major">{product.name}</h1>
+        <h1>{product.name}</h1>
         <p>
           {t.productStatus[product.status] ?? product.status} · {product.categoryName}
         </p>
@@ -48,14 +48,14 @@ export default async function AdminProductPage({ params }: { params: Promise<{ i
       ) : null}
 
       <section className="panel" aria-labelledby="stock-heading">
-        <h2 id="stock-heading" className="heading-minor">
+        <h2 id="stock-heading" className="text-h4">
           {t.admin.stock}
         </h2>
         <StockForm product={product} stock={stock} />
       </section>
 
       <section className="panel" aria-labelledby="price-heading">
-        <h2 id="price-heading" className="heading-minor">
+        <h2 id="price-heading" className="text-h4">
           {t.admin.price}
         </h2>
         <ActionForm action={updatePriceAction} submit={t.admin.changePrice} hidden={{ id }}>
@@ -64,13 +64,13 @@ export default async function AdminProductPage({ params }: { params: Promise<{ i
       </section>
 
       <section className="panel" aria-labelledby="images-heading">
-        <h2 id="images-heading" className="heading-minor">
+        <h2 id="images-heading" className="text-h4">
           {t.admin.images}
         </h2>
         <div className="row">
           {product.images.map((image) => (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={image.id} src={image.url} alt="" width={96} height={96} />
+            <img key={image.id} src={image.url} alt="" width={96} height={96} className="rounded-md bg-muted object-cover" />
           ))}
         </div>
         <ActionForm
@@ -89,7 +89,7 @@ export default async function AdminProductPage({ params }: { params: Promise<{ i
       </section>
 
       <section className="panel" aria-labelledby="details-heading">
-        <h2 id="details-heading" className="heading-minor">
+        <h2 id="details-heading" className="text-h4">
           {t.admin.details}
         </h2>
         <ActionForm action={updateProductAction} submit={t.admin.saveDetails} hidden={{ id }}>
@@ -99,7 +99,7 @@ export default async function AdminProductPage({ params }: { params: Promise<{ i
 
       {product.status === 'Archived' ? null : (
         <section className="panel" aria-labelledby="archive-heading">
-          <h2 id="archive-heading" className="heading-minor">
+          <h2 id="archive-heading" className="text-h4">
             {t.admin.archive}
           </h2>
           <p>{t.admin.archiveNote}</p>

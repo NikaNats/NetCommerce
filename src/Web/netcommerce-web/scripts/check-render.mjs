@@ -78,18 +78,16 @@ const refute = (pattern, label, on = blob) => {
   if (found) failures += 1;
 };
 
-console.log('\n=== typography (Bodoni Moda + IBM Plex Mono, never AI-default) ===');
-check('Bodoni\\+Moda|Bodoni Moda', 'Bodoni Moda display face referenced');
-check('IBM\\+Plex\\+Mono|IBM Plex Mono', 'IBM Plex Mono referenced');
-// The detector flags Fraunces/Inter/Roboto as overused AI-convergent faces.
-refute('Fraunces', 'Fraunces NOT used (detector-flagged overused face)', css);
+console.log('\n=== typography (docs/DESIGN_SYSTEM.md: Inter, Noto Sans Georgian, Geist Mono) ===');
+check('font-family:[^;}]*Inter', 'Inter referenced', css);
+check('font-family:[^;}]*Noto Sans Georgian', 'Noto Sans Georgian referenced', css);
+check('font-family:[^;}]*Geist Mono', 'Geist Mono referenced', css);
 
 // Banned-font checks run against the AUTHORED stylesheet only. Next's dev-mode
 // error overlay ships its own inline `fontFamily: system-ui, ..., Roboto,
 // Helvetica, Arial, sans-serif` for the dev-tools panel. That is framework
 // boilerplate in a development-only affordance — asserting on the whole HTML
 // would flag someone else's code. The authored CSS is what this app ships.
-refute('font-family:[^;}]*\\bInter\\b', 'Inter NOT used in authored CSS', css);
 refute('\\bRoboto\\b', 'Roboto NOT used in authored CSS', css);
 
 // Scoped to font-family stacks, not the whole sheet.

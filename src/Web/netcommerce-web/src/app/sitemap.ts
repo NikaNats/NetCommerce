@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 
-import { searchProducts } from '@/lib/api/catalog.server';
+import { getCategories, searchProducts } from '@/lib/api/catalog.server';
+import { browsableCategories, categoryHref } from '@/lib/catalog/categories';
 import { MAX_PAGE_SIZE, productHref } from '@/lib/catalog/products';
 import { siteOrigin } from '@/lib/config';
 
@@ -10,10 +11,11 @@ export const dynamic = 'force-dynamic';
 /** 5,000 products. A larger catalog needs a sitemap index (Next's generateSitemaps). */
 const MAX_PAGES = 50;
 
-/** The public pages and every published product. */
+/** The public pages, the categories and every published product. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pages = ['/', '/catalog', '/legal/terms', '/legal/returns', '/legal/privacy'];
-  return [...pages, ...(await productPaths())].map((path) => ({ url: `${siteOrigin()}${path}` }));
+  const [categories, products] = await Promise.all([getCategories(), productPaths()]);
+  return [...pages, ...browsableCategories(categories).map(categoryHref), ...products].map((path) => ({ url: `${siteOrigin()}${path}` }));
 }
 
 async function productPaths(): Promise<string[]> {

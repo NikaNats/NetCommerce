@@ -27,6 +27,8 @@ function readStorageOrigin(): string {
   return `http://${raw.replace(/^\/+/, '')}`;
 }
 
+const STORAGE_URL = readStorageOrigin() ? new URL(readStorageOrigin()) : null;
+
 /**
  * The API origin, for the CSP `connect-src` allowlist.
  *
@@ -197,10 +199,25 @@ const nextConfig: NextConfig = {
   },
 
   images: {
-    remotePatterns: [
-      { protocol: 'http', hostname: 'localhost' },
-      { protocol: 'https', hostname: '*.blob.core.windows.net' },
-    ],
+    // Photos are resized and sent as AVIF or WebP. Only the shop's own storage is allowed,
+    // because the optimizer would otherwise fetch any address for anyone.
+    remotePatterns: STORAGE_URL ? [new URL('/**', STORAGE_URL)] : [],
+    // Local storage (MinIO, the demo catalog) has a private address.
+    dangerouslyAllowLocalIP: STORAGE_URL?.hostname === 'localhost',
+    formats: ['image/avif', 'image/webp'],
+    // The widths the layout really uses: 2 to 5 cards in a row, the gallery, the enlarged photo.
+    deviceSizes: [640, 828, 1080, 1440, 2048],
+    imageSizes: [96, 160, 256, 384],
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+    // The cache of the production container lives in memory.
+    maximumDiskCacheSize: 100_000_000,
+  },
+
+  // ProductImage sends photos from any other place directly, without the optimizer.
+  env: { OPTIMIZED_IMAGE_ORIGIN: STORAGE_URL?.origin ?? '' },
+
+  turbopack: {
+    rules: { '*.css': { loaders: ['@tailwindcss/turbopack'] } },
   },
 };
 

@@ -57,9 +57,8 @@ export interface Product {
 /**
  * GET /api/v1/products?page=&pageSize=
  *
- * NOTE the field asymmetry with Product: the list projection carries
- * `primaryImageUrl` and NO description, category, images or attributes. Building
- * a product card from `Product` fields would render blanks that look like a bug.
+ * The list projection has two image addresses instead of `images`, and no description
+ * or attributes.
  */
 export interface ProductListItem {
   id: string;
@@ -69,6 +68,10 @@ export interface ProductListItem {
   currency: string;
   /** Explicit null on the wire when unset (see Product.slug). */
   primaryImageUrl?: string | null;
+  /** Shown when the pointer is over the card. */
+  secondaryImageUrl?: string | null;
+  categoryId?: string;
+  categoryName?: string | null;
   status: string;
   /** Explicit null on the wire when the product has no slug. */
   slug?: string | null;
@@ -87,6 +90,11 @@ export interface PaginatedResponse<T> {
   items: T[];
   pagination: PaginationMetadata;
 }
+
+/** Orders the API knows. `default` is best match for a search, otherwise by name. */
+export const PRODUCT_SORTS = ['default', 'newest', 'price-asc', 'price-desc'] as const;
+
+export type ProductSort = (typeof PRODUCT_SORTS)[number];
 
 /** Server clamps pageSize to 1..100 and defaults page to 1. */
 export const DEFAULT_PAGE_SIZE = 20;

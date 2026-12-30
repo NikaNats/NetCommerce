@@ -1,18 +1,27 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import Link from 'next/link';
+import { cookies } from 'next/headers';
 
+import { CartDrawer } from '@/components/cart/cart-drawer';
+import { CartProvider } from '@/components/cart/cart-provider';
+import { BottomNav } from '@/components/layout/bottom-nav';
+import { SiteFooter } from '@/components/layout/site-footer';
+import { menuCategories, SiteHeader } from '@/components/layout/site-header';
+import { SearchProvider } from '@/components/search/search-provider';
+import { ToastProvider } from '@/components/ui/toast';
+import { getCategories } from '@/lib/api/catalog.server';
 import { getSession } from '@/lib/auth/server-session';
+import { topCategories } from '@/lib/catalog/categories';
 import { siteOrigin } from '@/lib/config';
-import { setLocaleAction } from '@/lib/i18n/actions';
 import { LocaleProvider } from '@/lib/i18n/client';
-import type { Locale } from '@/lib/i18n/locale';
 import { getI18n } from '@/lib/i18n/server';
+import { getShop } from '@/lib/shop/shop.server';
+import { normalizeTheme, THEME_COOKIE } from '@/lib/theme/theme';
 import { fontVariablesClassName } from './fonts';
 import './globals.css';
 
-const LANGUAGE_NAMES: Record<Locale, string> = { ka: 'ქართული', en: 'English' };
-
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
+  const { t, locale } = await getI18n();
   return {
     // metadataBase makes every relative OG/canonical URL absolute. Without it
     // social unfurlers and indexers receive relative paths, which they discard.
@@ -25,71 +34,57 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       siteName: 'NetCommerce',
       type: 'website',
+      locale: locale === 'ka' ? 'ka_GE' : 'en_US',
     },
   };
 }
 
+export const viewport: Viewport = {
+  // The bottom menu reaches into the area around the home indicator of a phone.
+  viewportFit: 'cover',
+  themeColor: '#ffffff',
+};
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { locale, t } = await getI18n();
-  // The menu must render even when the session store is down.
-  const signedIn = Boolean(await getSession().catch(() => undefined));
-  const other: Locale = locale === 'ka' ? 'en' : 'ka';
+  // The frame of the page must render even when the session store or the API is down.
+  const [i18n, store, signedIn, allCategories, shop] = await Promise.all([
+    getI18n(),
+    cookies(),
+    getSession().then(Boolean, () => false),
+    getCategories().catch(() => []),
+    getShop(),
+  ]);
+  const { locale, t } = i18n;
+  const theme = normalizeTheme(store.get(THEME_COOKIE)?.value);
+  const categories = topCategories(allCategories);
 
   return (
-    // fontVariablesClassName publishes the --loaded-* custom properties on <html>
-    // so globals.css can reference them.
-    //
-    // They come from next/font/google, which self-hosts the woff2 files at build
-    // time. The previous CSS @import from fonts.googleapis.com was blocked by the
-    // Content Security Policy — `style-src 'self' 'unsafe-inline'` and
-    // `font-src 'self' data:` allowlisted neither origin — so the whole type system
-    // silently fell back to system serif/sans. See src/app/fonts.ts.
-    <html lang={locale} className={fontVariablesClassName}>
-      <body>
+    <html lang={locale} data-theme={theme} className={fontVariablesClassName}>
+      <body className="flex flex-col">
         {/* Skip link: keyboard users land here first, not in the nav. */}
         <a className="skip-link" href="#main">
           {t.nav.skip}
         </a>
 
-        <div className="shell">
-          <div className="masthead rail--full">
-            <a href="/" aria-label={t.nav.home}>
-              <p className="wordmark">
-                Net<em>Commerce</em>
-              </p>
-            </a>
-            <nav className="masthead__nav" aria-label={t.nav.primary}>
-              <a href="/catalog">{t.nav.catalog}</a>
-              <a href="/basket">{t.nav.basket}</a>
-              {signedIn ? (
-                <a href="/orders">{t.nav.orders}</a>
-              ) : (
-                <a href="/login?returnTo=%2Forders" rel="nofollow">
-                  {t.common.signIn}
-                </a>
-              )}
-              {/* A form, so that it also works without JavaScript. */}
-              <form action={setLocaleAction}>
-                <input type="hidden" name="locale" value={other} />
-                <button className="masthead__language" type="submit" lang={other}>
-                  {LANGUAGE_NAMES[other]}
-                </button>
-              </form>
-            </nav>
-          </div>
-
-          <LocaleProvider locale={locale}>{children}</LocaleProvider>
-        </div>
-
-        <div className="shell">
-          <footer className="rail--full" style={{ marginTop: '3rem' }}>
-            <nav className="masthead__nav" aria-label={t.nav.legal}>
-              <a href="/legal/terms">{t.nav.terms}</a>
-              <a href="/legal/returns">{t.nav.returns}</a>
-              <a href="/legal/privacy">{t.nav.privacy}</a>
-            </nav>
-          </footer>
-        </div>
+        <LocaleProvider locale={locale}>
+          <ToastProvider>
+            <CartProvider>
+              <SearchProvider categories={menuCategories(categories)}>
+                <aside aria-label={t.nav.returns} className="bg-subtle px-4 py-2 text-center text-caption text-fg-2">
+                  {t.nav.announcement}.{' '}
+                  <Link className="link" href="/legal/returns">
+                    {t.nav.announcementLink}
+                  </Link>
+                </aside>
+                <SiteHeader i18n={i18n} categories={categories} signedIn={signedIn} />
+                <div className="flex-1">{children}</div>
+                <SiteFooter i18n={i18n} categories={categories} signedIn={signedIn} shop={shop} theme={theme} />
+                <BottomNav signedIn={signedIn} />
+                <CartDrawer />
+              </SearchProvider>
+            </CartProvider>
+          </ToastProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

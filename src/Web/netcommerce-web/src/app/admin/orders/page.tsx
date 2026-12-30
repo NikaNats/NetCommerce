@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 import { SearchForm } from '@/components/admin/search-form';
 import { VatTurnover } from '@/components/admin/vat-turnover';
-import { OrderTable } from '@/components/orders/order-table';
+import { ShopOrderTable } from '@/components/orders/order-table';
 import { Pager } from '@/components/pager';
 import { listOrders } from '@/lib/admin/shop.server';
 import { requireAdmin } from '@/lib/auth/guards';
@@ -31,34 +31,29 @@ export default async function AdminOrdersPage({
   const orders = await listOrders({ status, search, page: pageNumber(params.page) });
 
   return (
-    <main id="main" className="stack rail">
-      <h1 className="heading-major">{t.admin.orders}</h1>
+    <main id="main" className="container-page container-account page stack">
+      <h1>{t.admin.orders}</h1>
       <VatTurnover />
 
       <SearchForm action="/admin/orders" search={search} placeholder={t.admin.orderSearch}>
-        <label className="field-label" htmlFor="order-status-filter">
-          {t.orders.status}
+        <label className="field">
+          <span className="field-label">{t.orders.status}</span>
+          <select name="status" defaultValue={statusName}>
+            <option value="">{t.admin.all}</option>
+            {Object.keys(ORDER_STATUS).map((name) => (
+              <option key={name} value={name}>
+                {describeStatus(name, t).label}
+              </option>
+            ))}
+          </select>
         </label>
-        <select
-          id="order-status-filter"
-          className="searchbar__input"
-          name="status"
-          defaultValue={statusName}
-        >
-          <option value="">{t.admin.all}</option>
-          {Object.keys(ORDER_STATUS).map((name) => (
-            <option key={name} value={name}>
-              {describeStatus(name, t).label}
-            </option>
-          ))}
-        </select>
       </SearchForm>
 
       <p className="figure" role="status">
         {t.admin.orderCount(orders.pagination.totalCount)}
       </p>
 
-      <OrderTable orders={orders.items} hrefFor={(id) => `/admin/orders/${id}`} showCustomer />
+      <ShopOrderTable orders={orders.items} />
 
       <Pager
         pagination={orders.pagination}

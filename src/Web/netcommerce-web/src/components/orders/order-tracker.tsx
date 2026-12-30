@@ -1,5 +1,8 @@
 'use client';
 
+import { AlertTriangle, Check, CircleCheck, CircleDashed } from 'lucide-react';
+import { clsx } from 'clsx';
+
 import { useOrderSaga } from '@/lib/real-time/use-order-saga';
 import type { OrderStatusName } from '@/lib/orders/order-status';
 
@@ -68,47 +71,40 @@ initialStatus: OrderStatusName;
   );
 
   const presentation = describeStatus(status, t);
+  const Icon = TONE_ICONS[presentation.tone];
+  // The push messages have names of their own, so the recorded times count as well.
+  const reached = Math.max(
+    1,
+    STEPS_REACHED[status] ?? 0,
+    timeline.deliveredAt ? 4 : timeline.shippedAt ? 3 : timeline.paidAt ? 2 : 1,
+  );
 
   return (
-    <section className="order-status" aria-labelledby="order-status-heading">
-      <h2 id="order-status-heading">{t.order.progress}</h2>
+    <section aria-labelledby="order-status-heading" className="grid gap-6">
+      <h2 id="order-status-heading" className="sr-only">
+        {t.order.progress}
+      </h2>
 
-      {/*
-        role=status + aria-live so a status change is announced rather than only
-        being seen. `polite` because an update must not interrupt what the user is
-        reading.
-      */}
-      <p
-        className={`order-status__line order-status__line--${presentation.tone}`}
-        role="status"
-        aria-live="polite"
-      >
-        <span aria-hidden="true" className={`glyph glyph--${presentation.glyph}`} />
+      {status === 'Cancelled' || status === 'OnHold' ? null : (
+        <Steps
+          reached={reached}
+          times={[placedAt, timeline.paidAt, timeline.shippedAt, timeline.deliveredAt]}
+        />
+      )}
+
+      {/* `polite`, because an update must not interrupt what the shopper is reading. */}
+      <p role="status" aria-live="polite" className="flex items-center gap-2.5 text-h4">
+        <Icon
+          size={22}
+          strokeWidth={1.75}
+          aria-hidden="true"
+          className={TONE_COLORS[presentation.tone]}
+        />
         {presentation.label}
       </p>
 
-      <p className="order-status__meta">
-        <span className="field-label">{t.order.reference}</span>{' '}
-        <span className="mono">{orderNumber}</span>
-      </p>
-      <p className="order-status__meta">
-        <span className="field-label">{t.order.placed}</span> {date(placedAt)}
-      </p>
-
-      <OrderTimeline milestones={timeline} />
-
-      {/*
-        Connection state is shown honestly. "Connected" means the socket is open,
-        NOT that data is flowing — those are different things and conflating them
-        would overstate what the page knows.
-      */}
-      <p className="order-status__meta">
-        <span className="field-label">{t.order.live}</span>{' '}
-        {connected ? t.order.connected : t.order.reconnecting}
-      </p>
-
       {needsIntervention ? (
-        <p className="notice" role="status">
+        <p className="notice" data-tone="warning" role="status">
           {t.order.review}
         </p>
       ) : null}
@@ -119,37 +115,76 @@ initialStatus: OrderStatusName;
           {t.order.cancelledNote}
         </p>
       ) : null}
+
+      <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2 md:grid-cols-3">
+        {[
+          { label: t.order.reference, value: <span className="mono break-all">{orderNumber}</span> },
+          { label: t.order.placed, value: date(placedAt) },
+          { label: t.order.cancelledAt, value: timeline.cancelledAt ? date(timeline.cancelledAt) : null },
+          { label: t.order.refundedAt, value: timeline.refundedAt ? date(timeline.refundedAt) : null },
+          // "Connected" means that the socket is open, not that the order moved.
+          { label: t.order.live, value: connected ? t.order.connected : t.order.reconnecting },
+        ]
+          .filter(({ value }) => value !== null)
+          .map(({ label, value }) => (
+            <div key={label}>
+              <dt className="text-fg-3">{label}</dt>
+              <dd className="mt-0.5">{value}</dd>
+            </div>
+          ))}
+      </dl>
     </section>
   );
 }
 
-/**
- * Milestone timeline from the persisted projection.
- *
- * Domain order, each rendered only when its instant exists: Paid → Shipped →
- * Delivered, or Cancelled instead. Placed is shown above and never repeated
- * here.
- */
-function OrderTimeline({ milestones }: { milestones: OrderTimeline }) {
+const TONE_ICONS = { live: CircleDashed, good: CircleCheck, alert: AlertTriangle };
+const TONE_COLORS = { live: 'text-blue', good: 'text-green', alert: 'text-red' };
+
+/** How many of the four steps are behind the order. */
+const STEPS_REACHED: Partial<Record<string, number>> = { Paid: 2, Shipped: 3, Delivered: 4 };
+
+/** Received, paid, on its way, delivered. A time is shown only for a step that has happened. */
+function Steps({ reached, times }: { reached: number; times: (string | null)[] }) {
   const { t, date } = useI18n();
-  const events = [
-    { label: t.order.paidAt, at: milestones.paidAt },
-    { label: t.order.shippedAt, at: milestones.shippedAt },
-    { label: t.order.deliveredAt, at: milestones.deliveredAt },
-    { label: t.order.cancelledAt, at: milestones.cancelledAt },
-    { label: t.order.refundedAt, at: milestones.refundedAt },
-  ].filter((event): event is { label: string; at: string } => event.at !== null);
-
-  if (events.length === 0) return null;
-
   return (
-    <ol className="order-timeline">
-      {events.map((event) => (
-        <li key={event.label} className="order-status__meta">
-          <span className="field-label">{event.label}</span>{' '}
-          <time dateTime={event.at}>{date(event.at)}</time>
-        </li>
-      ))}
+    <ol className="grid gap-0 sm:grid-cols-4 sm:gap-3">
+      {t.order.steps.map((name, at) => {
+        const done = at < reached;
+        const time = times[at];
+        return (
+          <li
+            key={name}
+            aria-current={at === reached - 1 ? 'step' : undefined}
+            className="relative flex gap-3 pb-5 last:pb-0 sm:block sm:pb-0"
+          >
+            <span
+              aria-hidden="true"
+              className={clsx(
+                'absolute top-6 bottom-0 left-[0.6875rem] w-0.5 sm:static sm:block sm:h-1 sm:w-full sm:rounded-full',
+                done ? 'bg-fg' : 'bg-line-3',
+                at === t.order.steps.length - 1 && 'max-sm:hidden',
+              )}
+            />
+            <span
+              aria-hidden="true"
+              className={clsx(
+                'flex size-6 shrink-0 items-center justify-center rounded-full sm:hidden',
+                done ? 'bg-primary text-on-primary' : 'border-2 border-line-3',
+              )}
+            >
+              {done ? <Check size={14} strokeWidth={2.5} /> : null}
+            </span>
+            <span className="sm:mt-3 sm:block">
+              <span className={clsx('block text-sm', done ? 'font-medium' : 'text-fg-3')}>{name}</span>
+              {done && time ? (
+                <time dateTime={time} className="block text-caption text-fg-3">
+                  {date(time)}
+                </time>
+              ) : null}
+            </span>
+          </li>
+        );
+      })}
     </ol>
   );
 }

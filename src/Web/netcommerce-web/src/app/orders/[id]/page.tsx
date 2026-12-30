@@ -1,17 +1,20 @@
 import type { Metadata } from 'next';
 
+import { ForgetDraft } from '@/app/checkout/forget-draft';
+import { ParcelDrawing } from '@/components/illustrations';
 import OrderTracker from '@/components/orders/order-tracker';
 import { CancelOrderForm } from '@/components/orders/cancel-order-form';
 import { OrderReceipt } from '@/components/orders/order-receipt';
 import { ApiError } from '@/lib/api/client.server';
 import { requireSession } from '@/lib/auth/guards';
+import { firstParam, type SearchParams } from '@/lib/navigation/search-params';
 import { getOrder } from '@/lib/orders/orders.server';
 import { isCancellable, isInGracePeriod, mapOrderStatus } from '@/lib/orders/order-status';
 import { getI18n } from '@/lib/i18n/server';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
-  return { title: t.order.title, description: t.meta.order };
+  return { title: t.order.title, description: t.meta.order, robots: { index: false } };
 }
 
 /**
@@ -41,11 +44,13 @@ export default async function OrderPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ warning?: string | string[] }>;
+  searchParams: Promise<SearchParams>;
 }) {
   const { id } = await params;
-  const { warning: rawWarning } = await searchParams;
-  const warning = Array.isArray(rawWarning) ? rawWarning[0] : rawWarning;
+  const query = await searchParams;
+  const warning = firstParam(query.warning);
+  // Set by the checkout. A reload keeps it, which is harmless: it only changes the heading.
+  const justPlaced = firstParam(query.placed) !== undefined;
 
   // Sign-in is required BEFORE the fetch, not after: this route must never render
   // another customer's order, and requireSession redirects rather than throwing, so
@@ -62,18 +67,31 @@ export default async function OrderPage({
     const statusName = mapOrderStatus(order.status);
 
     return (
-      <main id="main" className="stack rail">
-        <p className="field-label">{t.order.number(order.orderNumber)}</p>
-        <h1>{t.order.title}</h1>
+      <main id="main" className="container-page container-text page stack gap-8!">
+        <ForgetDraft />
+        <header>
+          <p className="text-secondary text-fg-3">{t.order.number(order.orderNumber)}</p>
+          {justPlaced ? (
+            <>
+              <div className="my-4 w-44">
+                <ParcelDrawing />
+              </div>
+              <h1>{t.order.thanks}</h1>
+              <p className="mt-3 text-fg-2">{t.order.thanksBody}</p>
+            </>
+          ) : (
+            <h1 className="mt-1">{t.order.title}</h1>
+          )}
+        </header>
 
         {warning === 'basket-not-cleared' ? (
-          <p className="notice" role="status">
+          <p className="notice" data-tone="warning" role="status">
             {t.order.basketNotCleared}
           </p>
         ) : null}
 
         {warning === 'basket-changed' ? (
-          <p className="notice" role="status">
+          <p className="notice" data-tone="warning" role="status">
             {t.order.basketChanged}
           </p>
         ) : null}
@@ -111,7 +129,7 @@ export default async function OrderPage({
     // for what is actually an ownership boundary.
     if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
       return (
-        <main id="main" className="stack rail">
+        <main id="main" className="container-page container-text page stack">
           <h1>{t.order.unavailable}</h1>
           <p className="notice" role="status">
             {t.order.unavailableBody}
