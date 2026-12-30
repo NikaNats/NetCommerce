@@ -51,7 +51,8 @@ public class ProductEndpoints : IEndpointGroup
             .WithName("ListProducts")
             .WithSummary("Search and list products with pagination")
             .WithDescription(
-                "Returns a paginated list of products. Supports filtering by category, price range, and full-text search.")
+                "Returns a paginated list of products. Filters: category, price range and search text, which may be Georgian, "
+                + "Georgian in Latin letters or English. Sort: newest, price-asc, price-desc.")
             .Produces<PaginatedResponse<ProductListItemDto>>()
             .AllowAnonymous();
 
@@ -147,6 +148,7 @@ public class ProductEndpoints : IEndpointGroup
         [FromQuery] decimal? maxPrice = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = DefaultPageSize,
+        [FromQuery] string? sort = null,
         CancellationToken cancellationToken = default)
     {
         // Validate pagination parameters
@@ -154,7 +156,8 @@ public class ProductEndpoints : IEndpointGroup
         if (pageSize < 1) pageSize = DefaultPageSize;
         if (pageSize > MaxPageSize) pageSize = MaxPageSize;
 
-        var query = new SearchProductsQuery(searchTerm, categoryId, minPrice, maxPrice, page, pageSize);
+        var query = new SearchProductsQuery(searchTerm, categoryId, minPrice, maxPrice, page, pageSize,
+            Sort: ParseSort(sort));
         var result = await bus.InvokeAsync<Result<PagedResult<ProductListItemDto>>>(query, cancellationToken);
 
         if (!result.IsSuccess) return result.ToApiResult();
@@ -168,6 +171,15 @@ public class ProductEndpoints : IEndpointGroup
 
         return Results.Ok(response);
     }
+
+    /// <summary>An unknown value is the default order: an old link must still show products.</summary>
+    private static ProductSort ParseSort(string? sort) => sort switch
+    {
+        "newest" => ProductSort.Newest,
+        "price-asc" => ProductSort.PriceAscending,
+        "price-desc" => ProductSort.PriceDescending,
+        _ => ProductSort.Default
+    };
 
     private static async Task<IResult> Create(
         CreateProductCommand command,

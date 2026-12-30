@@ -1,4 +1,5 @@
 using Asp.Versioning.Builder; // Required for ApiVersionSet
+using Microsoft.AspNetCore.Mvc;
 using NetCommerce.Api.Endpoints.Catalog;
 using NetCommerce.Api.Endpoints.Common;
 using NetCommerce.Kernel.AspNetCore;
@@ -11,6 +12,8 @@ namespace NetCommerce.Api.Endpoints.Inventory;
 
 public class InventoryEndpoints : IEndpointGroup
 {
+    private const int MaxProductsPerRequest = 100;
+
     public void MapEndpoints(IEndpointRouteBuilder app, ApiVersionSet versionSet)
     {
         var group = app.MapGroup("/api/v{version:apiVersion}/inventory")
@@ -21,6 +24,14 @@ public class InventoryEndpoints : IEndpointGroup
         group.MapGet("/product/{productId:guid}", GetByProductId)
             .WithName("GetStockByProductId")
             .WithSummary("Get stock by product ID")
+            .AllowAnonymous();
+
+        group.MapGet("/products", GetByProductIds)
+            .WithName("GetStockByProductIds")
+            .WithSummary("Get the stock of up to 100 products")
+            .WithDescription("Repeat `id` for each product. Products without a stock record are left out.")
+            .Produces<IReadOnlyList<StockDto>>()
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .AllowAnonymous();
 
         group.MapGet("/low-stock", GetLowStockItems)
@@ -65,6 +76,19 @@ public class InventoryEndpoints : IEndpointGroup
     {
         var query = new GetStockByProductIdQuery(productId);
         var result = await bus.InvokeAsync<Result<StockDto>>(query, cancellationToken);
+        return result.ToApiResult();
+    }
+
+    private static async Task<IResult> GetByProductIds(
+        [FromQuery] Guid[] id,
+        IMessageBus bus,
+        CancellationToken cancellationToken)
+    {
+        if (id.Length > MaxProductsPerRequest)
+            return ApiResults.BadRequest($"At most {MaxProductsPerRequest} products can be requested at once.");
+
+        var query = new GetStockByProductIdsQuery(id);
+        var result = await bus.InvokeAsync<Result<IReadOnlyList<StockDto>>>(query, cancellationToken);
         return result.ToApiResult();
     }
 

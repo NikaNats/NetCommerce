@@ -28,6 +28,9 @@ public sealed class CatalogDbContext : BaseDbContext
     {
         modelBuilder.HasDefaultSchema(Schema);
 
+        // Finds products despite a typing mistake.
+        modelBuilder.HasPostgresExtension("pg_trgm");
+
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CatalogDbContext).Assembly);
 
         // MUST stay last: BaseDbContext.OnModelCreating applies kernel conventions

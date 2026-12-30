@@ -45,6 +45,11 @@ public record ProductListItemDto
     public decimal Price { get; init; }
     public string Currency { get; init; } = string.Empty;
     public string? PrimaryImageUrl { get; init; }
+
+    /// <summary>A second photo, shown when a shopper points at the product.</summary>
+    public string? SecondaryImageUrl { get; init; }
+    public Guid CategoryId { get; init; }
+    public string CategoryName { get; init; } = string.Empty;
     public string Status { get; init; } = string.Empty;
     public string? Slug { get; init; }
 }

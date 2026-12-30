@@ -22,6 +22,12 @@ public record StockDto(
 public record GetStockByProductIdQuery(Guid ProductId) : IQuery<StockDto>;
 
 /// <summary>
+///     Query to get the stock of several products at once, for a product list. A product without
+///     a stock record is left out of the answer.
+/// </summary>
+public record GetStockByProductIdsQuery(Guid[] ProductIds) : IQuery<IReadOnlyList<StockDto>>;
+
+/// <summary>
 ///     Query to get low stock items.
 /// </summary>
 public record GetLowStockItemsQuery : IQuery<IReadOnlyList<StockDto>>;

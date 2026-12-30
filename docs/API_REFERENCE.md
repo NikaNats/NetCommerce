@@ -69,15 +69,20 @@ List products with filtering and pagination.
 | Parameter | Type | Source | Required | Default |
 |---|---|---|---|---|
 | `searchTerm` | `string` | Query | No | — |
-| `categoryId` | `Guid` | Query | No | — |
+| `categoryId` | `Guid` (also lists its subcategories) | Query | No | — |
 | `minPrice` | `decimal` | Query | No | — |
 | `maxPrice` | `decimal` | Query | No | — |
 | `page` | `int` | Query | No | 1 |
 | `pageSize` | `int` | Query | No | 20 |
+| `sort` | `newest`, `price-asc`, `price-desc` | Query | No | best match, then name |
+
+`searchTerm` finds a product by name, description or SKU. It accepts Georgian, Georgian typed in Latin letters
+(`yursasmeni`), English words for common items (`headphones`) and, when nothing matches exactly, a word with a typing
+mistake. An exact SKU comes first.
 
 **Auth:** AllowAnonymous
 
-**Response:** `200 OK` — `PaginatedResponse<ProductDto>`
+**Response:** `200 OK` — `PaginatedResponse<ProductListItemDto>`
 
 ```json
 {
@@ -466,6 +471,16 @@ Get stock information for a product.
 **Auth:** AllowAnonymous
 
 **Response:** `200 OK` — `StockDto`
+
+---
+
+#### GET /api/v1/inventory/products?id={productId}&id={productId}
+
+Get the stock of up to 100 products at once. A product without a stock record is left out.
+
+**Auth:** AllowAnonymous
+
+**Response:** `200 OK` — `StockDto[]`
 
 ---
 
