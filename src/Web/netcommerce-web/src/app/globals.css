@@ -162,8 +162,8 @@
   --color-orange-bg: var(--orange-bg);
   --color-overlay: var(--overlay);
 
-  /* Georgian letters come from the second family, because the first has none. */
-  --font-sans: var(--loaded-latin), var(--loaded-georgian), sans-serif;
+  /* The lari sign, Latin letters and Georgian letters each come from a file of their own. */
+  --font-sans: var(--loaded-lari), var(--loaded-latin), var(--loaded-georgian), sans-serif;
   --font-mono: var(--loaded-mono), var(--loaded-georgian), monospace;
 
   --radius-*: initial;
@@ -210,6 +210,8 @@
 @keyframes pulse { 50% { opacity: 0.55; } }
 
 /* -------------------------------------------------------------- typography */
+
+@custom-variant lang-ka (&:lang(ka));
 
 @utility text-hero {
   font-size: clamp(2.25rem, 1.55rem + 2.9vw, 3.5rem);

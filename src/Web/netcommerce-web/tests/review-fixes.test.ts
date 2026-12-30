@@ -76,7 +76,7 @@ describe('CSP and typography agree', () => {
     // Joining anything but `font.variable` once produced a class that no rule matched.
     const fonts = read('../src/app/fonts.ts');
     expect(fonts).toMatch(/font\.variable/);
-    expect(fonts.match(/variable: '--loaded-/g)).toHaveLength(3);
+    expect(fonts.match(/variable: '--loaded-/g)).toHaveLength(4);
   });
 
   it('keeps the strict posture: no third-party origin added to the CSP', () => {

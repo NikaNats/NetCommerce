@@ -20,6 +20,8 @@ const FLAT_DELIVERY = 8;
 const COUPON = 'DEMO10';
 
 const CUSTOMER = { user_id: 'demo', username: 'demo@example.com', name: 'დემო მყიდველი', email: 'demo@example.com' };
+/** DEMO_ROLE=admin also opens the shop administration, for looking only. */
+const ROLES = process.env.DEMO_ROLE === 'admin' ? ['customer', 'admin'] : ['customer'];
 let basket = [];
 const orders = [];
 
@@ -46,14 +48,22 @@ const stockOf = (product) => ({
   lastUpdatedAt: new Date().toISOString(),
 });
 
+/** Georgian and Latin spelling alike, without the last vowel: "სკამი", "skami" and "skamebi" are "skam". */
+const LATIN = Object.fromEntries([...'აბგდევზთიკლმნოპჟრსტუფქღყშჩცძწჭხჯჰ'].map((letter, at) => [letter, [...'abgdevztiklmnopjrstupkgkscczcckjh'][at]]));
+const plain = (text) =>
+  text.toLowerCase().replace(/[ა-ჰ]/g, (letter) => LATIN[letter] ?? letter)
+    .replace(/sh/g, 's').replace(/ch|ts/g, 'c').replace(/dz/g, 'z').replace(/zh/g, 'j').replace(/gh/g, 'g').replace(/kh/g, 'k')
+    .replace(/f/g, 'p').replace(/[qxy]/g, 'k').replace(/w/g, 'c');
+const stem = (word) => (word.length > 4 ? word.replace(/(ebis|ebi|is|it|i|a|e)$/, '') : word);
+
 function search(query) {
-  const words = (query.get('searchTerm') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const words = plain(query.get('searchTerm') ?? '').split(/\s+/).filter(Boolean).map(stem);
   const categoryId = query.get('categoryId');
   const wanted = categoryId && [categoryId, ...categories.filter((c) => c.parentCategoryId === categoryId).map((c) => c.id)];
   const min = Number(query.get('minPrice') ?? 0);
   const max = Number(query.get('maxPrice') ?? Infinity);
   const found = products.filter((product) => {
-    const text = `${product.name} ${product.sku} ${product.slug} ${categoryOf(product).name}`.toLowerCase();
+    const text = plain(`${product.name} ${product.sku} ${product.slug} ${categoryOf(product).name}`);
     return (
       words.every((word) => text.includes(word)) &&
       (!wanted || wanted.includes(product.categoryId)) &&
@@ -146,7 +156,7 @@ const routes = [
   ['POST', '/api/v1/auth/token', tokens],
   ['POST', '/api/v1/auth/refresh', tokens],
   ['POST', '/api/v1/auth/logout', () => null],
-  ['GET', '!/api/v1/auth/session', () => ({ ...CUSTOMER, realm_roles: ['customer'], client_roles: [] })],
+  ['GET', '!/api/v1/auth/session', () => ({ ...CUSTOMER, realm_roles: ROLES, client_roles: [] })],
   ['GET', '!/api/v1/basket', basketDto],
   ['DELETE', '!/api/v1/basket', () => void (basket = [])],
   ['POST', '!/api/v1/basket/items', ({ body }) => {
@@ -168,6 +178,17 @@ const routes = [
   ['POST', '!/api/v1/orders', ({ body }) => placeOrder(body)],
   ['GET', '!/api/v1/orders', ({ query }) => paged(orders, Number(query.get('page') ?? 1), 20)],
   ['GET', '!/api/v1/orders/:id', ({ id }) => found(orders.find((order) => order.id === id))],
+  ['GET', '!/api/admin/shop/orders', ({ query }) => paged(orders, Number(query.get('page') ?? 1), 20)],
+  ['GET', '!/api/admin/shop/orders/:id', ({ id }) => ({
+    order: found(orders.find((order) => order.id === id)), customerName: CUSTOMER.name, customerEmail: CUSTOMER.email,
+    shippingAddress: { recipientName: CUSTOMER.name, street: 'დემო ქუჩა 1', city: 'თბილისი', country: 'GE' },
+    refunds: [], refundableShipping: FLAT_DELIVERY,
+  })],
+  ['GET', '!/api/admin/shop/products', ({ query }) => paged(products.map(listItem), Number(query.get('page') ?? 1), 20)],
+  ['GET', '!/api/admin/shop/products/:id', ({ id }) => details(found(products.find((p) => p.id === id)))],
+  ['GET', '!/api/admin/shop/turnover', () => ({
+    amount: 0, currency: 'GEL', vatRegistered: false, warningAmount: 80000, registrationAmount: 100000,
+  })],
   // Only here: lets a test start without what the previous one left behind.
   ['POST', '/demo/reset', () => { basket = []; orders.length = 0; return null; }],
   ['POST', '/demo/orders', ({ body }) => {

@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 
+import { getLegalTexts } from '@/lib/i18n/legal.server';
 import { getI18n } from '@/lib/i18n/server';
 import type { Messages } from '@/lib/i18n';
 import { countryNamer } from '@/lib/orders/countries';
@@ -9,7 +10,8 @@ import { getShop } from '@/lib/shop/shop.server';
 /** A legal page: heading, sections, and who the seller is. The texts live in lib/i18n/messages. */
 export async function LegalPage({ page }: { page: 'terms' | 'returns' | 'privacy' }) {
   const { locale, t } = await getI18n();
-  const { title, sections } = t.legal[page];
+  const legal = await getLegalTexts();
+  const { title, sections } = legal[page];
   const settings = await getShop();
 
   if (!settings) {
@@ -52,11 +54,11 @@ export async function LegalPage({ page }: { page: 'terms' | 'returns' | 'privacy
           ) : null}
         </Fragment>
       ))}
-      <h2>{t.legal.contact}</h2>
+      <h2>{legal.contact}</h2>
       <address>
         {shop.legalName}
         <br />
-        {t.legal.identificationNumber} {shop.identificationNumber}
+        {legal.identificationNumber} {shop.identificationNumber}
         <br />
         {shop.address}
         <br />

@@ -22,7 +22,7 @@ export function SortSelect({ basePath, filters }: { basePath: string; filters: C
         const query = filterQuery({ ...filters, sort: event.target.value as ProductSort, page: 1 });
         startTransition(() => router.push((query ? `${basePath}?${query}` : basePath) as Route, { scroll: false }));
       }}
-      className="input min-h-11! sm:w-auto! py-1.5! text-sm! lg:min-h-10!"
+      className="input min-h-11! sm:w-auto! py-1.5! text-sm! max-sm:pl-3! max-sm:pr-8! lg:min-h-10!"
     >
       {PRODUCT_SORTS.map((sort) => (
         <option key={sort} value={sort}>

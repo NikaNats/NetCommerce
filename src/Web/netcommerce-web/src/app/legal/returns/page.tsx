@@ -1,13 +1,12 @@
 import type { Metadata } from 'next';
 
 import { LegalPage } from '@/components/legal/legal-page';
-import { getI18n } from '@/lib/i18n/server';
+import { getLegalTexts } from '@/lib/i18n/legal.server';
 
 export const dynamic = 'force-dynamic'; // seller details are set per environment
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
-  return { title: t.legal.returns.title };
+  return { title: (await getLegalTexts()).returns.title, alternates: { canonical: '/legal/returns' } };
 }
 
 /**

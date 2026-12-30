@@ -88,7 +88,12 @@ check('font-family:[^;}]*Geist Mono', 'Geist Mono referenced', css);
 // Helvetica, Arial, sans-serif` for the dev-tools panel. That is framework
 // boilerplate in a development-only affordance — asserting on the whole HTML
 // would flag someone else's code. The authored CSS is what this app ships.
-refute('\\bRoboto\\b', 'Roboto NOT used in authored CSS', css);
+//
+// The reset of Tailwind names a system stack too, as the fallback of a variable this app sets. The
+// fallback can only apply while the variable is missing, so that is checked instead of the names.
+check('--default-font-family:', 'the default font of the Tailwind reset is set', css);
+const authored = css.replace(/var\(--default-(?:mono-)?font-family,[^()]*\)/g, 'var(--default-font-family)');
+refute('\\bRoboto\\b', 'Roboto NOT used in authored CSS', authored);
 
 // Scoped to font-family stacks, not the whole sheet.
 //
@@ -108,8 +113,8 @@ refute('\\bRoboto\\b', 'Roboto NOT used in authored CSS', css);
 // adjustFontFallback, trading a real layout-shift fix for a cosmetic pass. The
 // check is therefore about fonts a reader would actually SEE, which is the
 // font-family stacks this app declares.
-refute('font-family:[^;}]*\\bArial\\b', 'Arial NOT used in authored CSS', css);
-refute('font-family:[^;}]*system-ui', 'no system-ui font stack in authored CSS', css);
+refute('font-family:[^;}]*\\bArial\\b', 'Arial NOT used in authored CSS', authored);
+refute('font-family:[^;}]*system-ui', 'no system-ui font stack in authored CSS', authored);
 
 console.log('\n=== structure / accessibility ===');
 check('skip-link', 'skip link present');

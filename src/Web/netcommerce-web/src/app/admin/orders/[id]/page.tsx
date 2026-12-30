@@ -51,7 +51,9 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       <header className="stack">
         <h1>{order.orderNumber}</h1>
         <p>{t.admin.placed(date(order.createdAt))}</p>
-        <StatusPill status={status} />
+        <p>
+          <StatusPill status={status} />
+        </p>
         {order.cancellationReason ? <p>{t.order.cancelledBecause(order.cancellationReason)}</p> : null}
       </header>
 
@@ -59,15 +61,15 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
         <h2 id="customer-heading" className="text-h4">
           {t.admin.sendTo}
         </h2>
-        <address>
+        <address className="not-italic">
           {address.recipientName}
           <br />
           {address.street}
           <br />
-          {address.city}, {address.state} {address.postalCode}, {address.country}
+          {[address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}
           <br />
           {address.phoneNumber}
-          <br />
+          {address.phoneNumber ? <br /> : null}
           {found.customerEmail}
         </address>
         {found.notes ? <p>{t.admin.note(found.notes)}</p> : null}

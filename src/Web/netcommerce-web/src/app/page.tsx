@@ -55,7 +55,8 @@ export default async function HomePage() {
       <div className="container-page">
         <section className="grid items-center gap-x-12 gap-y-8 py-10 md:py-14 lg:min-h-[30rem] lg:grid-cols-[1.05fr_1fr]">
           <div className="@container min-w-0">
-            <h1 className="text-hero">{t.home.title}</h1>
+            {/* The Georgian title takes three lines on a phone; the space is kept until its font arrives. */}
+            <h1 className="text-hero @max-[34rem]:lang-ka:min-h-[3lh]">{t.home.title}</h1>
             <p className="mt-5 max-w-[46ch] text-lead text-fg-2">{t.home.lede}</p>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
               <Link className={button({ size: 'lg' })} href="/catalog">

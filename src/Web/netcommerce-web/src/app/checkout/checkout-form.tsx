@@ -379,7 +379,7 @@ function CheckoutFormInner({
               }}
             />
             <Button variant="secondary" size="lg" onClick={() => void refreshQuote()}>
-              {t.catalog.apply}
+              {t.checkout.applyCoupon}
             </Button>
           </div>
           <FieldError field="checkout-coupon" message={errors.couponCode} />
