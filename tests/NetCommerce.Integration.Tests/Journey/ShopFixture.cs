@@ -28,6 +28,9 @@ public sealed class ShopFixture : IAsyncLifetime
 {
     public const string AlertEmail = "shop@example.com";
 
+    /// <summary>Who hears about money that went wrong outside an order's own steps.</summary>
+    public const string FinanceEmail = "finance@example.com";
+
     /// <summary>The second factor of the recovery endpoints, sent in a header.</summary>
     public const string AdminApiKey = "journey-test-admin-key-0123456789abcdef";
 
@@ -59,6 +62,7 @@ public sealed class ShopFixture : IAsyncLifetime
             builder.UseSetting("Stripe:PublishableKey", "pk_test_mock");
             builder.UseSetting("Stripe:WebhookSecret", FakeStripe.WebhookSecret);
             builder.UseSetting("Ordering:Alerting:Email", AlertEmail);
+            builder.UseSetting("Finance:Alerting:FinanceAlertEmail", FinanceEmail);
             builder.UseSetting($"Ordering:Promotions:Coupons:{WelcomeCoupon}", "0.10");
             builder.UseSetting("Ordering:Promotions:FirstOrderOnlyCoupons:0", WelcomeCoupon);
             builder.UseSetting("Auth:AdminElevated:ApiKey", AdminApiKey);

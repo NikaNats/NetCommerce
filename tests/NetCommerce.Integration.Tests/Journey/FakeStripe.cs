@@ -104,6 +104,20 @@ internal sealed class FakeStripe : HttpMessageHandler
             ["refunded"] = true
         });
 
+    /// <summary>The card network sends back a refund that Stripe had already reported as done.</summary>
+    public HttpRequestMessage RefundFailedEvent(string intentId)
+    {
+        lock (_gate)
+        {
+            var refund = _refunds.Values.Single(
+                r => (string?)r["payment_intent"] == intentId && (string?)r["status"] == "succeeded");
+            refund["status"] = "failed";
+            refund["failure_reason"] = "expired_or_canceled_card";
+            Refunds.Add((intentId, -(long)refund["amount"]!));
+            return SignedEvent("refund.failed", refund);
+        }
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
