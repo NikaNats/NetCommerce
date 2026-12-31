@@ -3,6 +3,23 @@
 Next.js 16 storefront and BFF layer for NetCommerce. React Server Components,
 server-side token custody, zero tokens in the browser.
 
+## See it without a backend
+
+```bash
+npm ci
+npm run demo                 # http://localhost:3100, with example products
+DEMO_ROLE=admin npm run demo # also the shop administration, for looking only
+```
+
+`demo/api.mjs` stands in for the API and Keycloak. "Sign in" signs in at once, the coupon is `DEMO10`,
+and nothing is saved. The payment field does not work, because the demo has no Stripe key.
+The product photos in `demo/photos` are renders of 3D models made for this demo, free of other people's rights.
+
+`npm run test:e2e` runs the browser tests against the demo. Set `CHROME_PATH` to use an installed Chrome.
+
+Colours, type, components, the accessibility checklist and the performance budget:
+[docs/DESIGN_SYSTEM.md](../../../docs/DESIGN_SYSTEM.md).
+
 ## The auth boundary (read this first)
 
 **The API is already a BFF.** `src/Api/Endpoints/Auth/AuthEndpoints.cs:7`

@@ -2,91 +2,64 @@
 
 import { revalidatePath } from 'next/cache';
 
-import {
-  clearBasket,
-  removeBasketItem,
-  updateBasketItemQuantity,
-} from '@/lib/api/catalog.server';
 import { actionErrorMessage } from '@/lib/api/action-error';
-import { newIdempotencyKey } from '@/lib/api/headers';
+import { ApiError } from '@/lib/api/client.server';
 import { isValidQuantity } from '@/lib/basket/basket';
-import { requireSession } from '@/lib/auth/guards';
+import type { Cart } from '@/lib/cart/cart';
+import {
+  addToCart,
+  CartFullError,
+  readCart,
+  removeFromCart,
+  setCartQuantity,
+} from '@/lib/cart/cart.server';
+import { isProductId, productIdPath } from '@/lib/catalog/products';
 import { getI18n } from '@/lib/i18n/server';
 
-export interface BasketActionState {
-  ok: boolean;
-  message: string;
+/**
+ * Changes to the cart. They are Server Actions because the token of a signed-in shopper stays
+ * on the server. Only the product and the quantity are accepted: the API sets every price.
+ */
+export type CartResult =
+  | { ok: true; cart: Cart }
+  | {
+      ok: false;
+      message: string;
+      /** Set when signing in again solves it. */
+      signInHref?: string;
+    };
+
+export async function addToCartAction(productId: string, quantity: number): Promise<CartResult> {
+  return change(productId, quantity, () => addToCart(productId, quantity));
 }
 
-/** PUT /api/v1/basket/items/{productId} */
-export async function setQuantityAction(
-  _prev: BasketActionState,
-  formData: FormData,
-): Promise<BasketActionState> {
-  await requireSession('/basket');
-  const { t } = await getI18n();
-
-  const productId = String(formData.get('productId') ?? '');
-  const quantity = Number(formData.get('quantity'));
-
-  if (!productId) {
-    return { ok: false, message: t.errors.outdatedForm };
-  }
-
-  // quantity <= 0 removes the row server-side, but that is a hidden side effect
-  // of UpdateItemQuantity. Delete is the explicit route for removal, so a
-  // non-positive quantity here is rejected rather than silently deleting.
-  if (!isValidQuantity(quantity)) {
-    return { ok: false, message: t.product.minimumQuantity };
-  }
-
-  try {
-    await updateBasketItemQuantity(productId, quantity, newIdempotencyKey());
-  } catch (cause) {
-    return { ok: false, message: actionErrorMessage(cause, t) };
-  }
-
-  revalidatePath('/basket');
-  return { ok: true, message: t.basket.updated };
+export async function setQuantityAction(productId: string, quantity: number): Promise<CartResult> {
+  return change(productId, quantity, () => setCartQuantity(productId, quantity));
 }
 
-/** DELETE /api/v1/basket/items/{productId} */
-export async function removeItemAction(
-  _prev: BasketActionState,
-  formData: FormData,
-): Promise<BasketActionState> {
-  await requireSession('/basket');
-  const { t } = await getI18n();
-
-  const productId = String(formData.get('productId') ?? '');
-  if (!productId) {
-    return { ok: false, message: t.errors.outdatedForm };
-  }
-
-  try {
-    await removeBasketItem(productId, newIdempotencyKey());
-  } catch (cause) {
-    return { ok: false, message: actionErrorMessage(cause, t) };
-  }
-
-  revalidatePath('/basket');
-  return { ok: true, message: t.basket.removed };
+export async function removeItemAction(productId: string): Promise<CartResult> {
+  return change(productId, 1, () => removeFromCart(productId));
 }
 
-/** DELETE /api/v1/basket */
-export async function clearBasketAction(
-  _prev: BasketActionState,
-  _formData: FormData,
-): Promise<BasketActionState> {
-  await requireSession('/basket');
+/** The arguments come from the browser, so their types are not to be trusted either. */
+async function change(productId: string, quantity: number, apply: () => Promise<void>): Promise<CartResult> {
   const { t } = await getI18n();
+  if (typeof productId !== 'string' || !isProductId(productId)) return { ok: false, message: t.errors.outdatedForm };
+  if (!isValidQuantity(quantity)) return { ok: false, message: t.product.minimumQuantity };
 
   try {
-    await clearBasket(newIdempotencyKey());
+    await apply();
+    const cart = await readCart();
+    revalidatePath('/basket');
+    return { ok: true, cart };
   } catch (cause) {
-    return { ok: false, message: actionErrorMessage(cause, t) };
-  }
+    if (cause instanceof CartFullError) return { ok: false, message: t.basket.tooMany };
 
-  revalidatePath('/basket');
-  return { ok: true, message: t.basket.cleared };
+    const signedOut = cause instanceof ApiError && cause.status === 401;
+    return {
+      ok: false,
+      message: actionErrorMessage(cause, t, { 404: t.product.notForSale }),
+      signInHref: signedOut ? `/login?returnTo=${encodeURIComponent(productIdPath(productId))}` : undefined,
+    };
+  }
 }

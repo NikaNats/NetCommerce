@@ -15,7 +15,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: ['/', '/catalog', '/products/'],
-        disallow: ['/api/', '/basket', '/checkout', '/orders', '/admin', '/login', '/second-factor', '/callback'],
+        disallow: ['/api/', '/basket', '/checkout', '/orders', '/admin', '/login', '/second-factor', '/callback', '/wishlist', '/compare'],
       },
     ],
     sitemap: `${siteOrigin()}/sitemap.xml`,

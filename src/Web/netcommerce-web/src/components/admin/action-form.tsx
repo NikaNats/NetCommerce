@@ -2,6 +2,7 @@
 
 import { useActionState, type ReactNode } from 'react';
 
+import { Button } from '@/components/ui/button';
 import type { AdminActionState } from '@/app/admin/actions';
 import { useI18n } from '@/lib/i18n/client';
 
@@ -27,11 +28,11 @@ export function ActionForm({
       ))}
       {children}
       <div>
-        <button className="btn" type="submit" disabled={pending}>
+        <Button type="submit" loading={pending}>
           {pending ? t.admin.working : submit}
-        </button>
+        </Button>
       </div>
-      <p className={state.ok ? 'addtocart__ok' : 'addtocart__error'} role="status" aria-live="polite">
+      <p className={state.ok ? 'text-sm text-green' : 'field-error'} role="status" aria-live="polite">
         {state.message}
       </p>
     </form>

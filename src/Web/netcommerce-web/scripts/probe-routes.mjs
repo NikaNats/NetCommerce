@@ -80,7 +80,7 @@ for (const path of PATHS) {
     continue;
   }
   results.push({ path, status, body });
-  // 3xx is legitimate: /basket must redirect an anonymous visitor to login.
+  // 3xx is legitimate for a page that needs an account.
   const ok = status < 500;
   check(`${path} -> ${status}`, ok, ok ? '' : 'server error');
 }
@@ -113,19 +113,12 @@ console.log('\n=== the language choice changes the page ===');
   check('English page for the English cookie', /<html[^>]*lang="en"/.test(body) && body.includes('Catalog'));
 }
 
-console.log('\n=== /basket guards an anonymous visitor ===');
+console.log('\n=== /basket works for a visitor, and offers sign-in ===');
 if (basket) {
-  check(
-    'redirects (3xx) or renders a sign-in path',
-    (basket.status >= 300 && basket.status < 400) ||
-      /შესვლა|login/i.test(basket.body),
-    `status=${basket.status}`,
-  );
-  check(
-    'does NOT render an empty-basket state to an anonymous visitor',
-    !/კალათა ცარიელია/.test(basket.body),
-    'an empty basket implies "you own nothing", not "you are signed out"',
-  );
+  // A visitor has a basket of their own (a cookie), so an empty one is really empty. Someone
+  // who added items while signed in must still see how to get back to them.
+  check('renders without the API', basket.status === 200, `status=${basket.status}`);
+  check('main content links to sign-in', /<main[\s\S]*href="\/login\?returnTo=%2Fbasket"[\s\S]*<\/main>/.test(basket.body));
 }
 
 console.log('\n=== product page with the API down ===');

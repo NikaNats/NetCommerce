@@ -20,12 +20,12 @@ export default async function NewProductPage() {
   const categories = await getCategories();
 
   return (
-    <main id="main" className="stack rail">
-      <h1 className="heading-major">{t.admin.addProduct}</h1>
+    <main id="main" className="container-page container-account page stack">
+      <h1>{t.admin.addProduct}</h1>
       {categories.length === 0 ? (
         <p className="notice">
           {t.admin.needsCategory}{' '}
-          <Link href={'/admin/categories' as Route}>{t.admin.addCategoryFirst}</Link>
+          <Link className="link" href={'/admin/categories' as Route}>{t.admin.addCategoryFirst}</Link>
         </p>
       ) : (
         <>

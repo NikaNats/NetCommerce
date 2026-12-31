@@ -36,13 +36,13 @@ export default function GlobalError({
           minHeight: '100vh',
           display: 'grid',
           placeItems: 'center',
-          background: '#f4f1ea',
-          color: '#14110f',
-          fontFamily: "'Archivo', 'Helvetica Neue', sans-serif",
+          background: '#ffffff',
+          color: '#191919',
+          fontFamily: "system-ui, 'Noto Sans Georgian', sans-serif",
         }}
       >
         <main style={{ maxWidth: '34rem', padding: '2rem' }}>
-          <h1 style={{ fontFamily: "'Bodoni Moda', Didot, Georgia, serif", fontSize: '2rem', margin: '0 0 1rem' }}>
+          <h1 style={{ fontSize: '1.5rem', lineHeight: 1.3, margin: '0 0 1rem' }}>
             {ka.errorPage.title}
           </h1>
           <p style={{ lineHeight: 1.6, margin: '0 0 1rem' }}>{ka.errorPage.body}</p>
@@ -53,7 +53,7 @@ export default function GlobalError({
           {error.digest ? (
             <p
               style={{
-                fontFamily: "'IBM Plex Mono', monospace",
+                fontFamily: 'monospace',
                 fontSize: '0.8125rem',
                 margin: '0 0 1.5rem',
               }}
@@ -66,9 +66,11 @@ export default function GlobalError({
             type="button"
             onClick={() => retry()}
             style={{
-              background: '#14110f',
-              color: '#f4f1ea',
+              background: '#191919',
+              color: '#ffffff',
               border: 'none',
+              borderRadius: 8,
+              minHeight: 44,
               padding: '0.6rem 1.1rem',
               font: 'inherit',
               cursor: 'pointer',

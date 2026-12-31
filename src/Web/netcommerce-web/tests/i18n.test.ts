@@ -5,6 +5,8 @@ import { createI18n } from '@/lib/i18n';
 import { normalizeLocale } from '@/lib/i18n/locale';
 import { en } from '@/lib/i18n/messages/en';
 import { ka } from '@/lib/i18n/messages/ka';
+import { legalEn } from '@/lib/i18n/messages/legal-en';
+import { legalKa } from '@/lib/i18n/messages/legal-ka';
 import { cardErrorMessage } from '@/lib/orders/card-error';
 
 const SHOP = {
@@ -22,11 +24,7 @@ const SHOP = {
 function texts(node: unknown, path = ''): Map<string, string> {
   if (typeof node === 'string') return new Map([[path, node]]);
   if (typeof node === 'function') {
-    const argument = path.endsWith('.sections')
-      ? SHOP
-      : path === '.catalog.summary'
-        ? { total: 2, search: '1', category: '1', page: 1, pages: 2 }
-        : '1';
+    const argument = path.endsWith('.sections') ? SHOP : '1';
     return texts(node(argument, '1'), path);
   }
   return new Map(
@@ -35,8 +33,8 @@ function texts(node: unknown, path = ''): Map<string, string> {
 }
 
 describe('message catalog', () => {
-  const georgian = texts(ka);
-  const english = texts(en);
+  const georgian = texts({ ...ka, legal: legalKa });
+  const english = texts({ ...en, legal: legalEn });
 
   it('has the same texts in both languages', () => {
     expect([...english.keys()].sort()).toEqual([...georgian.keys()].sort());
@@ -60,7 +58,7 @@ describe('message catalog', () => {
 
 describe('VAT', () => {
   const pages = (vatRegistered: boolean) =>
-    [ka, en].flatMap(({ legal }) =>
+    [legalKa, legalEn].flatMap((legal) =>
       [legal.terms, legal.returns, legal.privacy].flatMap(({ sections }) =>
         sections({ ...SHOP, vatRegistered }).flatMap((section) => section.body ?? []),
       ),

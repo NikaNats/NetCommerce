@@ -13,12 +13,12 @@ export async function VatTurnover() {
   const { amount, currency, vatRegistered, warningAmount, registrationAmount } = turnover;
   const limit = money(registrationAmount, currency);
   return (
-    <section className="stack" style={{ gap: '0.5rem' }}>
-      <p className="figure" style={{ margin: 0 }}>
+    <section className="grid gap-2">
+      <p className="figure">
         {t.admin.turnover(money(amount, currency))}
       </p>
       {vatRegistered || amount < warningAmount ? null : (
-        <p className="notice" role="alert" style={{ margin: 0 }}>
+        <p className="notice" data-tone="warning" role="alert">
           {amount > registrationAmount ? t.admin.vatOverdue(limit) : t.admin.vatSoon(limit)}
         </p>
       )}

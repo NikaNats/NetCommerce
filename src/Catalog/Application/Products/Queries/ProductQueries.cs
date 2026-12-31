@@ -34,5 +34,15 @@ public record SearchProductsQuery(
     decimal? MaxPrice,
     int PageNumber = 1,
     int PageSize = 20,
-    bool IncludeUnpublished = false) : IQuery<PagedResult<ProductListItemDto>>;
+    bool IncludeUnpublished = false,
+    ProductSort Sort = ProductSort.Default) : IQuery<PagedResult<ProductListItemDto>>;
+
+/// <summary>Order of a product list. Default: best match for a search, otherwise by name.</summary>
+public enum ProductSort
+{
+    Default,
+    Newest,
+    PriceAscending,
+    PriceDescending
+}
 

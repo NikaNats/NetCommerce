@@ -32,9 +32,12 @@ export interface StockDto {
   lastUpdatedAt: string;
 }
 
+/** ProductAvailabilityDto: all that the open list tells, and all that a shopper is shown. */
+export type Availability = Pick<StockDto, 'productId' | 'availableQuantity' | 'isLowStock'>;
+
 export type StockState = 'unknown' | 'in-stock' | 'low-stock' | 'out-of-stock';
 
-export function stockState(stock: StockDto | null): StockState {
+export function stockState(stock: Availability | null): StockState {
   if (!stock) return 'unknown';
   if (stock.availableQuantity <= 0) return 'out-of-stock';
   return stock.isLowStock ? 'low-stock' : 'in-stock';
@@ -47,6 +50,6 @@ export function stockState(stock: StockDto | null): StockState {
  * the server might still fulfill — the saga fails fast at reservation when
  * stock truly is gone.
  */
-export function canPurchaseStock(stock: StockDto | null): boolean {
+export function canPurchaseStock(stock: Availability | null): boolean {
   return stockState(stock) !== 'out-of-stock';
 }

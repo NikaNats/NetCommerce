@@ -23,6 +23,23 @@ All notable changes to NetCommerce, organized by development phase.
 - **Anyone with an account could hold the whole stock without a card.** The card is now checked with Stripe before the order exists, an order has at most 99 pieces of one product, and a customer has at most 5 unpaid orders.
 - **An order could name a card that another customer had saved.** It must now belong to the buyer.
 
+## New Storefront
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **Run `--migrate-only`:** Catalog has a new migration for the search. It creates the PostgreSQL extension `pg_trgm`, so the database user needs the right to do that, or an administrator creates the extension first.
+- The storefront has a new look in light and dark. Tokens, components and budgets are in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
+
+### Added
+- **A visitor can fill the basket without an account.** It moves into the account at sign-in. An order still needs an account.
+- Search from every page (Ctrl+K), with suggestions. It understands Latin letters for Georgian words, plural forms and small typing errors.
+- Categories with their own addresses, price filters, sorting, a list view, wishlist, comparison, recently viewed products, and "save for later" and "undo" in the basket.
+- Checkout checks each field in place, reads Georgian phone numbers however they are typed, and keeps the form after a reload.
+- API: `sort` and subcategories in `GET /api/v1/products`, and `GET /api/v1/inventory/products` for the stock of many products.
+- Structured data for products, categories and the shop.
+- `npm run demo`: the whole storefront without a backend. Browser tests run against it.
+
 ## Release Hardening — The Shop in a Real Browser
 
 **Status:** Complete

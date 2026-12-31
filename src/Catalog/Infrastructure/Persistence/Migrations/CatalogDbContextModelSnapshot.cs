@@ -17,7 +17,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222100846_UseSharedEnvelopeTables";
+    public override string LastMigrationId => "20261230215112_AddProductSearchAndNewest";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -28,6 +28,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63)
             .HasAnnotation("WolverineEnabled", "true");
 
+        NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
         modelBuilder.Entity("NetCommerce.Catalog.Domain.Categories.Category", b =>
@@ -91,6 +92,11 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("CategoryId")
                     .HasColumnType("uuid");
 
+                b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasDefaultValueSql("now()");
+
                 b.Property<string>("Description")
                     .IsRequired()
                     .HasMaxLength(5000)
@@ -141,6 +147,8 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("CategoryId");
+
+                b.HasIndex("CreatedAt");
 
                 var index = b.HasIndex("SearchVector");
 

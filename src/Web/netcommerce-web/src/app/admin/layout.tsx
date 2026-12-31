@@ -17,13 +17,24 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const { t } = await getI18n();
+  const links = [
+    { href: '/admin/orders', name: t.admin.orders },
+    { href: '/admin/products', name: t.admin.products },
+    { href: '/admin/categories', name: t.admin.categories },
+  ];
 
   return (
     <>
-      <nav className="masthead__nav rail--full" aria-label={t.admin.title}>
-        <Link href={'/admin/orders' as Route}>{t.admin.orders}</Link>
-        <Link href={'/admin/products' as Route}>{t.admin.products}</Link>
-        <Link href={'/admin/categories' as Route}>{t.admin.categories}</Link>
+      <nav className="border-b border-line-2 bg-subtle" aria-label={t.admin.title}>
+        <ul className="container-page container-account flex gap-6 overflow-x-auto text-sm font-medium scrollbar-none">
+          {links.map(({ href, name }) => (
+            <li key={href}>
+              <Link href={href as Route} className="flex min-h-12 items-center whitespace-nowrap text-fg-2 hover:text-fg">
+                {name}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </nav>
       {children}
     </>

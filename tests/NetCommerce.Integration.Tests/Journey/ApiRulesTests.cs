@@ -31,6 +31,7 @@ public sealed class ApiRulesTests(ShopFixture shop) : IClassFixture<ShopFixture>
         "GET /api/v{version:apiVersion}/categories/{id:guid}",
         "GET /api/v{version:apiVersion}/categories/{id:guid}/children",
         "GET /api/v{version:apiVersion}/inventory/product/{productId:guid}",
+        "GET /api/v{version:apiVersion}/inventory/products",
         "GET /api/v{version:apiVersion}/media/url",
         "GET /api/v{version:apiVersion}/products",
         "GET /api/v{version:apiVersion}/products/slug/{slug}",
@@ -84,6 +85,28 @@ public sealed class ApiRulesTests(ShopFixture shop) : IClassFixture<ShopFixture>
 
         (await SendJsonAsync(other, change, body)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await SendJsonAsync(owner, change, body)).IsSuccessStatusCode.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task OpenStockList_TellsOnlyWhatAShopperNeeds()
+    {
+        using var vendor = shop.SignIn(Guid.NewGuid(), "vendor");
+        var (product, sku) = await AddProductAsync(vendor, "Lamp");
+        using var created = await vendor.PostAsJsonAsync(
+            "/api/v1/inventory", new { productId = product, sku, initialQuantity = 10 }, Ct);
+        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        using var stranger = shop.Anonymous();
+        using var response = await stranger.GetAsync($"/api/v1/inventory/products?id={product}&id={Guid.NewGuid()}", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var line = (await JsonAsync(response)).EnumerateArray().ShouldHaveSingleItem();
+        line.GetProperty("availableQuantity").GetInt32().ShouldBe(10);
+        line.EnumerateObject().Select(p => p.Name)
+            .ShouldBe(["productId", "availableQuantity", "isLowStock"], ignoreOrder: true);
+
+        var tooMany = string.Join('&', Enumerable.Range(0, 101).Select(_ => $"id={Guid.NewGuid()}"));
+        (await stranger.GetAsync($"/api/v1/inventory/products?{tooMany}", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Theory]

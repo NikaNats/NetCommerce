@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 
+import { button } from '@/components/ui/button';
 import { SearchForm } from '@/components/admin/search-form';
 import { Pager } from '@/components/pager';
 import { listProducts } from '@/lib/admin/shop.server';
@@ -28,11 +29,11 @@ export default async function AdminProductsPage({
   const products = await listProducts(search, pageNumber(params.page));
 
   return (
-    <main id="main" className="stack rail">
-      <header className="stack">
-        <h1 className="heading-major">{t.admin.products}</h1>
+    <main id="main" className="container-page container-account page stack">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1>{t.admin.products}</h1>
         <div>
-          <Link className="btn" href={'/admin/products/new' as Route}>
+          <Link className={button()} href={'/admin/products/new' as Route}>
             {t.admin.addProduct}
           </Link>
         </div>
@@ -40,27 +41,29 @@ export default async function AdminProductsPage({
 
       <SearchForm action="/admin/products" search={search} placeholder={t.admin.productSearch} />
 
-      <table className="basket">
+      <div className="table-scroll">
+        <table className="table">
         <thead>
           <tr>
             <th scope="col">{t.admin.product}</th>
             <th scope="col">{t.orders.status}</th>
-            <th scope="col">{t.admin.price}</th>
+            <th scope="col" className="cell-end">{t.admin.price}</th>
           </tr>
         </thead>
         <tbody>
           {products.items.map((product) => (
-            <tr key={product.id} className="basket__row">
+            <tr key={product.id}>
               <th scope="row">
-                <Link href={`/admin/products/${product.id}` as Route}>{product.name}</Link>
-                <span className="basket__sku">{product.sku}</span>
+                <Link className="hover:underline" href={`/admin/products/${product.id}` as Route}>{product.name}</Link>
+                <span className="cell-note">{product.sku}</span>
               </th>
               <td>{t.productStatus[product.status] ?? product.status}</td>
-              <td className="figure">{money(product.price, product.currency)}</td>
+              <td className="cell-end figure">{money(product.price, product.currency)}</td>
             </tr>
           ))}
         </tbody>
-      </table>
+        </table>
+      </div>
 
       <Pager
         pagination={products.pagination}

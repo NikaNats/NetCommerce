@@ -73,6 +73,12 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasIndex("SearchVector")
             .HasMethod("GIN");
 
+        // Used only to sort the catalog by "newest", so the domain does not carry it.
+        builder.Property<DateTime>(ProductSearchExtensions.CreatedAt)
+            .HasDefaultValueSql("now()");
+
+        builder.HasIndex(ProductSearchExtensions.CreatedAt);
+
         // Images owned collection
         builder.OwnsMany(p => p.Images, imageBuilder =>
         {

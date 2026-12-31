@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using NetCommerce.Catalog.Application.Products.DTOs;
 using NetCommerce.Catalog.Application.Products.Mappers;
 using NetCommerce.Catalog.Application.Products.Queries;
+using NetCommerce.Catalog.Application.Products.Search;
 using NetCommerce.Catalog.Domain.Products;
 using NetCommerce.Catalog.Infrastructure.Persistence;
 using NetCommerce.Kernel.Application;
@@ -103,20 +104,11 @@ public static class SearchProductsHandler
         var filtered = db.Products.AsNoTracking()
             .Where(p => query.IncludeUnpublished || p.Status == ProductStatus.Published);
 
-        if (!string.IsNullOrWhiteSpace(query.SearchTerm))
-        {
-            // PostgreSQL compares case-sensitively: "desk" would not find "Walnut Desk".
-#pragma warning disable CA1304, CA1311, CA1862 // Translated to SQL lower(); culture does not apply
-            var term = query.SearchTerm.Trim().ToLower();
-            filtered = filtered.Where(p =>
-                p.Name.ToLower().Contains(term) ||
-                p.Description.ToLower().Contains(term) ||
-                p.Sku.ToLower().Contains(term));
-#pragma warning restore CA1304, CA1311, CA1862
-        }
-
         if (query.CategoryId.HasValue)
-            filtered = filtered.Where(p => p.CategoryId == query.CategoryId.Value);
+        {
+            var categoryIdsInTree = await WithSubcategoriesAsync(query.CategoryId.Value, db, cancellationToken);
+            filtered = filtered.Where(p => categoryIdsInTree.Contains(p.CategoryId));
+        }
 
         if (query.MinPrice.HasValue)
             filtered = filtered.Where(p => p.Price.Amount >= query.MinPrice.Value);
@@ -124,7 +116,15 @@ public static class SearchProductsHandler
         if (query.MaxPrice.HasValue)
             filtered = filtered.Where(p => p.Price.Amount <= query.MaxPrice.Value);
 
-        var totalCount = await filtered.CountAsync(cancellationToken);
+        var words = SearchWords.Expand(query.SearchTerm);
+        var matches = filtered.WhereEveryWordAppears(words);
+        var totalCount = await matches.CountAsync(cancellationToken);
+        if (totalCount == 0 && words.Count > 0)
+        {
+            // Nothing contains the words, so the shopper may have mistyped one.
+            matches = filtered.WhereEveryWordIsSimilar(words);
+            totalCount = await matches.CountAsync(cancellationToken);
+        }
 
         // Guard the skip arithmetic: (page-1)*pageSize overflows int for
         // large page values (page ≈ int.MaxValue via ?page=), producing a
@@ -136,20 +136,43 @@ public static class SearchProductsHandler
                 [], totalCount, pageNumber, pageSize));
         }
 
-        var products = await filtered
-            .OrderBy(p => p.Name)
-            .ThenBy(p => p.Id)
+        var products = await matches
+            .InOrder(query.Sort, query.SearchTerm, words)
             .Skip((int)skip)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 
-        var items = mapper.MapToListItemDto(products);
+        var categoryIds = products.Select(p => p.CategoryId).Distinct().ToList();
+        var categoryNames = await db.Categories
+            .Where(c => categoryIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken);
+
+        var items = mapper.MapToListItemDto(products)
+            .Select(item => item with { CategoryName = categoryNames.GetValueOrDefault(item.CategoryId, string.Empty) })
+            .ToList();
 
         return Result.Success(PagedResult<ProductListItemDto>.Create(
             items,
             totalCount,
             pageNumber,
             pageSize));
+    }
+
+    /// <summary>A category page also lists what is filed under the categories below it.</summary>
+    private static async Task<List<Guid>> WithSubcategoriesAsync(
+        Guid categoryId, CatalogDbContext db, CancellationToken cancellationToken)
+    {
+        var parents = await db.Categories
+            .Where(c => c.ParentCategoryId != null)
+            .Select(c => new { c.Id, c.ParentCategoryId })
+            .ToListAsync(cancellationToken);
+        var childrenOf = parents.ToLookup(c => c.ParentCategoryId, c => c.Id);
+
+        List<Guid> found = [categoryId];
+        for (var at = 0; at < found.Count; at++)
+            found.AddRange(childrenOf[found[at]].Except(found).ToList());
+
+        return found;
     }
 }
 
