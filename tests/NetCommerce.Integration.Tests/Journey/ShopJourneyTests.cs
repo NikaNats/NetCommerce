@@ -482,7 +482,7 @@ public sealed class ShopJourneyTests(ShopFixture shop) : IClassFixture<ShopFixtu
             items = new[] { new { productId = _product, quantity } },
             shippingAddress = address,
             billingAddress = address,
-            paymentMethod = card,
+            paymentMethod = FakeStripe.SavedBy(Guid.Parse(buyer.DefaultRequestHeaders.GetValues("X-Test-User").Single()), card),
             idempotencyKey = key.ToString(),
             expectedTotal,
             couponCode

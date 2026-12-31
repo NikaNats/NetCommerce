@@ -14,6 +14,7 @@ tested by a drill, so do not be afraid to use it.
 | A server | Ubuntu or Debian, 2 processors, 4 GB of memory, 40 GB of disk. Open ports 80, 443 and SSH only |
 | Three names in DNS | For the shop, the API and sign-in, such as `shop.`, `api.` and `auth.example.com`, all pointing to the server |
 | Managed PostgreSQL | Point-in-time recovery on, at least 50 connections. Two empty databases, `netcommerce` and `keycloak`, that belong to the user of the shop |
+| The CA certificate of the database | The service offers it for download, often as `ca-certificate.crt` or a “CA bundle”. Without it the shop does not start: this is how it knows that nobody stands between it and the database |
 | A photo bucket | S3-compatible, public to read |
 | A backup bucket | S3-compatible, private, best at another company |
 | SendGrid, Stripe | A verified sender. Live keys. The Stripe webhook goes to `https://<API_HOST>/api/webhooks/stripe` |
@@ -30,6 +31,7 @@ sudo git clone https://github.com/NikaNats/NetCommerce.git /opt/netcommerce
 cd /opt/netcommerce/infra/server
 sudo ./shop init              # creates .env with fresh secrets
 sudo nano .env                # fill in the empty values
+sudo nano database-ca.crt     # paste the CA certificate of the database
 sudo ./shop update v1.0.0
 sudo ./shop backup
 sudo ./shop schedule          # a backup every night, a check every 5 minutes
@@ -37,6 +39,8 @@ sudo ./shop schedule          # a backup every night, a check every 5 minutes
 
 **Put a copy of `.env` in a password manager.** Backups are encrypted with `BACKUP_PASSWORD`, and nobody can open them
 without it.
+
+`DB_HOST` must be the name that the database service gives, not an IP address, because the certificate is for that name.
 
 If the images on GitHub are private, first run `sudo docker login ghcr.io` with a token that can read packages.
 
@@ -79,7 +83,8 @@ To change a setting, edit `.env` and run `./shop update` with the version that i
 
 ## Bringing the shop back
 
-For a new server: repeat the first install up to `./shop init`, but put your saved `.env` there instead.
+For a new server: repeat the first install up to `./shop init`, but put your saved `.env` there instead, and
+`database-ca.crt` next to it.
 
 - **The database is fine:** run `./shop update` with the version that was running. Nothing else is lost
   except baskets and sign-in sessions.

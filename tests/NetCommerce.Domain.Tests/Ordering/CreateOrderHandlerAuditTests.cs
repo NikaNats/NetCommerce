@@ -171,6 +171,45 @@ public class CreateOrderHandlerAuditTests : IDisposable
         (await _db.Orders.AsNoTracking().CountAsync()).ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(60, 40)]
+    [InlineData(int.MaxValue, 1)]
+    public async Task Checkout_MoreThan99PiecesOfOneProduct_ShouldBeRefused(int first, int second)
+    {
+        List<OrderItemRequest> items = [new(_productId, first)];
+        if (second > 0) items.Add(new(_productId, second));
+
+        var (result, _) = await PlaceAsync(CommandWithItems(items));
+
+        result.Error!.Code.ShouldBe("Order.QuantityTooLarge");
+        (await _db.Orders.AsNoTracking().CountAsync()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Checkout_99PiecesOfOneProduct_ShouldBeAccepted()
+    {
+        var (result, _) = await PlaceAsync(CommandWithItems([new OrderItemRequest(_productId, 99)]));
+
+        result.IsSuccess.ShouldBeTrue(result.Error?.Description);
+    }
+
+    [Fact]
+    public async Task Checkout_WithTooManyUnpaidOrders_ShouldWaitUntilOneIsClosed()
+    {
+        for (var i = 0; i < CreateOrderHandler.MaxUnpaidOrders; i++)
+            (await PlaceAsync(CommandWithItems([new OrderItemRequest(_productId, 1)]))).Result.IsSuccess.ShouldBeTrue();
+
+        var next = CommandWithItems([new OrderItemRequest(_productId, 1)]);
+        (await PlaceAsync(next)).Result.Error!.Code.ShouldBe("Order.TooManyUnpaid");
+        (await PlaceAsync(next with { CustomerId = Guid.NewGuid() })).Result.IsSuccess.ShouldBeTrue();
+
+        (await _db.Orders.FirstAsync(o => o.CustomerId == _customerId)).Cancel("changed my mind");
+        await _db.SaveChangesAsync();
+
+        (await PlaceAsync(next)).Result.IsSuccess.ShouldBeTrue();
+    }
+
     [Fact]
     public async Task Handle_ConflictingExpectedPricesOnDuplicateLines_ShouldReturnConflict()
     {

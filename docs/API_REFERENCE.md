@@ -296,7 +296,7 @@ Update a category.
 |---|---|---|---|
 | `id` | `Guid` | Route | Yes |
 
-**Auth:** VendorOnly
+**Auth:** AdminOnly, because a category belongs to the whole shop
 
 **Response:** `204 No Content`
 
@@ -310,7 +310,7 @@ Delete a category.
 |---|---|---|---|
 | `id` | `Guid` | Route | Yes |
 
-**Auth:** VendorOnly
+**Auth:** AdminOnly, because a category belongs to the whole shop
 
 **Response:** `204 No Content`
 
@@ -418,6 +418,15 @@ Create a new order. Requires an idempotency key to prevent duplicate submissions
 **Response:** `202 Accepted` — Order ID
 
 The `IdempotencyFilter` validates the header is present and is a valid GUID. The key is injected into the `CreateOrderCommand` for duplicate detection.
+
+An order holds stock before it is paid, so it is refused when:
+
+| Code | Status | Reason |
+|---|---|---|
+| `Payment.CardNotSaved` | `422` | `paymentMethod` is not a card that this customer saved through `POST /api/v1/payments/setup-intents` |
+| `Payment.CardCheckUnavailable` | `503` | Stripe did not answer. Try again |
+| `Order.QuantityTooLarge` | `422` | More than 99 pieces of one product |
+| `Order.TooManyUnpaid` | `409` | The customer already has 5 unpaid orders |
 
 ---
 
@@ -583,7 +592,7 @@ Generate a presigned upload URL.
 
 **Auth:** VendorOnly
 
-**Response:** `200 OK` — Presigned URL string
+**Response:** `200 OK` — Presigned URL string. With Azure storage always `422` (`Storage.PresignedUrl.NotSupported`): an Azure link cannot fix the type of the stored file, so use `POST /api/v1/media/upload`.
 
 ---
 

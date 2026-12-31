@@ -90,6 +90,8 @@ public sealed class ApiRulesTests(ShopFixture shop) : IClassFixture<ShopFixture>
     [InlineData("GET", "/api/v1/inventory/low-stock")]
     [InlineData("POST", "/api/v1/inventory/reserve")]
     [InlineData("DELETE", "/api/v1/media?key=products/20260101/photo.png")]
+    [InlineData("PUT", "/api/v1/categories/11111111-1111-1111-1111-111111111111")]
+    [InlineData("DELETE", "/api/v1/categories/11111111-1111-1111-1111-111111111111")]
     public async Task Vendor_CannotUseWhatConcernsTheWholeShop(string method, string path)
     {
         using var vendor = shop.SignIn(Guid.NewGuid(), "vendor");
@@ -128,7 +130,7 @@ public sealed class ApiRulesTests(ShopFixture shop) : IClassFixture<ShopFixture>
         using var buyer = shop.SignIn(Guid.NewGuid(), "customer");
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/orders");
         if (key is not null) request.Headers.Add("X-Idempotency-Key", key);
-        request.Content = JsonContent.Create(OrderBody(Guid.NewGuid(), 40m));
+        request.Content = JsonContent.Create(OrderBody(Guid.NewGuid(), 40m, FakeStripe.GoodCard));
 
         using var response = await buyer.SendAsync(request, Ct);
 
@@ -149,10 +151,11 @@ public sealed class ApiRulesTests(ShopFixture shop) : IClassFixture<ShopFixture>
         var orders = new List<Guid>();
         for (var i = 0; i < 2; i++)
         {
-            using var buyer = shop.SignIn(Guid.NewGuid(), "customer");
+            var buyerId = Guid.NewGuid();
+            using var buyer = shop.SignIn(buyerId, "customer");
             using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/orders");
             request.Headers.Add("X-Idempotency-Key", key);
-            request.Content = JsonContent.Create(OrderBody(product, 45m));
+            request.Content = JsonContent.Create(OrderBody(product, 45m, FakeStripe.SavedBy(buyerId)));
             using var response = await buyer.SendAsync(request, Ct);
             response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
             orders.Add(await IdAsync(response));
@@ -160,6 +163,63 @@ public sealed class ApiRulesTests(ShopFixture shop) : IClassFixture<ShopFixture>
         }
 
         orders[0].ShouldNotBe(orders[1]);
+    }
+
+    // ── Stock cannot be held for nothing ────────────────────────────────────
+
+    [Fact]
+    public async Task CardThatTheBuyerDidNotSave_HoldsNoStock()
+    {
+        var product = await SellAsync();
+        var buyerId = Guid.NewGuid();
+        using var buyer = shop.SignIn(buyerId, "customer");
+
+        foreach (var card in new[] { "pm_made_up", "card", FakeStripe.SavedBy(Guid.NewGuid()) })
+        {
+            using var response = await OrderAsync(buyer, product, card);
+            response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity, card);
+            (await JsonAsync(response)).GetProperty("code").GetString().ShouldBe("Payment.CardNotSaved", card);
+        }
+
+        var orders = await JsonAsync(await buyer.GetAsync("/api/v1/orders", Ct));
+        orders.GetProperty("items").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task OrderWhileStripeIsDown_AsksToTryAgain()
+    {
+        var product = await SellAsync();
+        var buyerId = Guid.NewGuid();
+        using var buyer = shop.SignIn(buyerId, "customer");
+
+        shop.Stripe.Unreachable = true;
+        try
+        {
+            using var response = await OrderAsync(buyer, product, FakeStripe.SavedBy(buyerId));
+            response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        }
+        finally
+        {
+            shop.Stripe.Unreachable = false;
+        }
+    }
+
+    [Fact]
+    public async Task OrdersSentAtTheSameMoment_CannotPassTheLimitOfUnpaidOrders()
+    {
+        var product = await SellAsync();
+        var buyerId = Guid.NewGuid();
+        using var buyer = shop.SignIn(buyerId, "customer");
+
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, 9).Select(_ => OrderAsync(buyer, product, FakeStripe.SavedBy(buyerId))));
+
+        responses.Count(r => r.StatusCode == HttpStatusCode.Created).ShouldBe(5);
+        foreach (var refused in responses.Where(r => r.StatusCode != HttpStatusCode.Created))
+        {
+            refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await JsonAsync(refused)).GetProperty("code").GetString().ShouldBe("Order.TooManyUnpaid");
+        }
     }
 
     /// <summary>
@@ -259,7 +319,25 @@ public sealed class ApiRulesTests(ShopFixture shop) : IClassFixture<ShopFixture>
         return (id, sku);
     }
 
-    private static object OrderBody(Guid product, decimal expectedTotal)
+    private async Task<Guid> SellAsync()
+    {
+        using var vendor = shop.SignIn(Guid.NewGuid(), "vendor");
+        var (product, sku) = await AddProductAsync(vendor, "Lamp");
+        (await vendor.PostAsJsonAsync("/api/v1/inventory", new { productId = product, sku, initialQuantity = 10 }, Ct))
+            .EnsureSuccessStatusCode();
+        (await vendor.PostAsync($"/api/v1/products/{product}/publish", null, Ct)).EnsureSuccessStatusCode();
+        return product;
+    }
+
+    private static async Task<HttpResponseMessage> OrderAsync(HttpClient buyer, Guid product, string card)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/orders");
+        request.Headers.Add("X-Idempotency-Key", Guid.NewGuid().ToString());
+        request.Content = JsonContent.Create(OrderBody(product, 45m, card));
+        return await buyer.SendAsync(request, Ct);
+    }
+
+    private static object OrderBody(Guid product, decimal expectedTotal, string card)
     {
         var address = new
         {
@@ -270,7 +348,7 @@ public sealed class ApiRulesTests(ShopFixture shop) : IClassFixture<ShopFixture>
         {
             customerId = Guid.Empty, customerEmail = "nino@example.com", customerName = "Nino Buyer",
             items = new[] { new { productId = product, quantity = 1 } },
-            shippingAddress = address, billingAddress = address, paymentMethod = FakeStripe.GoodCard, expectedTotal
+            shippingAddress = address, billingAddress = address, paymentMethod = card, expectedTotal
         };
     }
 

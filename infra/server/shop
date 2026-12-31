@@ -21,6 +21,15 @@ setting() { grep -E "^$1=" .env | tail -n1 | cut -d= -f2- || true; }
 
 need_env() { [ -f .env ] || die "there is no .env yet. Run ./shop init"; }
 
+# The containers do not run as root, so they must be allowed to read it.
+has_database_ca() {
+  if ! grep -q 'BEGIN CERTIFICATE' database-ca.crt 2>/dev/null; then
+    say "Save the CA certificate of the database service as $PWD/database-ca.crt first. See docs/SERVER.md"
+    return 1
+  fi
+  chmod a+r database-ca.crt
+}
+
 # Two of these at once would step on each other: cron starts a backup during an update.
 lock() {
   [ -n "${SHOP_LOCKED:-}" ] && return
@@ -100,7 +109,7 @@ cmd__install() {
   current=$(cat .version 2>/dev/null || true)
   export VERSION=$version
   say "Fetching version $version"
-  if ! compose --progress quiet --profile tools pull --quiet --policy missing || ! migrate_database; then
+  if ! has_database_ca || ! compose --progress quiet --profile tools pull --quiet --policy missing || ! migrate_database; then
     # The old version is still running.
     [ -z "$current" ] || git checkout --quiet "v$current"
     die "version $version was not started. The shop still runs ${current:-nothing}"
@@ -162,6 +171,7 @@ keep_days() { local v; v=$(setting BACKUP_KEEP_DAYS); echo "${v:-30}"; }
 cmd_restore() {
   need_env; lock
   local name=${1:-} db tables began=$SECONDS
+  has_database_ca || die "nothing was restored"
   [ -f .version ] || die "name the version first: echo 1.2.0 > .version (the one the backup was made with)"
   [ -n "$name" ] || name=$(tool rclone lsf backup: --dirs-only | tr -d '/\r' | grep -E '^20' | sort | tail -n1)
   [ -n "$name" ] || die "there are no backups"

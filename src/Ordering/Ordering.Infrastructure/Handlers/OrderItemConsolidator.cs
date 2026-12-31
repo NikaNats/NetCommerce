@@ -1,10 +1,14 @@
 using NetCommerce.Kernel.Core.Results;
+using NetCommerce.Ordering.Application.Orders;
 using NetCommerce.Ordering.Application.Orders.Commands;
 
 namespace NetCommerce.Ordering.Infrastructure.Handlers;
 
 internal static class OrderItemConsolidator
 {
+    /// <summary>The most pieces of one product in an order.</summary>
+    public const int MaxQuantity = 99;
+
     /// <summary>
     ///     Merges duplicate product lines, keeping first-seen order. Prices, promotions and
     ///     taxes are keyed by product, so two lines for one product would be priced wrongly.
@@ -28,6 +32,9 @@ internal static class OrderItemConsolidator
             if (item.Quantity <= 0)
                 return Invalid("Quantity must be positive for every order item.");
 
+            if (item.Quantity > MaxQuantity)
+                return TooMany();
+
             var index = merged.FindIndex(m => m.ProductId == item.ProductId);
             if (index < 0)
             {
@@ -44,19 +51,22 @@ internal static class OrderItemConsolidator
                     $"Conflicting expected prices for product {item.ProductId}. Please review your cart."));
             }
 
-            var quantity = (long)existing.Quantity + item.Quantity;
-            if (quantity > int.MaxValue)
-                return Invalid("Quantity is too large.");
+            var quantity = existing.Quantity + item.Quantity;
+            if (quantity > MaxQuantity)
+                return TooMany();
 
             merged[index] = existing with
             {
-                Quantity = (int)quantity,
+                Quantity = quantity,
                 ExpectedPrice = existing.ExpectedPrice ?? item.ExpectedPrice
             };
         }
 
         return merged;
     }
+
+    private static Result<List<OrderItemRequest>> TooMany() =>
+        Result.Failure<List<OrderItemRequest>>(OrderErrors.QuantityTooLarge(MaxQuantity));
 
     private static Result<List<OrderItemRequest>> Invalid(string message) =>
         Result.Failure<List<OrderItemRequest>>(Error.Validation(message));

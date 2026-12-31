@@ -298,6 +298,11 @@ export const en: Messages = {
       'Order.PriceChanged':
         'The price of an item changed. Press “Update” next to it in your basket to see the new price, then place the order.',
       'Order.TotalChanged': 'The total changed. Reload the page to see the new total, then place the order.',
+      'Order.QuantityTooLarge': 'You can order at most 99 pieces of one product. Lower the quantity in your basket.',
+      'Order.TooManyUnpaid':
+        'You have several orders that are not paid yet. Wait a few minutes until they are paid, or cancel one of them, and try again.',
+      'Payment.CardNotSaved': 'This card cannot be used. Enter the card details again.',
+      'Payment.CardCheckUnavailable': 'Card payments do not work right now. Please try again in a few minutes.',
       'Product.NotFound': 'One of the items is no longer sold. Remove it from your basket and try again.',
     },
   },

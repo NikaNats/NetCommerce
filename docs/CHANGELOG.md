@@ -2,6 +2,19 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Security Audit Fixes
+
+**Status:** Complete
+
+### Changed (needs action when upgrading)
+- **The database must prove who it is.** Save the CA certificate of the database service as `infra/server/database-ca.crt` before the update; without it the new version does not start and the old one keeps running. `DB_SSL_MODE` is gone. See [SERVER.md](SERVER.md).
+- **Only an administrator can change or delete a category.** A vendor can still add one.
+- `GET /api/v1/media/upload-url` is refused with Azure storage. Use `POST /api/v1/media/upload`.
+
+### Fixed
+- **Anyone with an account could hold the whole stock without a card.** The card is now checked with Stripe before the order exists, an order has at most 99 pieces of one product, and a customer has at most 5 unpaid orders.
+- **An order could name a card that another customer had saved.** It must now belong to the buyer.
+
 ## Release Hardening — The Shop in a Real Browser
 
 **Status:** Complete

@@ -20,6 +20,7 @@ public sealed class StripePaymentSetupService : IPaymentSetupService
     private readonly ILogger<StripePaymentSetupService> _logger;
     private readonly ResiliencePipeline _pipeline;
     private readonly CustomerService _customerService;
+    private readonly PaymentMethodService _paymentMethodService;
     private readonly SetupIntentService _setupIntentService;
 
     public StripePaymentSetupService(
@@ -28,6 +29,7 @@ public sealed class StripePaymentSetupService : IPaymentSetupService
         ResiliencePipeline pipeline)
     {
         _customerService = new CustomerService(client);
+        _paymentMethodService = new PaymentMethodService(client);
         _setupIntentService = new SetupIntentService(client);
         _logger = logger;
         _pipeline = pipeline;
@@ -73,6 +75,50 @@ public sealed class StripePaymentSetupService : IPaymentSetupService
                 StatusCode: 503));
         }
     }
+
+    public async Task<Result> VerifySavedCardAsync(
+        Guid customerId,
+        string? paymentMethodId,
+        CancellationToken cancellationToken = default)
+    {
+        var id = paymentMethodId?.Trim();
+        if (id is null || !id.StartsWith("pm_", StringComparison.Ordinal))
+            return CardNotSaved();
+
+        try
+        {
+            var card = await _pipeline.ExecuteAsync(
+                async ct => await _paymentMethodService.GetAsync(
+                    id, new PaymentMethodGetOptions { Expand = ["customer"] }, cancellationToken: ct),
+                cancellationToken);
+
+            if (card.Customer?.Metadata?.GetValueOrDefault(CustomerMetadataKey) == customerId.ToString())
+                return Result.Success();
+
+            _logger.LogWarning(
+                "Customer {CustomerId} tried to order with card {PaymentMethodId}, which they did not save",
+                customerId, id);
+            return CardNotSaved();
+        }
+        catch (StripeException ex) when (ex.StripeError?.Code == "resource_missing")
+        {
+            return CardNotSaved();
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Could not check the card of customer {CustomerId}", customerId);
+            return Result.Failure(new Error(
+                "Payment.CardCheckUnavailable",
+                "Card payments are temporarily unavailable. Please try again in a moment.",
+                StatusCode: 503));
+        }
+    }
+
+    /// <summary>The same answer for a missing card and a card of someone else.</summary>
+    private static Result CardNotSaved() => Result.Failure(new Error(
+        "Payment.CardNotSaved",
+        "This card cannot be used. Enter the card again.",
+        StatusCode: 422));
 
     /// <summary>
     ///     One Stripe customer per NetCommerce customer, found by metadata so a
