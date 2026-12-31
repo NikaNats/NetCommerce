@@ -371,7 +371,7 @@ export const en: Messages = {
     review: 'Our team is looking at this order and will be in touch. No action is needed from you.',
     cancelledBecause: (reason) => `Cancelled: ${reason}`,
     cancelledNote:
-      'If you were charged, the money is returned to your card. Banks usually show it within 5-10 business days.',
+      'If you were charged, the money is returned to your card. Banks usually show it within 5–10 business days.',
     paidAt: 'Payment received',
     shippedAt: 'Shipped',
     deliveredAt: 'Delivered',
@@ -385,6 +385,8 @@ export const en: Messages = {
     cancelTitle: 'Changed your mind?',
     cancelFree: 'Your card has not been charged yet, so cancelling is instant and free.',
     cancelRefund: 'This order is already being processed. If you cancel now, any payment taken is refunded in full.',
+    cancelFinal: 'A cancelled order cannot be brought back.',
+    keep: 'Keep order',
     cancelReason: 'Reason (optional)',
     cancelReasonExample: 'Ordered by mistake',
     cancel: 'Cancel order',

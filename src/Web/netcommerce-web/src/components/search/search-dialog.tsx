@@ -284,7 +284,7 @@ function ProductRow({ product, price }: { product: ProductCardData; price: strin
         <ProductImage src={product.imageUrl} alt="" sizes="48px" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[0.9375rem]">{product.name}</span>
+        <span className="line-clamp-2 text-[0.9375rem] leading-snug">{product.name}</span>
         <span className="block truncate text-caption text-fg-3">{product.categoryName}</span>
       </span>
       <span className="shrink-0 text-sm font-medium tabular-nums">{price}</span>

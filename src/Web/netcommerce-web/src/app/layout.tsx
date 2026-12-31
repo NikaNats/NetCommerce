@@ -39,11 +39,23 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = {
-  // The bottom menu reaches into the area around the home indicator of a phone.
-  viewportFit: 'cover',
-  themeColor: '#ffffff',
-};
+/** The bar of a phone's browser takes the colour of the page (--bg in globals.css). */
+const PAGE_COLORS = { light: '#ffffff', dark: '#191919' };
+
+export async function generateViewport(): Promise<Viewport> {
+  const theme = normalizeTheme((await cookies()).get(THEME_COOKIE)?.value);
+  return {
+    // The bottom menu reaches into the area around the home indicator of a phone.
+    viewportFit: 'cover',
+    themeColor:
+      theme === 'system'
+        ? [
+            { media: '(prefers-color-scheme: light)', color: PAGE_COLORS.light },
+            { media: '(prefers-color-scheme: dark)', color: PAGE_COLORS.dark },
+          ]
+        : PAGE_COLORS[theme],
+  };
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // The frame of the page must render even when the session store or the API is down.

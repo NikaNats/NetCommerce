@@ -51,7 +51,8 @@ export function ProductImage({
       loading={eager ? 'eager' : 'lazy'}
       fetchPriority={eager ? 'high' : undefined}
       onError={() => setAttempt(direct ? 'none' : 'original')}
-      className={clsx('object-cover', className)}
+      // The line keeps the edge of a light photo visible on a light page.
+      className={clsx('rounded-[inherit] object-cover outline-1 -outline-offset-1 outline-(--photo-edge)', className)}
     />
   );
 }

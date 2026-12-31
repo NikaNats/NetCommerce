@@ -179,6 +179,11 @@ const routes = [
   ['POST', '!/api/v1/orders', ({ body }) => placeOrder(body)],
   ['GET', '!/api/v1/orders', ({ query }) => paged(orders, Number(query.get('page') ?? 1), 20)],
   ['GET', '!/api/v1/orders/:id', ({ id }) => found(orders.find((order) => order.id === id))],
+  ['DELETE', '!/api/v1/orders/:id', ({ id, query }) => {
+    const order = found(orders.find((o) => o.id === id));
+    Object.assign(order, { status: 6, cancelledAt: new Date().toISOString(), cancellationReason: query.get('reason') });
+    return { id, message: '' };
+  }],
   ['GET', '!/api/admin/shop/orders', ({ query }) => paged(orders, Number(query.get('page') ?? 1), 20)],
   ['GET', '!/api/admin/shop/orders/:id', ({ id }) => ({
     order: found(orders.find((order) => order.id === id)), customerName: CUSTOMER.name, customerEmail: CUSTOMER.email,

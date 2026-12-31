@@ -41,7 +41,14 @@ export function WishlistButton({
       aria-label={labelled ? undefined : t.wishlist.add(name)}
       className={labelled ? button({ variant: 'ghost', className }) : iconButton({ className })}
     >
-      <Heart size={20} strokeWidth={1.75} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
+      <Heart
+        size={20}
+        strokeWidth={1.75}
+        fill="currentColor"
+        fillOpacity={saved ? 1 : 0}
+        className="transition-[fill-opacity] duration-180"
+        aria-hidden="true"
+      />
       {labelled ? (saved ? t.wishlist.saved : t.wishlist.save) : null}
     </button>
   );

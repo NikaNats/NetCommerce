@@ -1,4 +1,4 @@
-import { expect, expectAccessible, signIn, test } from './fixtures';
+import { expect, expectAccessible, placeDemoOrder, signIn, test } from './fixtures';
 
 test('search: suggestions, keyboard, recent words', async ({ page }) => {
   await page.goto('/');
@@ -110,6 +110,22 @@ test('checkout: checks fields where they are, formats the phone, survives a relo
   await expect(page.locator('#shipping-street').filter({ visible: true })).toHaveValue('რუსთაველის გამზირი 1');
 });
 
+test('an order is cancelled in two steps', async ({ page }) => {
+  const order = await placeDemoOrder(page);
+  await signIn(page, order);
+  await page.waitForLoadState('networkidle');
+  // The first one is the <summary>, which only opens the question.
+  await page.getByText('შეკვეთის გაუქმება').first().click();
+  await expect(page.getByLabel(/მიზეზი/)).toBeFocused();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'დატოვება' }).click();
+  await expect(page.getByLabel(/მიზეზი/)).toBeHidden();
+
+  await page.getByText('შეკვეთის გაუქმება').first().click();
+  await page.getByRole('button', { name: 'შეკვეთის გაუქმება' }).click();
+  await expect(page.locator('main')).toContainText('შეკვეთა გაუქმებულია');
+});
+
 test('wishlist and comparison are kept in the browser', async ({ page }) => {
   await page.goto('/products/oak-chair');
   await page.waitForLoadState('networkidle');
@@ -142,4 +158,6 @@ test('language and theme are remembered', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(25, 25, 25)');
+  // The bar of a phone's browser follows.
+  await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#191919');
 });

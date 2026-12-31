@@ -34,7 +34,7 @@ export function SearchButton() {
     >
       <Search className="xl:size-4.5" size={20} strokeWidth={1.75} aria-hidden="true" />
       <span className="sr-only xl:not-sr-only">{t.common.search}</span>
-      <kbd aria-hidden="true" className="ml-auto hidden font-sans text-xs text-fg-3 xl:inline">{keys}</kbd>
+      <kbd aria-hidden="true" className="key ml-auto hidden font-sans xl:inline">{keys}</kbd>
     </a>
   );
 }

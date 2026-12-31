@@ -67,7 +67,7 @@ export function SiteHeader({
                   <li key={category.id}>
                     <Link
                       href={categoryHref(category) as Route}
-                      className="block rounded-md px-3 py-2 text-sm transition-colors hover:bg-hover"
+                      className="block rounded-xs px-3 py-2 text-sm transition-colors hover:bg-hover"
                     >
                       {category.name}
                     </Link>

@@ -24,7 +24,7 @@ export function QuickAdd({ productId, name, onPhoto = false }: { productId: stri
         size: onPhoto ? 'md' : 'sm',
         className: onPhoto
           ? 'absolute right-2 bottom-2 z-1 border-transparent max-md:px-3 md:text-sm hover-none:w-11 hover-none:px-0! hover-device:left-2 ' +
-            'hover-device:opacity-0 hover-device:transition-[opacity,background-color] hover-device:group-hover:opacity-100 ' +
+            'hover-device:opacity-0 hover-device:transition-[opacity,background-color,scale] hover-device:group-hover:opacity-100 ' +
             'hover-device:focus-visible:opacity-100 hover-device:aria-busy:opacity-100'
           : '@max-[14.5rem]:size-9 @max-[14.5rem]:p-0',
       })}

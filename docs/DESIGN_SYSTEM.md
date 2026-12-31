@@ -75,6 +75,17 @@ Check by hand when you change a component:
 - [ ] Nothing sticky covers the focused element.
 - [ ] The page works at 200 % zoom and at 320 px.
 
+## Outside sources
+
+The storefront was checked against the design rules that [ui-skills](https://github.com/ibelick/ui-skills) collects
+(baseline-ui, better-ui, better-layout, better-typography, better-accessibility, better-writing, emil-design-eng and the
+Vercel web interface guidelines). No code of theirs is used. Where they disagree with this document, this document wins:
+Inter and Lucide stay, there are no entrance animations on scroll, no gradients and no serif headings.
+
+From them: controls give way a little when pressed, photos have a faint edge, the browser bar follows the theme, an order
+is cancelled in two steps, a focused field with an error keeps the colour of the error, and what has the focus is never
+under the header or the bottom menu.
+
 ## Performance budget
 
 Measured on 31 December 2026 on the production build with the demo API, on one machine. "Phone" is Chrome
@@ -82,14 +93,14 @@ with a 4 times slower processor and a 1.6 Mbit/s network. The range covers the h
 
 | | Budget | Desktop | Phone |
 | --- | --- | --- | --- |
-| Largest contentful paint | 1.8 s | 0.1 to 0.2 s | 0.8 to 1.0 s |
+| Largest contentful paint | 1.8 s | 0.1 to 0.5 s | 0.8 to 1.4 s |
 | Layout shift | 0.05 | 0 | up to 0.01 |
-| CSS, compressed | 50 KB | 14 KB | 14 KB |
-| JavaScript, compressed | 150 KB | **183 to 204 KB** | **183 to 204 KB** |
+| CSS, compressed | 50 KB | 15 KB | 15 KB |
+| JavaScript, compressed | 150 KB | **184 to 205 KB** | **184 to 205 KB** |
 | Lighthouse, mobile | 95 / 100 / 100 / 100 | | Performance 97 to 98 on the catalog and a product, **about 90** on the home page. Accessibility, best practices and SEO 100 |
 
 - **JavaScript is over the budget.** React and Next.js alone take about 135 KB. The checkout loads more, for the card form.
-- The home page score changes between runs, because Lighthouse sometimes estimates its largest paint at 3.5 s. In a real slowed-down load it is 1.0 s.
+- The home page score changes between runs, because Lighthouse sometimes estimates its largest paint at 3.5 s. In a real slowed-down load it is about 1 s.
 - Any layout shift comes from the Georgian system font being replaced. It is smaller where the system font is Noto Sans Georgian.
 - Interaction to next paint (budget 120 ms) needs real visitors and was not measured.
 
