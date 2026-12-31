@@ -23,8 +23,8 @@ const NO_BREAK_SPACE = '\u00A0';
  * Georgian notation: "1 234,50 ₾". Built from the English parts because browsers may
  * ship without Georgian locale data, and then the server and the browser would disagree.
  */
-function georgianAmount(amount: number, code: string): string {
-  const number = new Intl.NumberFormat('en-US', { style: 'currency', currency: code })
+function georgianAmount(amount: number, code: string, options: Intl.NumberFormatOptions): string {
+  const number = new Intl.NumberFormat('en-US', { ...options, style: 'currency', currency: code })
     .formatToParts(amount)
     .map(({ type, value }) => {
       if (type === 'group') return NO_BREAK_SPACE;
@@ -47,7 +47,11 @@ export function formatMoney(
   amount: number,
   currency: string | null | undefined,
   locale: Locale,
+  /** Leaves out ".00". For prices to look at, not for bills, where the columns must line up. */
+  short = false,
 ): string {
+  const options: Intl.NumberFormatOptions =
+    short && Number.isInteger(amount) ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {};
   if (!Number.isFinite(amount)) {
     return '—';
   }
@@ -59,9 +63,10 @@ export function formatMoney(
   const code = currency.toUpperCase();
 
   try {
-    if (locale === 'ka') return georgianAmount(amount, code);
+    if (locale === 'ka') return georgianAmount(amount, code, options);
 
     return new Intl.NumberFormat('en-US', {
+      ...options,
       style: 'currency',
       currency: code,
     }).format(amount);

@@ -6,11 +6,9 @@
  *   npm run demo   builds the storefront against it and starts both
  */
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 
-import sharp from 'sharp';
-
-import { drawProduct } from './art.mjs';
 import { categories, products } from './catalog.mjs';
 
 const PORT = Number(process.env.DEMO_API_PORT ?? 5099);
@@ -25,7 +23,7 @@ const ROLES = process.env.DEMO_ROLE === 'admin' ? ['customer', 'admin'] : ['cust
 let basket = [];
 const orders = [];
 
-const imageUrl = (product, view) => `${ORIGIN}/images/${product.slug}-${view}.png`;
+const imageUrl = (product, view) => `${ORIGIN}/images/${product.photo}-${view}.webp`;
 const categoryOf = (product) => categories.find(({ id }) => id === product.categoryId);
 
 const listItem = (product) => ({
@@ -143,7 +141,9 @@ const routes = [
   ['GET', '/api/v1/products', ({ query }) => search(query)],
   ['GET', '/api/v1/products/slug/:slug', ({ slug }) => details(found(products.find((p) => p.slug === slug)))],
   ['GET', '/api/v1/products/:id', ({ id }) => details(found(products.find((p) => p.id === id)))],
-  ['GET', '/api/v1/categories/', () => categories],
+  ['GET', '/api/v1/categories/', () => categories.map(({ imageFile, ...category }) => ({
+    ...category, imageUrl: imageFile && `${ORIGIN}/images/${imageFile}`,
+  }))],
   ['GET', '/api/v1/inventory/products', ({ query }) => products.filter((p) => query.getAll('id').includes(p.id)).map(stockOf)],
   ['GET', '/api/v1/inventory/product/:id', ({ id }) => stockOf(found(products.find((p) => p.id === id)))],
   ['GET', '/api/v1/shop', () => ({
@@ -205,15 +205,9 @@ function found(value) {
   return value;
 }
 
-const pictures = new Map();
-function picture(name) {
-  const [, slug, view] = /^(.+)-(\d)\.png$/.exec(name) ?? [];
-  const product = found(products.find((p) => p.slug === slug));
-  if (!pictures.has(name)) {
-    pictures.set(name, sharp(Buffer.from(drawProduct(product.art, Number(view)))).resize(1200, 1200).png().toBuffer());
-  }
-  return pictures.get(name);
-}
+/** Rendered 3D models made for this demo, so nobody else's photos or products are in it. */
+const PHOTOS = new Set([...products.flatMap(({ photo }) => [0, 1, 2].map((view) => `${photo}-${view}.webp`)), 'room.webp']);
+const picture = (name) => readFile(new URL(`photos/${found(PHOTOS.has(name) ? name : undefined)}`, import.meta.url));
 
 async function readBody(request) {
   let text = '';
@@ -228,7 +222,7 @@ createServer(async (request, response) => {
   };
   try {
     if (url.pathname.startsWith('/images/')) {
-      return send(200, await picture(url.pathname.slice('/images/'.length)), 'image/png');
+      return send(200, await picture(url.pathname.slice('/images/'.length)), 'image/webp');
     }
     // The sign-in page: everyone is the demo shopper.
     if (url.pathname.endsWith('/protocol/openid-connect/auth')) {

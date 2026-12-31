@@ -35,6 +35,8 @@ import { getShop } from '@/lib/shop/shop.server';
 type ProductLoader = () => Promise<Product | null>;
 
 const SIMILAR_PRODUCTS = 4;
+/** A description up to this length stands next to the photo in full, and is not repeated below. */
+const SHORT_DESCRIPTION = 260;
 
 export async function productMetadata(load: ProductLoader): Promise<Metadata> {
   const { t } = await getI18n();
@@ -96,7 +98,7 @@ async function CatalogUnavailable() {
 
 async function ProductDetail({ product }: { product: Product }) {
   const i18n = await getI18n();
-  const { t, money, locale } = i18n;
+  const { t, locale } = i18n;
   const published = isPublished(product.status);
   const [stock, shop, categories, sameCategory] = await Promise.all([
     // Best-effort: skipped for unpublished products (stock would contradict the notice), and a
@@ -107,15 +109,24 @@ async function ProductDetail({ product }: { product: Product }) {
     searchCards({ categoryId: product.categoryId, pageSize: SIMILAR_PRODUCTS + 1 }).catch(() => null),
   ]);
   const state = stockState(stock);
-  const similar = (sameCategory?.items ?? []).filter(({ id }) => id !== product.id).slice(0, SIMILAR_PRODUCTS);
   const path = categoryPath(categories, product.categoryId);
+  const parent = path.at(-2);
+  let similar = (sameCategory?.items ?? []).filter(({ id }) => id !== product.id);
+  if (similar.length < SIMILAR_PRODUCTS && parent) {
+    // A small category: the row is filled up from the one above it.
+    const wider = await searchCards({ categoryId: parent.id, pageSize: 2 * SIMILAR_PRODUCTS + 1 }).catch(() => null);
+    const known = new Set([product.id, ...similar.map(({ id }) => id)]);
+    similar = [...similar, ...(wider?.items ?? []).filter(({ id }) => !known.has(id))];
+  }
+  similar = similar.slice(0, SIMILAR_PRODUCTS);
   const main = primaryImage(product.images);
   const photos = [
     ...(main ? [main] : []),
     ...product.images.filter((image) => image !== main).sort((a, b) => a.displayOrder - b.displayOrder),
   ].map(({ url }) => url);
-  const price = money(product.price, product.currency);
-  const summary = product.description.split('\n')[0] ?? '';
+  const price = i18n.price(product.price, product.currency);
+  const isShort = product.description.length <= SHORT_DESCRIPTION;
+  const summary = isShort ? product.description : (product.description.split('\n')[0] ?? '');
 
   return (
     <main id="main" className="container-page container-pdp page pt-5! lg:pt-8!">
@@ -125,15 +136,15 @@ async function ProductDetail({ product }: { product: Product }) {
         steps={[...catalogCrumbs(t.catalog.title, path), { name: product.name, path: productHref(product) ?? '/catalog' }]}
       />
 
-      <div className="mt-5 grid gap-8 lg:mt-8 lg:grid-cols-[58fr_42fr] lg:gap-12 xl:gap-16">
+      <div className="mt-5 grid gap-8 lg:mt-8 lg:grid-cols-[58fr_42fr] lg:grid-rows-[auto_1fr] lg:gap-x-12 lg:gap-y-14 xl:gap-x-16">
         <ProductGallery photos={photos} name={product.name} />
 
-        <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+        <div className="min-w-0 lg:sticky lg:top-24 lg:row-span-2 lg:self-start">
           {product.categoryName ? <p className="text-secondary text-fg-3">{product.categoryName}</p> : null}
           <h1 className="mt-1 text-[clamp(1.625rem,1.4rem+1vw,2.125rem)]!">{product.name}</h1>
           <p className="mt-4 text-2xl font-semibold tabular-nums">{price}</p>
           {shop?.vatRegistered ? <p className="text-caption text-fg-3">{t.common.vatIncluded}</p> : null}
-          {summary ? <p className="mt-4 line-clamp-3 max-w-[60ch] text-fg-2">{summary}</p> : null}
+          {summary ? <p className={`mt-4 max-w-[60ch] text-fg-2 ${isShort ? 'whitespace-pre-line' : 'line-clamp-3'}`}>{summary}</p> : null}
 
           {published ? (
             <>
@@ -154,9 +165,9 @@ async function ProductDetail({ product }: { product: Product }) {
             </p>
           )}
 
-          <div className="mt-3 flex flex-wrap gap-1 max-lg:-ml-4 lg:-ml-4">
-            <WishlistButton productId={product.id} name={product.name} labelled />
-            <CompareButton productId={product.id} />
+          <div className="mt-3 -ml-3 flex flex-wrap gap-x-1">
+            <WishlistButton productId={product.id} name={product.name} labelled className="px-3! text-sm!" />
+            <CompareButton productId={product.id} className="px-3! text-sm!" />
           </div>
 
           <dl className="mt-6 grid gap-5 border-t border-line-2 pt-6">
@@ -176,50 +187,50 @@ async function ProductDetail({ product }: { product: Product }) {
             </Assurance>
           </dl>
         </div>
-      </div>
 
-      <div className="mt-12 max-w-[47.5rem] divide-y divide-line-2 border-y border-line-2 lg:mt-20">
-        {product.description ? (
-          <Fold title={t.product.description} open>
-            <p className="max-w-[70ch] whitespace-pre-line text-fg-2">{product.description}</p>
-          </Fold>
-        ) : null}
-        <Fold title={t.product.details} open={product.attributes.length > 0}>
-          <table className="table">
-            <caption className="sr-only">{t.product.specifications(product.name)}</caption>
-            <tbody>
-              {product.attributes.map((attribute) => (
-                <tr key={attribute.key} className="last:border-0">
+        <div className="min-w-0 divide-y divide-line-2 self-start border-y border-line-2">
+          {isShort ? null : (
+            <Fold title={t.product.description} open>
+              <p className="max-w-[70ch] whitespace-pre-line text-fg-2">{product.description}</p>
+            </Fold>
+          )}
+          <Fold title={t.product.details} open={product.attributes.length > 0}>
+            <table className="table">
+              <caption className="sr-only">{t.product.specifications(product.name)}</caption>
+              <tbody>
+                {product.attributes.map((attribute) => (
+                  <tr key={attribute.key} className="last:border-0">
+                    <th scope="row" className="w-2/5 font-normal! text-fg-3">
+                      {attribute.displayName || attribute.key}
+                    </th>
+                    <td>{attribute.value}</td>
+                  </tr>
+                ))}
+                <tr className="last:border-0">
                   <th scope="row" className="w-2/5 font-normal! text-fg-3">
-                    {attribute.displayName || attribute.key}
+                    {t.product.code}
                   </th>
-                  <td>{attribute.value}</td>
+                  <td className="mono">{product.sku}</td>
                 </tr>
+              </tbody>
+            </table>
+          </Fold>
+          <Fold title={t.product.questions}>
+            <dl className="grid gap-5">
+              {t.product.faq.map(({ question, answer }) => (
+                <div key={question}>
+                  <dt className="font-medium">{question}</dt>
+                  <dd className="mt-1 max-w-[70ch] text-fg-2">{answer}</dd>
+                </div>
               ))}
-              <tr className="last:border-0">
-                <th scope="row" className="w-2/5 font-normal! text-fg-3">
-                  {t.product.code}
-                </th>
-                <td className="mono">{product.sku}</td>
-              </tr>
-            </tbody>
-          </table>
-        </Fold>
-        <Fold title={t.product.questions}>
-          <dl className="grid gap-5">
-            {t.product.faq.map(({ question, answer }) => (
-              <div key={question}>
-                <dt className="font-medium">{question}</dt>
-                <dd className="mt-1 max-w-[70ch] text-fg-2">{answer}</dd>
-              </div>
-            ))}
-          </dl>
-        </Fold>
+            </dl>
+          </Fold>
+        </div>
       </div>
 
       {similar.length > 0 ? (
         <Section title={t.product.similar}>
-          <ProductGrid products={similar} i18n={i18n} />
+          <ProductGrid products={similar} i18n={i18n} className="md:max-lg:[&>li:nth-child(4)]:hidden" />
         </Section>
       ) : null}
       <RecentlyViewed except={product.id} />

@@ -62,7 +62,7 @@ export function SearchDialog({
 }
 
 function SearchPanel({ categories, close }: { categories: readonly MenuCategory[]; close: () => void }) {
-  const { t, money } = useI18n();
+  const { t, price } = useI18n();
   const router = useRouter();
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -221,7 +221,7 @@ function SearchPanel({ categories, close }: { categories: readonly MenuCategory[
                   )}
                 >
                   {choice.kind === 'product' ? (
-                    <ProductRow product={choice.product} price={money(choice.product.price, choice.product.currency)} />
+                    <ProductRow product={choice.product} price={price(choice.product.price, choice.product.currency)} />
                   ) : (
                     <>
                       {choice.kind === 'words' ? (

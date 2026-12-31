@@ -14,7 +14,11 @@ export async function Breadcrumbs({ steps }: { steps: { name: string; path: stri
       <JsonLd data={breadcrumbJsonLd(steps)} />
       <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         {steps.map(({ name, path }, at) => (
-          <li key={path} className="flex min-w-0 items-center gap-1.5">
+          <li
+            key={path}
+            // On a phone the title right below says it, and a long name would take a second line.
+            className={`flex min-w-0 items-center gap-1.5 ${at > 0 && at === steps.length - 1 ? 'max-sm:sr-only' : ''}`}
+          >
             {at > 0 ? <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0" /> : null}
             {at < steps.length - 1 ? (
               <Link href={path as Route} className="touch hover:text-fg hover:underline">

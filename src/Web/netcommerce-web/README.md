@@ -13,6 +13,7 @@ DEMO_ROLE=admin npm run demo # also the shop administration, for looking only
 
 `demo/api.mjs` stands in for the API and Keycloak. "Sign in" signs in at once, the coupon is `DEMO10`,
 and nothing is saved. The payment field does not work, because the demo has no Stripe key.
+The product photos in `demo/photos` are renders of 3D models made for this demo, free of other people's rights.
 
 `npm run test:e2e` runs the browser tests against the demo. Set `CHROME_PATH` to use an installed Chrome.
 

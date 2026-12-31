@@ -4,6 +4,7 @@ export const PORT = Number(process.env.DEMO_PORT ?? 3100);
 
 export const demoEnv = {
   ...process.env,
+  DEMO: '1',
   API_BASE_URL: api,
   KEYCLOAK_BASE_URL: api,
   KEYCLOAK_REALM: 'netcommerce',

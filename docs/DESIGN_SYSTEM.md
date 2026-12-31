@@ -45,7 +45,8 @@ or `container-text` for narrower pages.
 | Toast | `components/ui/toast.tsx` | Announced politely. Inside an open sheet, show the message in the sheet instead |
 | Quantity | `components/ui/quantity.tsx` | |
 | EmptyState | `components/ui/empty-state.tsx` | Picture, one sentence, next step |
-| ProductCard | `components/catalog/product-card.tsx` | One link; the heart and "add" are buttons beside it, not inside it |
+| ProductCard | `components/catalog/product-card.tsx` | One link; the heart and "add" are buttons on the photo, beside the link. With a mouse "add" appears on hover and focus, on a phone it is always there |
+| ProductRow | `components/catalog/product-row.tsx` | Small photo, name, price. For the collection and the recently viewed |
 | Search | `components/search/` | Opens with Ctrl/Cmd+K. Loaded on first use |
 | Cart | `components/cart/` | `CartProvider` holds the state for the button, the drawer and the page |
 | Illustrations | `components/illustrations.tsx` | Line drawings in the text colour, so they follow the theme |
@@ -54,6 +55,8 @@ or `container-text` for narrower pages.
 
 - **The address holds the catalog state.** Filters, sorting and page are query parameters, so Back, reload and a shared link work, and filters work without JavaScript.
 - **The cart of a visitor is a cookie** with ids, quantities and the price seen. The server reads names, prices and stock from the API every time. At sign-in the cart moves into the account.
+- **A price to look at has no ".00"** (`price()`, "420 ₾"). A bill does (`money()`, "420,00 ₾"), so its columns line up: cart, checkout, orders, administration.
+- **A category photo makes the wide part of the home page.** Without one the category is shown with its products only.
 - **Wishlist, comparison, recent products and searches stay in the browser.** The API has no place for them.
 - **No animation, form, query or translation library.** CSS, Server Actions and the typed messages do that work here, and each library would cost JavaScript that the budget below does not have.
 
@@ -74,20 +77,20 @@ Check by hand when you change a component:
 
 ## Performance budget
 
-Measured on 30 December 2026 on the production build with the demo API, on one machine. "Phone" is Chrome
+Measured on 31 December 2026 on the production build with the demo API, on one machine. "Phone" is Chrome
 with a 4 times slower processor and a 1.6 Mbit/s network. The range covers the home page, the catalog and a product page.
 
 | | Budget | Desktop | Phone |
 | --- | --- | --- | --- |
-| Largest contentful paint | 1.8 s | 0.2 to 0.4 s | 0.9 to 1.0 s |
-| Layout shift | 0.05 | 0 | 0.03 to 0.06 |
+| Largest contentful paint | 1.8 s | 0.1 to 0.2 s | 0.8 to 1.0 s |
+| Layout shift | 0.05 | 0 | up to 0.01 |
 | CSS, compressed | 50 KB | 14 KB | 14 KB |
-| JavaScript, compressed | 150 KB | **183 to 203 KB** | **183 to 203 KB** |
-| Lighthouse, mobile | 95 / 100 / 100 / 100 | | Performance 97 to 98 on the catalog and a product, **85 to 99** on the home page. Accessibility, best practices and SEO 100 |
+| JavaScript, compressed | 150 KB | **183 to 204 KB** | **183 to 204 KB** |
+| Lighthouse, mobile | 95 / 100 / 100 / 100 | | Performance 97 to 98 on the catalog and a product, **about 90** on the home page. Accessibility, best practices and SEO 100 |
 
 - **JavaScript is over the budget.** React and Next.js alone take about 135 KB. The checkout loads more, for the card form.
 - The home page score changes between runs, because Lighthouse sometimes estimates its largest paint at 3.5 s. In a real slowed-down load it is 1.0 s.
-- The layout shift comes from the Georgian system font being replaced. It is smaller where the system font is Noto Sans Georgian.
+- Any layout shift comes from the Georgian system font being replaced. It is smaller where the system font is Noto Sans Georgian.
 - Interaction to next paint (budget 120 ms) needs real visitors and was not measured.
 
 To keep it that way: import a dialog with `next/dynamic`, keep pages as Server Components, and keep long

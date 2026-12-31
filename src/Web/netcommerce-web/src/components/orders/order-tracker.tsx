@@ -39,7 +39,6 @@ export interface OrderTimeline {
 export default function OrderTracker({
   orderId,
   initialStatus,
-  orderNumber,
   placedAt,
   timeline,
   cancellationReason,
@@ -52,7 +51,6 @@ export default function OrderTracker({
  * `describeStatus` renders as an explicit "refreshing" rather than a false success.
  */
 initialStatus: OrderStatusName;
-  orderNumber: string;
   placedAt: string;
   /**
    * Milestone timestamps from the OrderResponse projection, in domain order.
@@ -103,6 +101,9 @@ initialStatus: OrderStatusName;
         {presentation.label}
       </p>
 
+      {/* Without the socket the page still refreshes, only slower: nothing for a shopper to act on. */}
+      {connected ? <p className="-mt-4 text-secondary text-fg-3">{t.order.live}</p> : null}
+
       {needsIntervention ? (
         <p className="notice" data-tone="warning" role="status">
           {t.order.review}
@@ -116,14 +117,12 @@ initialStatus: OrderStatusName;
         </p>
       ) : null}
 
-      <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2 md:grid-cols-3">
+      <dl className="grid gap-x-6 gap-y-4 text-sm empty:hidden sm:grid-cols-2 md:grid-cols-3">
         {[
-          { label: t.order.reference, value: <span className="mono break-all">{orderNumber}</span> },
-          { label: t.order.placed, value: date(placedAt) },
+          // The steps above give this date, and a cancelled order has no steps.
+          { label: t.order.placed, value: status === 'Cancelled' || status === 'OnHold' ? date(placedAt) : null },
           { label: t.order.cancelledAt, value: timeline.cancelledAt ? date(timeline.cancelledAt) : null },
           { label: t.order.refundedAt, value: timeline.refundedAt ? date(timeline.refundedAt) : null },
-          // "Connected" means that the socket is open, not that the order moved.
-          { label: t.order.live, value: connected ? t.order.connected : t.order.reconnecting },
         ]
           .filter(({ value }) => value !== null)
           .map(({ label, value }) => (

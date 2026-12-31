@@ -27,7 +27,7 @@ export const ka = {
     homeShort: 'მთავარი',
     account: 'პროფილი',
     language: 'ენა',
-    announcement: 'ნივთის დაბრუნება 14 დღის განმავლობაში შეგიძლიათ',
+    announcement: 'ნივთის დაბრუნება 14 დღეში შეგიძლიათ',
     announcementLink: 'წესი',
   },
 
@@ -39,7 +39,7 @@ export const ka = {
     theme: 'ფერები',
     light: 'ღია',
     dark: 'მუქი',
-    system: 'მოწყობილობის მიხედვით',
+    system: 'ავტომატური',
   },
 
   common: {
@@ -68,6 +68,8 @@ export const ka = {
     unavailable: 'მაღაზია დროებით მიუწვდომელია. გთხოვთ, რამდენიმე წუთში სცადოთ.',
     categories: 'კატეგორიები',
     newArrivals: 'ახალი დამატებული',
+    closeUp: 'ახლოდან',
+    details: 'დეტალურად',
     benefits: 'რატომ ჩვენთან',
     delivery: 'მიწოდება მისამართზე',
     deliveryBody: (countries: string) => `ვაგზავნით აქ: ${countries}. ფასს გადახდამდე ხედავთ.`,
@@ -364,11 +366,8 @@ export const ka = {
     unavailable: 'შეკვეთა ვერ მოიძებნა',
     unavailableBody: 'ასეთი შეკვეთა არ არსებობს ან სხვა ანგარიშს ეკუთვნის.',
     progress: 'მიმდინარეობა',
-    reference: 'ნომერი',
     placed: 'შეკვეთის თარიღი',
-    live: 'ავტომატური განახლება',
-    connected: 'ჩართულია',
-    reconnecting: 'უკავშირდება…',
+    live: 'სტატუსი აქ თავისით ახლდება',
     review: 'თქვენს შეკვეთას ჩვენი გუნდი ამოწმებს და დაგიკავშირდებათ. თქვენგან არაფერია საჭირო.',
     cancelledBecause: (reason: string) => `გაუქმების მიზეზი: ${reason}`,
     cancelledNote:
@@ -379,11 +378,6 @@ export const ka = {
     cancelledAt: 'გაუქმებულია',
     refundedAt: 'თანხა დაბრუნებულია',
     items: 'შეკვეთილი ნივთები',
-    product: 'პროდუქტი',
-    quantity: 'რაოდენობა',
-    unitPrice: 'ერთეულის ფასი',
-    total: (total: string, shipping: string | null) =>
-      `სულ: ${total}${shipping ? ` (მათ შორის მიწოდება ${shipping})` : ''}`,
     tracking: (carrier: string | null, number: string) =>
       `კურიერი: ${carrier ?? 'მითითებული არ არის'}, გზავნილის ნომერი: ${number}`,
     refundedNote: 'შეკვეთის თანხა სრულად დაბრუნებულია. ბანკში ამის ასახვას რამდენიმე დღე სჭირდება.',

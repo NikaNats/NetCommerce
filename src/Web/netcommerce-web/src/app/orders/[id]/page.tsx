@@ -70,13 +70,15 @@ export default async function OrderPage({
       <main id="main" className="container-page container-text page stack gap-8!">
         <ForgetDraft />
         <header>
+          {justPlaced ? (
+            <div className="mb-6 w-44">
+              <ParcelDrawing />
+            </div>
+          ) : null}
           <p className="text-secondary text-fg-3">{t.order.number(order.orderNumber)}</p>
           {justPlaced ? (
             <>
-              <div className="my-4 w-44">
-                <ParcelDrawing />
-              </div>
-              <h1>{t.order.thanks}</h1>
+              <h1 className="mt-1">{t.order.thanks}</h1>
               <p className="mt-3 text-fg-2">{t.order.thanksBody}</p>
             </>
           ) : (
@@ -101,7 +103,6 @@ export default async function OrderPage({
           key={statusName}
           orderId={order.id}
           initialStatus={statusName}
-          orderNumber={order.orderNumber}
           placedAt={order.createdAt}
           timeline={{
             paidAt: order.paidAt ?? null,

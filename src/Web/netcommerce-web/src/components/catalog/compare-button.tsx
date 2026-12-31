@@ -7,7 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { comparison, useRemembered } from '@/lib/client/remembered';
 import { useI18n } from '@/lib/i18n/client';
 
-export function CompareButton({ productId }: { productId: string }) {
+export function CompareButton({ productId, className }: { productId: string; className?: string }) {
   const { t } = useI18n();
   const toast = useToast();
   const ids = useRemembered(comparison) ?? [];
@@ -22,7 +22,7 @@ export function CompareButton({ productId }: { productId: string }) {
   };
 
   return (
-    <button type="button" aria-pressed={added} onClick={toggle} className={button({ variant: 'ghost' })}>
+    <button type="button" aria-pressed={added} onClick={toggle} className={button({ variant: 'ghost', className })}>
       {added ? (
         <Check size={20} strokeWidth={1.75} aria-hidden="true" />
       ) : (

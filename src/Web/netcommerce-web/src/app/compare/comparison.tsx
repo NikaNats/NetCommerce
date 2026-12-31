@@ -16,7 +16,7 @@ import { useI18n } from '@/lib/i18n/client';
 
 /** Up to four products side by side, one line per feature. */
 export function Comparison() {
-  const { t, money } = useI18n();
+  const { t, price } = useI18n();
   const cards = useCards(useRemembered(comparison));
 
   if (!cards) return <GridSkeleton />;
@@ -49,7 +49,7 @@ export function Comparison() {
       if (!features.has(key)) features.set(key, displayName || key);
 
   const rows = [
-    { name: t.catalog.price, values: cards.map((card) => money(card.price, card.currency)) },
+    { name: t.catalog.price, values: cards.map((card) => price(card.price, card.currency)) },
     { name: t.catalog.category, values: cards.map((card) => card.categoryName ?? '—') },
     { name: t.compare.stock, values: cards.map((card) => stockText[card.stock]) },
     ...[...features].map(([key, name]) => ({

@@ -19,7 +19,7 @@ const GRID_SIZES = '(min-width: 1920px) 270px, (min-width: 1280px) 330px, (min-w
  */
 export function ProductCard({
   product,
-  i18n: { t, money },
+  i18n: { t, price },
   layout = 'grid',
   eager = false,
   heading: Heading = 'h3',
@@ -59,20 +59,24 @@ export function ProductCard({
         ) : null}
         {soldOut ? (
           <span className="absolute top-2 left-2">
-            <Badge>{t.product.outOfStock}</Badge>
-          </span>
-        ) : product.stock === 'low-stock' && !list ? (
-          <span className="absolute top-2 left-2">
-            <Badge tone="orange">{t.product.lowStock}</Badge>
+            <Badge tone={list ? 'gray' : 'plain'}>{t.product.outOfStock}</Badge>
           </span>
         ) : null}
         {list ? null : (
-          <WishlistButton productId={product.id} name={product.name} className="absolute top-1 right-1 z-1" />
+          // With a ground of its own: a photo is light in the dark theme too.
+          <span className="absolute top-2 right-2 z-1">
+            <WishlistButton
+              productId={product.id}
+              name={product.name}
+              className="touch size-9! bg-bg hover:bg-muted active:bg-active"
+            />
+          </span>
         )}
+        {list || soldOut ? null : <QuickAdd productId={product.id} name={product.name} onPhoto />}
       </div>
 
-      <div className={clsx('flex min-w-0 flex-1 flex-col', list && 'justify-center md:flex-row md:items-center md:gap-8')}>
-        <div className="min-w-0 flex-1">
+      <div className={clsx('flex min-w-0 flex-col', list && 'justify-center md:flex-row md:items-center md:gap-8')}>
+        <div className={clsx('min-w-0', list && 'md:flex-1')}>
           <Heading className="line-clamp-2 text-product">
             <Link href={product.href as Route} className="after:absolute after:inset-0 after:rounded-lg">
               {product.name}
@@ -80,12 +84,17 @@ export function ProductCard({
           </Heading>
           {product.categoryName ? <p className="mt-0.5 truncate text-caption text-fg-3">{product.categoryName}</p> : null}
         </div>
-        <div className={clsx('mt-1.5 flex min-h-11 items-center justify-between gap-2', list && 'md:mt-0 md:gap-6')}>
-          <p className="text-price">{money(product.price, product.currency)}</p>
-          <span className="relative z-1 flex items-center">
-            {list ? <WishlistButton productId={product.id} name={product.name} /> : null}
-            {soldOut ? null : <QuickAdd productId={product.id} name={product.name} />}
-          </span>
+        <div className={clsx('mt-1.5', list && 'flex min-h-11 items-center justify-between gap-2 md:mt-0 md:gap-6')}>
+          <p className="text-price">{price(product.price, product.currency)}</p>
+          {product.stock === 'low-stock' && !list ? (
+            <p className="mt-0.5 text-caption text-orange">{t.product.lowStock}</p>
+          ) : null}
+          {list ? (
+            <span className="relative z-1 flex items-center">
+              <WishlistButton productId={product.id} name={product.name} />
+              {soldOut ? null : <QuickAdd productId={product.id} name={product.name} />}
+            </span>
+          ) : null}
         </div>
       </div>
     </article>
@@ -100,6 +109,7 @@ export function ProductGrid({
   narrow = false,
   eagerCount = 0,
   heading,
+  className,
 }: {
   products: readonly ProductCardData[];
   i18n: I18n;
@@ -107,6 +117,7 @@ export function ProductGrid({
   narrow?: boolean;
   eagerCount?: number;
   heading?: 'h2' | 'h3';
+  className?: string;
 }) {
   return (
     <ul
@@ -116,6 +127,7 @@ export function ProductGrid({
           : clsx(
               'grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-6 md:gap-y-10',
               narrow ? 'xl:grid-cols-4' : 'lg:grid-cols-4 3xl:grid-cols-5',
+              className,
             )
       }
     >

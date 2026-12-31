@@ -85,7 +85,8 @@ export function SiteHeader({
             <input type="hidden" name="locale" value={other} />
             <button type="submit" className={`${navLink} gap-2`} lang={other}>
               <Languages size={20} strokeWidth={1.75} aria-hidden="true" />
-              {LANGUAGE_NAMES[other]}
+              <span className="sr-only">{LANGUAGE_NAMES[other]}</span>
+              <span aria-hidden="true">{other === 'ka' ? 'ქარ' : 'EN'}</span>
             </button>
           </form>
           <WishlistLink className="max-md:hidden" />

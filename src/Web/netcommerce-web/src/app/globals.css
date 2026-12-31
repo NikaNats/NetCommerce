@@ -212,13 +212,21 @@
 /* -------------------------------------------------------------- typography */
 
 @custom-variant lang-ka (&:lang(ka));
+@custom-variant hover-device (@media (hover: hover));
+@custom-variant hover-none (@media (hover: none));
 
 @utility text-hero {
   font-size: clamp(2.25rem, 1.55rem + 2.9vw, 3.5rem);
   line-height: 1.15;
   font-weight: 700;
-  /* Georgian words are long and do not break: the longest one fills the column. */
+  /*
+   * Georgian words are long and do not break. In a narrow column the longest one fills it, on three
+   * lines; in a wide one the title fits on two.
+   */
   &:lang(ka) { font-size: min(clamp(2.25rem, 1.55rem + 2.9vw, 3.5rem), 7.1cqi); }
+  @container (width >= 34rem) {
+    &:lang(ka) { font-size: min(clamp(2.25rem, 1.55rem + 2.9vw, 3.5rem), 6.5cqi); }
+  }
 }
 @utility text-page {
   font-size: clamp(1.875rem, 1.55rem + 1.35vw, 2.5rem);

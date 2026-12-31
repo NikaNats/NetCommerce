@@ -19,7 +19,8 @@ for (const theme of ['light', 'dark']) {
     for (const path of PUBLIC) {
       await test.step(path, async () => {
         await page.goto(path);
-        await expect(page.locator('main h1')).toHaveCount(1);
+        // While the page is still arriving, its heading is there but hidden.
+        await expect(page.locator('main h1').filter({ visible: true })).toHaveCount(1);
         await expect(page.locator('main [aria-busy="true"], main .skeleton')).toHaveCount(0);
         await expectAccessible(page);
         const width = page.viewportSize()!.width;
@@ -39,7 +40,8 @@ test('account pages are accessible and fit the screen', async ({ page }) => {
   for (const path of ['/checkout', '/basket', '/orders', order, `${order}?placed=1`]) {
     await test.step(path, async () => {
       await page.goto(path);
-      await expect(page.locator('main h1')).toHaveCount(1);
+      // While the page is still arriving, its heading is there but hidden.
+      await expect(page.locator('main h1').filter({ visible: true })).toHaveCount(1);
       await expectAccessible(page);
       const width = page.viewportSize()!.width;
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from 'react';
 
-import { ProductGrid } from '@/components/catalog/product-card';
+import { ProductRow } from '@/components/catalog/product-row';
 import { Section } from '@/components/section';
 import { recentlyViewed, useRemembered } from '@/lib/client/remembered';
 import { useCards } from '@/lib/client/use-cards';
@@ -20,7 +20,13 @@ export function RecentlyViewed({ except }: { except?: string }) {
 
   return (
     <Section title={i18n.t.recentlyViewed.title}>
-      <ProductGrid products={cards} i18n={i18n} />
+      <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map((product) => (
+          <li key={product.id}>
+            <ProductRow product={product} i18n={i18n} />
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }

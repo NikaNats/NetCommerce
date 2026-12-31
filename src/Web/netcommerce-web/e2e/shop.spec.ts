@@ -106,7 +106,8 @@ test('checkout: checks fields where they are, formats the phone, survives a relo
   await expect(page.locator('main')).toContainText('ბარათის ველი ვერ ჩაიტვირთა');
 
   await page.reload();
-  await expect(page.locator('#shipping-street')).toHaveValue('რუსთაველის გამზირი 1');
+  // While the page is still arriving, a hidden copy of the form may be next to the real one.
+  await expect(page.locator('#shipping-street').filter({ visible: true })).toHaveValue('რუსთაველის გამზირი 1');
 });
 
 test('wishlist and comparison are kept in the browser', async ({ page }) => {

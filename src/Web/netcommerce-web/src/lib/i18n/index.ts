@@ -12,7 +12,10 @@ export interface I18n {
   locale: Locale;
   /** The texts of the current language. */
   t: Messages;
+  /** An amount on a bill: "420,00 ₾". */
   money: (amount: number, currency?: string | null) => string;
+  /** A price to look at: "420 ₾". */
+  price: (amount: number, currency?: string | null) => string;
   date: (iso: string) => string;
 }
 
@@ -22,6 +25,7 @@ export function createI18n(locale: Locale): I18n {
     locale,
     t: MESSAGES[locale],
     money: (amount, currency) => formatMoney(amount, currency, locale),
+    price: (amount, currency) => formatMoney(amount, currency, locale, true),
     date: (iso) => formatInstant(iso, locale),
   };
 }

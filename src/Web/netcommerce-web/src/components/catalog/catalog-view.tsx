@@ -207,15 +207,15 @@ function KeptFilters({ filters }: { filters: CatalogFilters }) {
   );
 }
 
-function appliedFilters(category: Category | undefined, filters: CatalogFilters, { t, money }: I18n) {
+function appliedFilters(category: Category | undefined, filters: CatalogFilters, { t, price }: I18n) {
   const applied: { name: string; href: string }[] = [];
   const without = (changes: Partial<CatalogFilters>) => catalogHref(category, { ...filters, page: 1, ...changes });
 
   if (filters.search) applied.push({ name: `“${filters.search}”`, href: without({ search: undefined }) });
   const { minPrice, maxPrice } = filters;
   if (minPrice !== undefined || maxPrice !== undefined) {
-    const from = minPrice === undefined ? null : money(minPrice, PRICE_CURRENCY);
-    const to = maxPrice === undefined ? null : money(maxPrice, PRICE_CURRENCY);
+    const from = minPrice === undefined ? null : price(minPrice, PRICE_CURRENCY);
+    const to = maxPrice === undefined ? null : price(maxPrice, PRICE_CURRENCY);
     applied.push({
       name: from && to ? t.catalog.priceRange(from, to) : from ? t.catalog.priceAtLeast(from) : t.catalog.priceAtMost(to!),
       href: without({ minPrice: undefined, maxPrice: undefined }),

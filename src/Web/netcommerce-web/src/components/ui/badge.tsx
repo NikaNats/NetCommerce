@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 
 const TONES = {
   gray: 'bg-muted text-fg-2',
+  /** On a photo, whose background is the grey of the other one. */
+  plain: 'bg-bg text-fg',
   green: 'bg-green-bg text-green',
   orange: 'bg-orange-bg text-orange',
   red: 'bg-red-bg text-red',

@@ -87,7 +87,9 @@ const CSP = [
   // Stripe.js must load from js.stripe.com (Stripe forbids self-hosting it:
   // PCI scope and fraud signals depend on the official script). It is the
   // ONLY third-party script origin.
-  "script-src 'self' 'unsafe-inline' https://js.stripe.com",
+  // 'unsafe-eval' is for the development server alone: React uses it there to rebuild server
+  // stack traces, and never in production.
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''} https://js.stripe.com`,
   "style-src 'self' 'unsafe-inline'",
   // The card field is a Stripe iframe, so card numbers never touch this app
   // (PCI SAQ A); hooks.stripe.com serves 3-D Secure challenge frames.
@@ -154,6 +156,9 @@ const nextConfig: NextConfig = {
   // routes at build time instead of failing at runtime in production.
 
   typedRoutes: true,
+
+  // The demo is for looking at: no development badge in the corner of the page.
+  ...(process.env.DEMO === '1' ? { devIndicators: false as const } : {}),
 
   experimental: {
     serverActions: {
