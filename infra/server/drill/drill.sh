@@ -61,7 +61,14 @@ mkdir "$DRILL_DIR/ca"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj '/CN=Drill CA' \
   -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign \
   -keyout "$DRILL_DIR/ca/ca.key" -out "$DRILL_DIR/ca/ca.crt" 2>/dev/null
-chmod -R a+rX "$DRILL_DIR/ca" && chmod a+r "$DRILL_DIR/ca/ca.key"
+# The certificate of the database, signed by the same authority. "wrong" is for the check below.
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj '/CN=postgres' \
+  -keyout "$DRILL_DIR/ca/database.key" -out "$DRILL_DIR/ca/database.csr" 2>/dev/null
+openssl x509 -req -in "$DRILL_DIR/ca/database.csr" -CA "$DRILL_DIR/ca/ca.crt" -CAkey "$DRILL_DIR/ca/ca.key" -CAcreateserial \
+  -days 3650 -extfile <(echo subjectAltName=DNS:postgres) -out "$DRILL_DIR/ca/database.crt" 2>/dev/null
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj '/CN=Another CA' \
+  -keyout /dev/null -out "$DRILL_DIR/wrong-ca.crt" 2>/dev/null
+chmod -R a+rX "$DRILL_DIR/ca" && chmod a+r "$DRILL_DIR/ca/"*.key
 chmod a+rx "$DRILL_DIR"
 export CADDY_OPTIONS=$'local_certs\npki {\nca local {\nroot {\ncert /drill/ca.crt\nkey /drill/ca.key\n}\n}\n}'
 SHOP_CURL_OPTIONS="--noproxy drill.test --cacert $DRILL_DIR/ca/ca.crt"
@@ -84,8 +91,17 @@ set_values SHOP_HOST="${hosts[0]}" API_HOST="${hosts[1]}" AUTH_HOST="${hosts[2]}
   STRIPE_SECRET_KEY="sk_live_$(openssl rand -hex 12)" STRIPE_PUBLISHABLE_KEY="pk_live_$(openssl rand -hex 12)" \
   STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 16)" \
   SHOP_LEGAL_NAME=Drill SHOP_IDENTIFICATION_NUMBER=000000000 SHOP_ADDRESS=Tbilisi SHOP_EMAIL=shop@drill.test SHOP_PHONE=+995000000000
-printf 'IMAGE_REPOSITORY=drill\nDB_SSL_MODE=disable\n' >> "$server/infra/server/.env"
+echo IMAGE_REPOSITORY=drill >> "$server/infra/server/.env"
+cp "$DRILL_DIR/ca/ca.crt" "$server/infra/server/database-ca.crt"
 outside_services
+
+step "A database with a certificate of someone else is refused"
+database_answers() { (compose --progress quiet run --rm --quiet-pull -T postgres-tools psql -XAtd netcommerce -c 'select 1') 2>&1 || true; }
+expect "the right certificate" "$(database_answers)" 1
+cp "$DRILL_DIR/wrong-ca.crt" "$server/infra/server/database-ca.crt"
+[[ $(database_answers) == *"certificate verify failed"* ]] || fail "a wrong certificate was accepted"
+echo "ok: the wrong certificate"
+cp "$DRILL_DIR/ca/ca.crt" "$server/infra/server/database-ca.crt"
 
 step "First install"
 shop update v0.0.1
@@ -131,6 +147,7 @@ cp "$server/infra/server/.env" "$DRILL_DIR/password-manager.env"
 for volume in $(docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" | grep -v backup-bucket); do docker volume rm "$volume" >/dev/null; done
 new_server
 cp "$DRILL_DIR/password-manager.env" "$server/infra/server/.env"
+cp "$DRILL_DIR/ca/ca.crt" "$server/infra/server/database-ca.crt"
 git -C "$server" checkout -q v0.0.2
 echo 0.0.2 > "$server/infra/server/.version"
 outside_services

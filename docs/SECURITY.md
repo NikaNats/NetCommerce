@@ -76,8 +76,8 @@ Five authorization policies are configured:
 
 | Policy | Requirement | Usage |
 |---|---|---|
-| `AdminOnly` | `admin` role | Orders, the low-stock list, manual reservations, deleting photos |
-| `VendorOnly` | `admin` or `vendor` role | Products, categories, stock, photo upload. A vendor can change only their own products and their stock; for others the answer is `404` |
+| `AdminOnly` | `admin` role | Orders, changing and deleting categories, the low-stock list, manual reservations, deleting photos |
+| `VendorOnly` | `admin` or `vendor` role | Products, new categories, stock, photo upload. A vendor can change only their own products and their stock; for others the answer is `404` |
 | `CustomerOnly` | `customer` role | Customer-specific operations |
 | `OwnerOnly` | Resource owner match | Users can only access their own resources |
 | `AdminElevated` | `admin` role + `X-Admin-Api-Key` header + recent sign-in | Dangerous admin operations (DLQ, finance, order recovery, erasing a customer's data) |

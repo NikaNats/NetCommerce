@@ -76,7 +76,7 @@ describe('CSP and typography agree', () => {
     // Joining anything but `font.variable` once produced a class that no rule matched.
     const fonts = read('../src/app/fonts.ts');
     expect(fonts).toMatch(/font\.variable/);
-    expect(fonts.match(/variable: '--loaded-/g)).toHaveLength(5);
+    expect(fonts.match(/variable: '--loaded-/g)).toHaveLength(4);
   });
 
   it('keeps the strict posture: no third-party origin added to the CSP', () => {
@@ -90,8 +90,8 @@ describe('CSP and typography agree', () => {
   it('the CSS stacks consume the next/font variables', () => {
     // Without this the self-hosted @font-face is declared but never referenced,
     // which is the same silent failure one layer removed.
-    expect(css).toMatch(/var\(--loaded-display/);
-    expect(css).toMatch(/var\(--loaded-body/);
+    expect(css).toMatch(/var\(--loaded-latin/);
+    expect(css).toMatch(/var\(--loaded-georgian/);
     expect(css).toMatch(/var\(--loaded-mono/);
   });
 
@@ -100,7 +100,7 @@ describe('CSP and typography agree', () => {
     // became the same name, :root would win on <html> and the generated
     // font-face bindings would be overridden.
     const rootBlock = css.slice(css.indexOf(':root'), css.indexOf('}', css.indexOf(':root')));
-    expect(rootBlock).not.toMatch(/--loaded-(display|body|mono)\s*:/);
+    expect(rootBlock).not.toMatch(/--loaded-(latin|georgian|mono)\s*:/);
   });
 });
 
@@ -109,7 +109,7 @@ describe('CSP and typography agree', () => {
  * ------------------------------------------------------------------ */
 
 describe('the add-to-basket returnTo resolves to a real route', () => {
-  const action = read('../src/app/products/actions.ts');
+  const action = read('../src/app/basket/actions.ts');
 
   it('never builds a bare /products/<id> URL', () => {
     // /products/[slug] wins for a bare segment, so a UUID there looks up a slug,

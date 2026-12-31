@@ -7,6 +7,7 @@ using NetCommerce.Kernel.AspNetCore;
 using NetCommerce.Ordering.Application.Orders.Commands;
 using NetCommerce.Ordering.Application.Orders.Queries;
 using NetCommerce.Domain.Shared;
+using NetCommerce.Payments.Application.Gateways;
 using NetCommerce.Kernel.Core.Results;
 using Wolverine;
 
@@ -30,6 +31,7 @@ public class OrderEndpoints : IEndpointGroup
             .Produces(StatusCodes.Status201Created)
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .Produces<ValidationProblemDetails>(StatusCodes.Status422UnprocessableEntity)
+            .Produces<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)
             .AddEndpointFilter<IdempotencyFilter>()
             .RequireAuthorization("CustomerOnly");
 
@@ -54,6 +56,7 @@ public class OrderEndpoints : IEndpointGroup
     private static async Task<IResult> CreateOrder(
         CreateOrderCommand command,
         IMessageBus bus,
+        IPaymentSetupService cards,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
@@ -79,6 +82,10 @@ public class OrderEndpoints : IEndpointGroup
                 ?? command.ShippingAddress?.RecipientName
                 ?? string.Empty
         };
+
+        // Before the order exists: an order holds stock, so it must come with a card that can pay.
+        var card = await cards.VerifySavedCardAsync(customerId, command.PaymentMethod, cancellationToken);
+        if (!card.IsSuccess) return card.ToApiResult();
 
         var result = await bus.InvokeAsync<Result<Guid>>(command, cancellationToken);
 

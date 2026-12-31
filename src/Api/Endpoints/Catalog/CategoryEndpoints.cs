@@ -64,6 +64,7 @@ public class CategoryEndpoints : IEndpointGroup
             .Produces<ValidationProblemDetails>(StatusCodes.Status422UnprocessableEntity)
             .RequireAuthorization("VendorOnly");
 
+        // A category belongs to the whole shop, and other vendors have products in it.
         // PUT /api/v{version:apiVersion}/categories/{id} - Update a category
         group.MapPut("/{id:guid}", Update)
             .WithName("UpdateCategory")
@@ -72,7 +73,7 @@ public class CategoryEndpoints : IEndpointGroup
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
-            .RequireAuthorization("VendorOnly");
+            .RequireAuthorization("AdminOnly");
 
         // DELETE /api/v{version:apiVersion}/categories/{id} - Delete a category
         group.MapDelete("/{id:guid}", Delete)
@@ -82,7 +83,7 @@ public class CategoryEndpoints : IEndpointGroup
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
             .Produces<ProblemDetails>(StatusCodes.Status409Conflict)
-            .RequireAuthorization("VendorOnly");
+            .RequireAuthorization("AdminOnly");
     }
 
     private static async Task<IResult> GetAll(

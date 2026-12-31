@@ -25,6 +25,11 @@ public static class CreateOrderHandler
 {
     private const int MaxPaymentMethodLength = 255;
 
+    /// <summary>
+    ///     An unpaid order holds stock for free, so one customer can have only a few at a time.
+    /// </summary>
+    public const int MaxUnpaidOrders = 5;
+
     public static async Task<CreateOrderContext> LoadAsync(
         CreateOrderCommand command,
         OrderingDbContext db,
@@ -151,6 +156,14 @@ public static class CreateOrderHandler
                 expectedTotal, order.TotalAmount.Amount, order.TotalAmount.Currency));
         }
 
+        if (await HasTooManyUnpaidOrdersAsync(command.CustomerId, db, cancellationToken))
+        {
+            // The order that reached the limit may be this one, sent twice at the same moment.
+            return await FindExistingOrderIdAsync(command, db, cancellationToken) is { } sameOrderId
+                ? sameOrderId
+                : Result.Failure<Guid>(OrderErrors.TooManyUnpaid(MaxUnpaidOrders));
+        }
+
         try
         {
             // Save now, not in the pipeline's later SaveChanges, so that a
@@ -177,6 +190,30 @@ public static class CreateOrderHandler
             order.Id, command.CustomerId, order.TotalAmount, command.IdempotencyKey);
 
         return order.Id;
+    }
+
+    private static async Task<bool> HasTooManyUnpaidOrdersAsync(
+        Guid customerId,
+        OrderingDbContext db,
+        CancellationToken cancellationToken)
+    {
+        // Held until the pipeline commits, so that orders sent at the same moment are counted
+        // one after another.
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({"unpaid-orders:" + customerId}, 0))", cancellationToken);
+        }
+
+        var unpaid = await db.Orders
+            .AsNoTracking()
+            .CountAsync(o => o.CustomerId == customerId
+                && (o.Status == OrderStatus.Submitted
+                    || o.Status == OrderStatus.AwaitingValidation
+                    || o.Status == OrderStatus.StockConfirmed)
+                && !o.IsShadowOrder, cancellationToken);
+
+        return unpaid >= MaxUnpaidOrders;
     }
 
     /// <summary>

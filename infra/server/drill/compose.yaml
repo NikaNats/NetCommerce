@@ -5,7 +5,15 @@ services:
     image: postgres:18-alpine
     environment: {POSTGRES_USER: '${DB_USER}', POSTGRES_PASSWORD: '${DB_PASSWORD}', POSTGRES_DB: netcommerce}
     # What a small managed database allows.
-    command: [postgres, -c, max_connections=50]
+    # The key must belong to the database user, and a mounted file does not.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        cp /drill/database.* /tmp/ && chown postgres /tmp/database.* && chmod 600 /tmp/database.key
+        exec docker-entrypoint.sh postgres -c max_connections=50 \
+          -c ssl=on -c ssl_cert_file=/tmp/database.crt -c ssl_key_file=/tmp/database.key
+    volumes: ['${DRILL_DIR:?}/ca:/drill:ro']
     networks: [edge]
     healthcheck: {test: ['CMD', pg_isready, -d, netcommerce], interval: 2s, retries: 30}
 

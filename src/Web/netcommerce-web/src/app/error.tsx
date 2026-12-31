@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
+
+import { Button, button } from '@/components/ui/button';
 import { useI18n } from '@/lib/i18n/client';
 
 /**
@@ -33,26 +35,20 @@ export default function ErrorBoundary({
   }, [error]);
 
   return (
-    <main id="main" className="stack rail">
-      <section className="panel stack" role="alert" aria-labelledby="err-heading">
-        <h1 id="err-heading" className="heading-major">
+    <main id="main" className="container-page page">
+      <section className="mx-auto grid max-w-md gap-4 py-10 md:py-16" role="alert" aria-labelledby="err-heading">
+        <h1 id="err-heading" className="text-h3!">
           {t.errorPage.title}
         </h1>
-        <p style={{ margin: 0 }}>
-          {t.errorPage.body}
-        </p>
-
+        <p className="text-fg-2">{t.errorPage.body}</p>
         {error.digest ? (
-          <p className="figure" style={{ margin: 0 }}>
-            {t.errorPage.reference}: <span className="figure">{error.digest}</span>
+          <p className="text-caption text-fg-3">
+            {t.errorPage.reference}: <span className="mono">{error.digest}</span>
           </p>
         ) : null}
-
-        <div className="row">
-          <button className="btn" type="button" onClick={() => retry()}>
-            {t.common.tryAgain}
-          </button>
-          <a className="btn btn--ghost" href="/">
+        <div className="row mt-2">
+          <Button onClick={() => retry()}>{t.common.tryAgain}</Button>
+          <a className={button({ variant: 'secondary' })} href="/">
             {t.common.toHome}
           </a>
         </div>

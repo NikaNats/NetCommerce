@@ -3,6 +3,9 @@
 #
 # Outside this file: PostgreSQL (a managed service) and the photo bucket (any S3 service).
 # Values come from .env; a required one that is empty stops the start and names itself.
+#
+# Every connection to the database checks that it really is the database: its certificate must be
+# signed by database-ca.crt and carry the name DB_HOST. The three clients spell that differently.
 name: netcommerce
 
 x-defaults: &defaults
@@ -13,11 +16,20 @@ x-defaults: &defaults
     driver: json-file
     options: {max-size: 10m, max-file: '5'}
 
+x-database-ca: &database-ca
+  type: bind
+  source: ./database-ca.crt
+  target: /run/database-ca.crt
+  read_only: true
+  # A missing file must stop the start, not become an empty folder.
+  bind: {create_host_path: false}
+
 x-api: &api
   <<: *defaults
   image: ${IMAGE_REPOSITORY:-ghcr.io/nikanats}/netcommerce-api:${VERSION:?run ./shop}
   read_only: true
   tmpfs: [/tmp]
+  volumes: [*database-ca]
   networks: [edge, data]
   env_file:
     # Anything not listed below, such as coupons. Optional.
@@ -30,7 +42,7 @@ x-api: &api
     ForwardedHeaders__KnownNetworks__0: 172.16.0.0/12
     ForwardedHeaders__KnownNetworks__1: 192.168.0.0/16
     ForwardedHeaders__ForwardLimit: '1'
-    ConnectionStrings__DefaultConnection: Host=${DB_HOST:?};Port=${DB_PORT:-5432};Database=${DB_NAME:-netcommerce};Username=${DB_USER:?};Password=${DB_PASSWORD:?};SSL Mode=${DB_SSL_MODE:-require}
+    ConnectionStrings__DefaultConnection: Host=${DB_HOST:?};Port=${DB_PORT:-5432};Database=${DB_NAME:-netcommerce};Username=${DB_USER:?};Password=${DB_PASSWORD:?};SSL Mode=VerifyFull;Root Certificate=/run/database-ca.crt
     ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?}
     Storage__Endpoint: ${STORAGE_ENDPOINT:?}
     Storage__AccessKey: ${STORAGE_ACCESS_KEY:?}
@@ -142,7 +154,7 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://${DB_HOST:?}:${DB_PORT:-5432}/${KEYCLOAK_DB_NAME:-keycloak}?sslmode=${DB_SSL_MODE:-require}
+      KC_DB_URL: jdbc:postgresql://${DB_HOST:?}:${DB_PORT:-5432}/${KEYCLOAK_DB_NAME:-keycloak}?sslmode=verify-full&sslrootcert=/run/database-ca.crt
       KC_DB_USERNAME: ${DB_USER:?}
       KC_DB_PASSWORD: ${DB_PASSWORD:?}
       KC_DB_POOL_INITIAL_SIZE: '1'
@@ -165,6 +177,7 @@ services:
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:?}
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
+      - *database-ca
     healthcheck:
       # The image has no curl.
       test: ['CMD-SHELL', 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3 && grep -q "200 OK" <&3']
@@ -199,9 +212,10 @@ services:
       PGPORT: ${DB_PORT:-5432}
       PGUSER: ${DB_USER:?}
       PGPASSWORD: ${DB_PASSWORD:?}
-      PGSSLMODE: ${DB_SSL_MODE:-require}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /run/database-ca.crt
     networks: [edge]
-    volumes: [backup-staging:/backup]
+    volumes: [backup-staging:/backup, *database-ca]
 
   rclone:
     <<: *defaults

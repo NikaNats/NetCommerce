@@ -190,6 +190,7 @@ If the new version does not answer within four minutes, `update` starts the old 
 |---|---|
 | Set up my computer in detail | [Getting Started](docs/GETTING_STARTED.md) |
 | Understand the design | [Architecture](docs/ARCHITECTURE.md), [Diagrams](docs/ARCHITECTURE_DIAGRAMS.md), [Domain Model](docs/DOMAIN_MODEL.md), [Decisions](docs/adr/README.md) |
+| Change how the shop looks | [Design System](docs/DESIGN_SYSTEM.md) |
 | Follow messages and stock | [Messaging Patterns](docs/MESSAGING_PATTERNS.md), [Inventory Patterns](docs/INVENTORY_PATTERNS.md) |
 | Call the API | [API Reference](docs/API_REFERENCE.md), [Webhook Reference](docs/WEBHOOK_REFERENCE.md) |
 | Run the shop | [One server](docs/SERVER.md), [Production Runbook](docs/PRODUCTION_RUNBOOK.md), [Operations](docs/OPERATIONS.md) |

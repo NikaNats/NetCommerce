@@ -1,5 +1,6 @@
 .env
 api.env
+database-ca.crt
 .version
 .version.previous
 .last-backup

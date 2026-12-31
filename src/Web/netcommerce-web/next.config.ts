@@ -27,6 +27,8 @@ function readStorageOrigin(): string {
   return `http://${raw.replace(/^\/+/, '')}`;
 }
 
+const STORAGE_URL = readStorageOrigin() ? new URL(readStorageOrigin()) : null;
+
 /**
  * The API origin, for the CSP `connect-src` allowlist.
  *
@@ -85,7 +87,9 @@ const CSP = [
   // Stripe.js must load from js.stripe.com (Stripe forbids self-hosting it:
   // PCI scope and fraud signals depend on the official script). It is the
   // ONLY third-party script origin.
-  "script-src 'self' 'unsafe-inline' https://js.stripe.com",
+  // 'unsafe-eval' is for the development server alone: React uses it there to rebuild server
+  // stack traces, and never in production.
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''} https://js.stripe.com`,
   "style-src 'self' 'unsafe-inline'",
   // The card field is a Stripe iframe, so card numbers never touch this app
   // (PCI SAQ A); hooks.stripe.com serves 3-D Secure challenge frames.
@@ -153,6 +157,9 @@ const nextConfig: NextConfig = {
 
   typedRoutes: true,
 
+  // The demo is for looking at: no development badge in the corner of the page.
+  ...(process.env.DEMO === '1' ? { devIndicators: false as const } : {}),
+
   experimental: {
     serverActions: {
       // Product photos are uploaded through a Server Action. The API accepts images
@@ -197,10 +204,25 @@ const nextConfig: NextConfig = {
   },
 
   images: {
-    remotePatterns: [
-      { protocol: 'http', hostname: 'localhost' },
-      { protocol: 'https', hostname: '*.blob.core.windows.net' },
-    ],
+    // Photos are resized and sent as AVIF or WebP. Only the shop's own storage is allowed,
+    // because the optimizer would otherwise fetch any address for anyone.
+    remotePatterns: STORAGE_URL ? [new URL('/**', STORAGE_URL)] : [],
+    // Local storage (MinIO, the demo catalog) has a private address.
+    dangerouslyAllowLocalIP: STORAGE_URL?.hostname === 'localhost',
+    formats: ['image/avif', 'image/webp'],
+    // The widths the layout really uses: 2 to 5 cards in a row, the gallery, the enlarged photo.
+    deviceSizes: [640, 828, 1080, 1440, 2048],
+    imageSizes: [96, 160, 256, 384],
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+    // The cache of the production container lives in memory.
+    maximumDiskCacheSize: 100_000_000,
+  },
+
+  // ProductImage sends photos from any other place directly, without the optimizer.
+  env: { OPTIMIZED_IMAGE_ORIGIN: STORAGE_URL?.origin ?? '' },
+
+  turbopack: {
+    rules: { '*.css': { loaders: ['@tailwindcss/turbopack'] } },
   },
 };
 

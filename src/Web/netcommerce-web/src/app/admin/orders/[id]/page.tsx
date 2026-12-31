@@ -47,27 +47,29 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     (refundable.length > 0 || found.refundableShipping > 0);
 
   return (
-    <main id="main" className="stack rail">
+    <main id="main" className="container-page container-account page stack">
       <header className="stack">
-        <h1 className="heading-major">{order.orderNumber}</h1>
+        <h1>{order.orderNumber}</h1>
         <p>{t.admin.placed(date(order.createdAt))}</p>
-        <StatusPill status={status} />
+        <p>
+          <StatusPill status={status} />
+        </p>
         {order.cancellationReason ? <p>{t.order.cancelledBecause(order.cancellationReason)}</p> : null}
       </header>
 
       <section aria-labelledby="customer-heading">
-        <h2 id="customer-heading" className="heading-minor">
+        <h2 id="customer-heading" className="text-h4">
           {t.admin.sendTo}
         </h2>
-        <address>
+        <address className="not-italic">
           {address.recipientName}
           <br />
           {address.street}
           <br />
-          {address.city}, {address.state} {address.postalCode}, {address.country}
+          {[address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}
           <br />
           {address.phoneNumber}
-          <br />
+          {address.phoneNumber ? <br /> : null}
           {found.customerEmail}
         </address>
         {found.notes ? <p>{t.admin.note(found.notes)}</p> : null}
@@ -80,7 +82,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
       {status === 'Paid' ? (
         <section className="panel" aria-labelledby="ship-heading">
-          <h2 id="ship-heading" className="heading-minor">
+          <h2 id="ship-heading" className="text-h4">
             {t.admin.ship}
           </h2>
           <ActionForm action={shipOrderAction} submit={t.admin.markShipped} hidden={{ id }}>
@@ -96,7 +98,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
       {isCancellable(status) ? (
         <section className="panel" aria-labelledby="cancel-heading">
-          <h2 id="cancel-heading" className="heading-minor">
+          <h2 id="cancel-heading" className="text-h4">
             {t.order.cancelSection}
           </h2>
           <p>{t.admin.cancelNote}</p>
@@ -108,7 +110,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
       {found.refunds.length > 0 ? (
         <section aria-labelledby="refunds-heading">
-          <h2 id="refunds-heading" className="heading-minor">
+          <h2 id="refunds-heading" className="text-h4">
             {t.admin.partRefunds}
           </h2>
           <ul>
@@ -117,7 +119,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
                 {date(refund.createdAt)}: {money(refund.amount, order.currency)},{' '}
                 {t.admin.partRefundStatus[refund.status] ?? refund.status}. {refund.reason}
                 {refund.failureReason ? (
-                  <p className="addtocart__error">{refund.failureReason}</p>
+                  <p className="field-error">{refund.failureReason}</p>
                 ) : null}
               </li>
             ))}
@@ -127,7 +129,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
       {canRefundPart ? (
         <section className="panel" aria-labelledby="part-refund-heading">
-          <h2 id="part-refund-heading" className="heading-minor">
+          <h2 id="part-refund-heading" className="text-h4">
             {t.admin.partRefund}
           </h2>
           <p>{t.admin.partRefundNote}</p>
@@ -150,13 +152,13 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
               />
             ))}
             {found.refundableShipping > 0 ? (
-              <label>
+              <label className="row flex-nowrap!">
                 <input type="checkbox" name="includeShipping" />{' '}
                 {t.admin.refundShipping(money(found.refundableShipping, order.currency))}
               </label>
             ) : null}
             <Field label={t.admin.reason} name="reason" required maxLength={500} />
-            <label>
+            <label className="row flex-nowrap!">
               <input type="checkbox" name="restock" /> {t.admin.restock}
             </label>
           </ActionForm>
@@ -165,13 +167,13 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
       {isSent && !order.refundedAt ? (
         <section className="panel" aria-labelledby="refund-heading">
-          <h2 id="refund-heading" className="heading-minor">
+          <h2 id="refund-heading" className="text-h4">
             {t.admin.refund}
           </h2>
           <p>{t.admin.refundNote}</p>
           <ActionForm action={refundOrderAction} submit={t.admin.refundFull} hidden={{ id }}>
             <Field label={t.admin.reason} name="reason" required maxLength={500} />
-            <label>
+            <label className="row flex-nowrap!">
               <input type="checkbox" name="restock" /> {t.admin.restock}
             </label>
           </ActionForm>

@@ -35,6 +35,30 @@ public static class GetStockByProductIdHandler
 }
 
 /// <summary>
+///     Wolverine handler for GetStockByProductIdsQuery.
+/// </summary>
+[WolverineHandler]
+[NonTransactional]
+public static class GetStockByProductIdsHandler
+{
+    public static async Task<Result<IReadOnlyList<StockDto>>> HandleAsync(
+        GetStockByProductIdsQuery query,
+        InventoryDbContext db,
+        IStockMapper mapper,
+        CancellationToken cancellationToken)
+    {
+        var productIds = query.ProductIds;
+        var stocks = await db.Stocks
+            .AsNoTracking()
+            .IncludeOpenReservations()
+            .Where(s => productIds.Contains(s.ProductId))
+            .ToListAsync(cancellationToken);
+
+        return Result.Success(mapper.MapToDto(stocks));
+    }
+}
+
+/// <summary>
 ///     Wolverine handler for GetLowStockItemsQuery.
 /// </summary>
 [WolverineHandler]

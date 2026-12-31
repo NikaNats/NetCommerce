@@ -39,6 +39,13 @@ public sealed class ProductMapper : IProductMapper
 
     public ProductListItemDto MapToListItemDto(Product product)
     {
+        var images = product.Images
+            .OrderByDescending(i => i.IsPrimary)
+            .ThenBy(i => i.DisplayOrder)
+            .Take(2)
+            .Select(i => _cdnUrlGenerator.GenerateUrl(i.ImageKey))
+            .ToList();
+
         return new ProductListItemDto
         {
             Id = product.Id,
@@ -46,10 +53,9 @@ public sealed class ProductMapper : IProductMapper
             Sku = product.Sku,
             Price = product.Price.Amount,
             Currency = product.Price.Currency,
-            PrimaryImageUrl = product.Images
-                .Where(i => i.IsPrimary)
-                .Select(i => _cdnUrlGenerator.GenerateUrl(i.ImageKey))
-                .FirstOrDefault(),
+            PrimaryImageUrl = images.ElementAtOrDefault(0),
+            SecondaryImageUrl = images.ElementAtOrDefault(1),
+            CategoryId = product.CategoryId,
             Status = product.Status.ToString(),
             Slug = product.Slug
         };

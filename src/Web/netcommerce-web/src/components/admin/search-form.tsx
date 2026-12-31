@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { button } from '@/components/ui/button';
 import { getI18n } from '@/lib/i18n/server';
 
 /** GET search, so a filtered list can be bookmarked and works without JavaScript. */
@@ -16,20 +17,13 @@ export async function SearchForm({
   const { t } = await getI18n();
 
   return (
-    <form className="searchbar" method="get" action={action} role="search">
-      <label className="field-label" htmlFor="admin-search">
-        {t.common.search}
+    <form className="toolbar" method="get" action={action} role="search">
+      <label className="field">
+        <span className="field-label">{t.common.search}</span>
+        <input type="search" name="q" defaultValue={search ?? ''} placeholder={placeholder} />
       </label>
-      <input
-        id="admin-search"
-        className="searchbar__input"
-        type="search"
-        name="q"
-        defaultValue={search ?? ''}
-        placeholder={placeholder}
-      />
       {children}
-      <button className="btn" type="submit">
+      <button className={button({ size: 'lg' })} type="submit">
         {t.common.search}
       </button>
     </form>

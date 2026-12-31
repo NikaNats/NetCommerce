@@ -24,6 +24,12 @@ public static class OrderErrors
     public static Error ShippingUnavailable(string? reason) =>
         new("Order.ShippingUnavailable", reason ?? "Shipping could not be quoted for this order.", 422);
 
+    public static Error QuantityTooLarge(int max) =>
+        new("Order.QuantityTooLarge", $"An order can have at most {max} pieces of one product.", 422);
+
+    public static Error TooManyUnpaid(int max) =>
+        new("Order.TooManyUnpaid", $"You already have {max} orders waiting for payment.", 409);
+
     public static Error PriceChanged(string product, decimal expected, decimal actual, string currency) =>
         new("Order.PriceChanged",
             FormattableString.Invariant(

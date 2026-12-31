@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import { button } from '@/components/ui/button';
 import { safeReturnTo } from '@/lib/auth/return-to';
 import { getI18n } from '@/lib/i18n/server';
 import { firstParam, type SearchParams } from '@/lib/navigation/search-params';
@@ -22,11 +23,11 @@ export default async function SecondFactorPage({
   const returnTo = safeReturnTo(firstParam((await searchParams).returnTo) ?? null) ?? '/admin/orders';
 
   return (
-    <main id="main" className="stack rail">
-      <h1 className="heading-major">{t.secondFactor.title}</h1>
+    <main id="main" className="container-page container-text page stack">
+      <h1>{t.secondFactor.title}</h1>
       <p>{t.secondFactor.body}</p>
       <div>
-        <a className="btn" href={`/login?${new URLSearchParams({ again: '1', returnTo })}`} rel="nofollow">
+        <a className={button()} href={`/login?${new URLSearchParams({ again: '1', returnTo })}`} rel="nofollow">
           {t.common.signIn}
         </a>
       </div>

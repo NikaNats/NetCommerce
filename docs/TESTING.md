@@ -30,8 +30,12 @@ npm run typecheck
 | Question | Tests |
 |---|---|
 | Does a purchase work, from the basket to the delivery? | `Journey/ShopJourneyTests` |
+| What do the recovery buttons do to the money and the stock? | `Journey/ShopRecoveryTests`, `Ordering/ForceCancelTests` |
 | Who may do what, and what does an error look like? | `Journey/ApiRulesTests` |
 | Can the last unit be sold twice? | `Inventory/ConcurrentInventoryStressTests`, `PartitionedStockHandlerTests` |
+| Does the stock add up after any history of an order? | `Inventory/InventoryStepsTests`, `StockInvariantTests` |
+| Can a customer get back more than they paid, or less? | `OrderRefundInvariantTests`, `PaymentLedgerInvariantTests`, `ReturnedOrderRefundTests` |
+| Which step is allowed in which order status? | `OrderStatusRulesTests` |
 | What if a payment fails, is late, or arrives twice? | `Ordering/OrderFulfillmentSagaSadPathTests`, `Payments/Webhook*Tests` |
 | Is a message lost when the server dies? | `Resilience/OutboxAtomicityTests` |
 | Do the daily payment checks find a missing payment? | `Finance/*` |

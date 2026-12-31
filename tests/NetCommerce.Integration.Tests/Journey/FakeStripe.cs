@@ -25,6 +25,9 @@ internal sealed class FakeStripe : HttpMessageHandler
     /// <summary>The bank wants the buyer to confirm, but nobody is on the page.</summary>
     public const string CardNeedingConfirmation = "pm_needs_confirmation";
 
+    /// <summary>The id Stripe gives a card when this customer saves it at checkout.</summary>
+    public static string SavedBy(Guid customerId, string card = GoodCard) => $"{card}_{customerId:N}";
+
     private readonly Lock _gate = new();
     private readonly Dictionary<string, JsonObject> _intents = [];
     private readonly Dictionary<string, JsonObject> _refunds = [];
@@ -101,6 +104,20 @@ internal sealed class FakeStripe : HttpMessageHandler
             ["refunded"] = true
         });
 
+    /// <summary>The card network sends back a refund that Stripe had already reported as done.</summary>
+    public HttpRequestMessage RefundFailedEvent(string intentId)
+    {
+        lock (_gate)
+        {
+            var refund = _refunds.Values.Single(
+                r => (string?)r["payment_intent"] == intentId && (string?)r["status"] == "succeeded");
+            refund["status"] = "failed";
+            refund["failure_reason"] = "expired_or_canceled_card";
+            Refunds.Add((intentId, -(long)refund["amount"]!));
+            return SignedEvent("refund.failed", refund);
+        }
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -139,10 +156,18 @@ internal sealed class FakeStripe : HttpMessageHandler
         var path = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)[1..];
         return (method.Method, path) switch
         {
-            ("GET", ["payment_methods", var id]) => Ok(new JsonObject
-            {
-                ["id"] = id, ["object"] = "payment_method", ["type"] = "card", ["customer"] = "cus_1"
-            }),
+            ("GET", ["payment_methods", var id]) when Guid.TryParseExact(id.Split('_')[^1], "N", out var owner) =>
+                Ok(new JsonObject
+                {
+                    ["id"] = id, ["object"] = "payment_method", ["type"] = "card",
+                    ["customer"] = uri.Query.Contains("expand", StringComparison.Ordinal)
+                        ? new JsonObject
+                        {
+                            ["id"] = $"cus_{owner:N}", ["object"] = "customer",
+                            ["metadata"] = new JsonObject { ["netcommerce_customer_id"] = owner.ToString() }
+                        }
+                        : $"cus_{owner:N}"
+                }),
             ("POST", ["payment_intents"]) => CreateIntent(form),
             ("GET", ["payment_intents"]) => List(_intents.Values),
             ("GET", ["payment_intents", var id]) when _intents.TryGetValue(id, out var intent) => Ok(intent),
@@ -177,7 +202,8 @@ internal sealed class FakeStripe : HttpMessageHandler
         };
         _intents[intent["id"]!.ToString()] = intent;
 
-        switch (form["payment_method"])
+        var card = form["payment_method"];
+        switch (card[..card.LastIndexOf('_')])
         {
             case DeclinedCard:
                 return Refuse(HttpStatusCode.PaymentRequired, "card_error", "card_declined", "Your card was declined.");

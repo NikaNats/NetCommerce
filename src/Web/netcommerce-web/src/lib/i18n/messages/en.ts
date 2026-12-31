@@ -15,13 +15,32 @@ export const en: Messages = {
     skip: 'Skip to content',
     home: 'NetCommerce home',
     primary: 'Primary',
-    legal: 'Legal',
     catalog: 'Catalog',
     basket: 'Basket',
     orders: 'My orders',
     terms: 'Terms of sale',
     returns: 'Returns and refunds',
     privacy: 'Privacy',
+    newIn: 'New in',
+    categories: 'Categories',
+    menu: 'Menu',
+    mobile: 'Quick menu',
+    homeShort: 'Home',
+    account: 'Account',
+    language: 'Language',
+    announcement: 'You have 14 days to return an item',
+    announcementLink: 'How it works',
+  },
+
+  footer: {
+    shop: 'Shop',
+    help: 'Help',
+    account: 'Account',
+    contact: 'Contact',
+    theme: 'Appearance',
+    light: 'Light',
+    dark: 'Dark',
+    system: 'Auto',
   },
 
   common: {
@@ -35,12 +54,29 @@ export const en: Messages = {
     next: 'Next',
     search: 'Search',
     vatIncluded: 'The price includes VAT.',
+    close: 'Close',
+    undo: 'Undo',
+    remove: 'Remove',
+    clearAll: 'Clear all',
+    seeAll: 'See all',
+    page: (page) => `Page ${page}`,
   },
 
   home: {
-    lede: 'Stock is reserved before payment is taken, and you can cancel any order until it ships.',
+    title: 'Well-chosen things for everyday life.',
+    lede: 'Discover products that bring together simplicity, quality and function.',
+    newProducts: 'New products',
     unavailable: 'The shop is taking a short break. Please try again in a few minutes.',
-    seeAll: 'See all products',
+    categories: 'Categories',
+    newArrivals: 'New arrivals',
+    details: 'See details',
+    benefits: 'Why shop with us',
+    delivery: 'Delivered to your address',
+    deliveryBody: (countries) => `We deliver to: ${countries}. You see the price before you pay.`,
+    returns: '14 days to decide',
+    returnsBody: 'If an item is not right for you, send it back. You do not have to give a reason.',
+    cancel: 'Cancel until it ships',
+    cancelBody: 'Until your order is sent, you can cancel it on the order page and get the full amount back.',
   },
 
   errorPage: {
@@ -57,19 +93,80 @@ export const en: Messages = {
 
   catalog: {
     title: 'Catalog',
-    lede: 'Stock is reserved before payment is taken.',
     searchPlaceholder: 'walnut desk',
     category: 'Category',
     allCategories: 'All categories',
     unavailable: 'Catalog temporarily unavailable',
     unavailableBody: 'This is a fault on our side. Please try again in a few minutes.',
-    summary: ({ total, search, category, page, pages }) =>
-      count(total, 'item') +
-      (search ? ` matching “${search}”` : '') +
-      (category ? ` in ${category}` : '') +
-      ` · page ${page} of ${pages}`,
     pages: 'Catalog pages',
     empty: 'Nothing matches that search yet.',
+    emptyBody: 'Check the spelling or remove a filter.',
+    count: (total) => count(total, 'product'),
+    resultsFor: (search) => `Results for “${search}”`,
+    filters: 'Filters',
+    price: 'Price',
+    priceFrom: 'Lowest price',
+    priceTo: 'Highest price',
+    from: 'From',
+    to: 'To',
+    apply: 'Apply',
+    show: (total) => `Show ${count(total, 'product')}`,
+    applied: 'Applied filters',
+    removeFilter: (name) => `Remove filter: ${name}`,
+    priceRange: (from, to) => `Price: ${from} – ${to}`,
+    priceAtLeast: (from) => `Price: from ${from}`,
+    priceAtMost: (to) => `Price: up to ${to}`,
+    sort: 'Sort',
+    sorts: {
+      default: 'Recommended',
+      newest: 'Newest first',
+      'price-asc': 'Price: low to high',
+      'price-desc': 'Price: high to low',
+    },
+    view: 'View',
+    grid: 'Grid',
+    list: 'List',
+  },
+
+  search: {
+    title: 'Search the shop',
+    placeholder: 'What are you looking for?',
+    recent: 'Recent searches',
+    clearRecent: 'Clear history',
+    clear: 'Clear the text',
+    products: 'Products',
+    seeAll: (total) => `All results (${total})`,
+    found: (total) => `${total} found`,
+    failed: 'The search did not work. Please try again.',
+    hint: 'Search in Georgian, in Latin letters or by product code.',
+  },
+
+  wishlist: {
+    title: 'Wishlist',
+    empty: 'Your wishlist is empty',
+    emptyBody: 'Mark the items you want to come back to with a heart. The list is kept in this browser.',
+    add: (name) => `Add ${name} to your wishlist`,
+    remove: (name) => `Remove ${name} from your wishlist`,
+    save: 'Save to wishlist',
+    saved: 'In your wishlist',
+    added: 'Saved to your wishlist.',
+    removed: 'Removed from your wishlist.',
+  },
+
+  compare: {
+    title: 'Compare',
+    empty: 'Nothing to compare yet',
+    emptyBody: 'Choose “Compare” on a product page. You can compare up to four items.',
+    add: 'Compare',
+    added: 'In comparison',
+    full: 'You can compare up to four items.',
+    open: 'Open the comparison',
+    feature: 'Feature',
+    stock: 'Availability',
+  },
+
+  recentlyViewed: {
+    title: 'Recently viewed',
   },
 
   product: {
@@ -89,39 +186,76 @@ export const en: Messages = {
     quantity: 'Quantity',
     add: 'Add to basket',
     adding: 'Adding…',
-    added: (name) => `${name} added to your basket.`,
     minimumQuantity: 'The quantity must be at least 1.',
+    less: 'One less',
+    more: 'One more',
+    quickAdd: 'Add',
+    addNamed: (name) => `Add ${name} to your basket`,
+    photos: (name) => `Photos of ${name}`,
+    photo: (index, total) => `Photo ${index} of ${total}`,
+    zoom: 'Enlarge the photo',
+    code: 'Code',
+    description: 'Description',
+    details: 'Specifications',
+    delivery: 'Delivery',
+    deliveryBody: (countries) =>
+      `We deliver to: ${countries}. Your order arrives within 30 calendar days, and you see the exact price before you pay.`,
+    returns: 'Returns',
+    returnsBody: 'Within 14 days of delivery, without giving a reason.',
+    payment: 'Payment',
+    paymentBody: 'By card. The charge is made about 5 minutes after you order, and cancelling before that is free.',
+    questions: 'Common questions',
+    faq: [
+      {
+        question: 'Can I cancel my order?',
+        answer:
+          'Yes. Until it is sent, cancel it on the order page. If you have already been charged, you get the full amount back.',
+      },
+      {
+        question: 'How do I return an item?',
+        answer:
+          'Write to us within 14 days of receiving it, then send it back within 7 days. You pay for sending it back.',
+      },
+      {
+        question: 'How do I know where my order is?',
+        answer: 'The order page updates by itself. Once the order is sent, it also shows the courier and the tracking number.',
+      },
+    ],
+    similar: 'Similar products',
   },
 
   basket: {
     title: 'Basket',
-    lines: (total) => count(total, 'line'),
     signInAgain: 'Sign in again to see your basket.',
     unavailable: 'Basket temporarily unavailable',
     unavailableBody:
       'This is a fault on our side. The items in your basket are safe. Please try again in a few minutes.',
-    empty: 'Nothing here yet',
-    emptyBody: 'Items you add are kept in your account, so you will find them on your other devices too.',
+    empty: 'Your basket is empty',
+    emptyBody: 'Look through the catalog and add what you like.',
+    guestNote: 'Have an account? Sign in to see the items you added earlier.',
+    open: (total) => `Basket, ${count(total, 'item')}`,
+    view: 'View basket',
+    subtotal: 'Subtotal before delivery',
+    saveForLater: 'Save for later',
+    savedForLater: (name) => `${name} moved to your wishlist.`,
+    removedNamed: (name) => `${name} removed.`,
+    priceChanged: (before, now) => `The price changed: it was ${before}, now it is ${now}.`,
+    acceptPrice: 'Accept the new price',
+    soldOut: 'This is out of stock. Remove it before you order.',
+    notEnough: (available) => `Only ${available} in stock.`,
+    takeAvailable: 'Take what is left',
+    gone: 'This product is no longer for sale. Remove it before you order.',
+    fixFirst: 'Sort out the marked items before you order.',
+    signInToOrder: 'Sign in and check out',
+    signInNote: 'An order needs an account, so that you can follow it. Your basket stays after you sign in.',
+    tooMany: 'Your basket has no room for another product.',
     caption: 'Items in your basket',
-    item: 'Item',
-    unit: 'Unit price',
-    quantity: 'Quantity',
-    lineTotal: 'Line total',
-    actions: 'Actions',
-    total: 'Total',
     deliveryNote: 'The checkout shows the delivery price.',
     deliversTo: (countries) => `We deliver to: ${countries}.`,
     mixedCurrency: 'Your basket has items in more than one currency.',
     continue: 'Continue shopping',
     checkout: 'Checkout',
     quantityFor: (name) => `Quantity for ${name}`,
-    update: 'Update',
-    updating: 'Saving…',
-    remove: 'Remove',
-    removing: 'Removing…',
-    updated: 'Quantity updated.',
-    removed: 'Item removed.',
-    cleared: 'Basket cleared.',
   },
 
   checkout: {
@@ -146,8 +280,13 @@ export const en: Messages = {
     state: 'State / region',
     country: 'Country',
     phone: 'Phone',
+    phoneHint: 'The courier calls if they cannot find the address.',
+    optional: 'optional',
+    editBasket: 'Change the basket',
+    secure: 'Stripe handles your card details. They never reach us.',
     discount: 'Discount',
     coupon: 'Coupon code (optional)',
+    applyCoupon: 'Apply',
     payment: 'Payment',
     card: 'Card',
     chargeNote: 'Your card is charged about 5 minutes after you order. Until then you can cancel for free.',
@@ -168,6 +307,7 @@ export const en: Messages = {
     placing: 'Placing order…',
     verifying: 'Verifying card…',
     quoteFailed: 'The total could not be calculated. Reload the page.',
+    cardBlocked: 'The card field could not be loaded. Turn off your ad blocker or try another network.',
     formLoading: 'The payment form is still loading. Try again in a moment.',
     cardNotStarted: 'Card verification could not be started. Try again.',
     enterCard: 'Enter your card details to place the order.',
@@ -181,6 +321,7 @@ export const en: Messages = {
       street: 'Enter the street.',
       city: 'Enter the city.',
       country: 'Choose a country from the list.',
+      phone: 'Enter a valid number, for example 555 12 34 56.',
     },
   },
 
@@ -213,6 +354,9 @@ export const en: Messages = {
 
   order: {
     title: 'Your order',
+    thanks: 'Thank you, we have your order',
+    thanksBody: 'We will email you a confirmation. The status on this page updates by itself.',
+    steps: ['Received', 'Paid', 'On its way', 'Delivered'],
     number: (number) => `Order ${number}`,
     basketNotCleared:
       'Your order was placed, but your basket could not be cleared. Check it before you order again, so that you do not order the same items twice.',
@@ -221,25 +365,18 @@ export const en: Messages = {
     unavailable: 'Order not available',
     unavailableBody: 'This order does not exist, or it belongs to another account.',
     progress: 'Progress',
-    reference: 'Reference',
     placed: 'Placed',
-    live: 'Live updates',
-    connected: 'Connected',
-    reconnecting: 'Reconnecting…',
+    live: 'This status updates by itself',
     review: 'Our team is looking at this order and will be in touch. No action is needed from you.',
     cancelledBecause: (reason) => `Cancelled: ${reason}`,
     cancelledNote:
-      'If you were charged, the money is returned to your card. Banks usually show it within 5-10 business days.',
+      'If you were charged, the money is returned to your card. Banks usually show it within 5–10 business days.',
     paidAt: 'Payment received',
     shippedAt: 'Shipped',
     deliveredAt: 'Delivered',
     cancelledAt: 'Cancelled',
     refundedAt: 'Refunded',
     items: 'Items',
-    product: 'Product',
-    quantity: 'Quantity',
-    unitPrice: 'Unit price',
-    total: (total, shipping) => `Total: ${total}${shipping ? ` (including delivery ${shipping})` : ''}`,
     tracking: (carrier, number) => `Sent with ${carrier ?? 'courier'}, tracking number ${number}`,
     refundedNote: 'This order was refunded in full. The bank may take a few days to show it.',
     partlyRefundedNote: (amount) => `${amount} of this order was refunded. The bank may take a few days to show it.`,
@@ -247,6 +384,8 @@ export const en: Messages = {
     cancelTitle: 'Changed your mind?',
     cancelFree: 'Your card has not been charged yet, so cancelling is instant and free.',
     cancelRefund: 'This order is already being processed. If you cancel now, any payment taken is refunded in full.',
+    cancelFinal: 'A cancelled order cannot be brought back.',
+    keep: 'Keep order',
     cancelReason: 'Reason (optional)',
     cancelReasonExample: 'Ordered by mistake',
     cancel: 'Cancel order',
@@ -296,8 +435,13 @@ export const en: Messages = {
       'Order.ShippingUnavailable':
         'The delivery price for this address could not be calculated. Please try again in a few minutes.',
       'Order.PriceChanged':
-        'The price of an item changed. Press “Update” next to it in your basket to see the new price, then place the order.',
+        'The price of an item changed. Open your basket, press “Accept the new price” next to it, then place the order.',
       'Order.TotalChanged': 'The total changed. Reload the page to see the new total, then place the order.',
+      'Order.QuantityTooLarge': 'You can order at most 99 pieces of one product. Lower the quantity in your basket.',
+      'Order.TooManyUnpaid':
+        'You have several orders that are not paid yet. Wait a few minutes until they are paid, or cancel one of them, and try again.',
+      'Payment.CardNotSaved': 'This card cannot be used. Enter the card details again.',
+      'Payment.CardCheckUnavailable': 'Card payments do not work right now. Please try again in a few minutes.',
       'Product.NotFound': 'One of the items is no longer sold. Remove it from your basket and try again.',
     },
   },
@@ -305,133 +449,6 @@ export const en: Messages = {
   secondFactor: {
     title: 'A one-time code is needed',
     body: 'Managing the shop takes a one-time code from the app on your phone as well as your password. If you have just set the code up, sign in again and enter it.',
-  },
-
-  legal: {
-    contact: 'Contact',
-    identificationNumber: 'Identification number:',
-    terms: {
-      title: 'Terms of sale',
-      sections: (shop) => [
-        {
-          heading: 'Seller',
-          body: [`You buy from ${shop.legalName}, identification number ${shop.identificationNumber}. These terms apply to every order placed in this shop.`],
-        },
-        {
-          heading: 'Prices and payment',
-          body: [
-            `${shop.vatRegistered ? 'The prices in the shop include VAT. ' : ''}The checkout shows the full price, including delivery, before you place the order. You pay by card. Stripe processes the payment and we never see your card number. The card is charged a few minutes after you place the order.`,
-          ],
-        },
-        {
-          heading: 'Changing your mind before delivery',
-          body: [
-            'You can cancel on the order page until the order is shipped. If the card has already been charged, we refund the full amount.',
-          ],
-        },
-        {
-          heading: 'Delivery',
-          body: [
-            `We deliver to: ${shop.deliveryCountries}. The order arrives at the address you enter within 30 calendar days at the latest. When it is shipped, its page shows the courier and the tracking number.`,
-          ],
-        },
-        {
-          heading: 'Returns',
-          body: ['You may return goods within 14 calendar days.'],
-          link: { href: '/legal/returns', text: 'Returns and refunds' },
-        },
-        {
-          heading: 'Complaints',
-          body: [
-            `Write to ${shop.email}. If our answer does not satisfy you, you can turn to the Georgian Competition and Consumer Agency (gcca.gov.ge) or to a court.`,
-          ],
-        },
-      ],
-    },
-    returns: {
-      title: 'Returns and refunds',
-      sections: (shop) => [
-        {
-          heading: '14 days to change your mind',
-          body: [
-            'You may withdraw from the purchase within 14 calendar days of receiving the goods, without giving a reason.',
-          ],
-        },
-        {
-          heading: 'How to return an order',
-          steps: [
-            `Write to ${shop.email} within the 14 days. You can fill in the form below or say the same in your own words.`,
-            `Send the goods back to ${shop.address} within 7 calendar days of writing to us.`,
-          ],
-        },
-        {
-          heading: 'Your refund',
-          body: [
-            'We refund the full amount, including standard delivery, to the card you paid with, within 14 calendar days of your message. We may wait until the goods or proof of sending arrive. You pay for sending the goods back. If the goods lost value because you used them more than needed to check them, we may deduct that loss.',
-          ],
-        },
-        {
-          heading: 'What cannot be returned',
-          body: [
-            'Goods made to your order, goods that spoil quickly, and sealed goods that cannot be returned for hygiene or health reasons once opened.',
-          ],
-        },
-        {
-          heading: 'Withdrawal form',
-          form: [
-            `To: ${shop.legalName}, ${shop.address}, ${shop.email}`,
-            'I withdraw from the purchase of the goods in this order. Order number:',
-            'Date of the order:',
-            'Date the goods were received:',
-            'Name of the consumer:',
-            'Address of the consumer:',
-            'Signature (only on paper):',
-            'Date:',
-          ],
-        },
-        {
-          heading: 'Faulty goods',
-          body: [
-            `If the goods are faulty or not what you ordered, write to ${shop.email}. The limits above do not apply.`,
-          ],
-        },
-      ],
-    },
-    privacy: {
-      title: 'Privacy',
-      sections: (shop) => [
-        {
-          heading: 'What we keep',
-          body: [
-            'Your name, email, phone number, delivery address and orders. We use them to deliver your orders, answer you and meet accounting duties.',
-          ],
-        },
-        {
-          heading: 'How long we keep it',
-          body: [
-            `${shop.retentionYears} years after the end of the year in which the order is completed, because tax law obliges us to keep the documents. After that your name, email, phone number and street are erased from the order automatically. We keep your account until you ask us to delete it.`,
-          ],
-        },
-        {
-          heading: 'Who else receives it',
-          body: [
-            'The courier receives your name, address and phone number. Stripe processes the payment. Our email provider delivers order emails. We do not sell your data.',
-          ],
-        },
-        {
-          heading: 'Cookies',
-          body: [
-            'We set only the cookies that keep you signed in and remember the language you chose. Stripe sets its own on the checkout page to prevent fraud.',
-          ],
-        },
-        {
-          heading: 'Your rights',
-          body: [
-            `Write to ${shop.email} to see, correct or delete your data. We keep only what the law obliges us to keep, such as accounting records. You can complain to the Personal Data Protection Service.`,
-          ],
-        },
-      ],
-    },
   },
 
   admin: {

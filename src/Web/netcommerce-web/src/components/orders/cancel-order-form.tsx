@@ -1,11 +1,12 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useRef } from 'react';
 
 import {
   cancelOrderAction,
   type CancelOrderState,
 } from '@/app/orders/[id]/actions';
+import { Button, button } from '@/components/ui/button';
 import { useI18n } from '@/lib/i18n/client';
 
 const INITIAL: CancelOrderState = { ok: false, message: '' };
@@ -29,44 +30,60 @@ export function CancelOrderForm({
   inGracePeriod: boolean;
 }) {
   const { t } = useI18n();
+  const details = useRef<HTMLDetailsElement>(null);
   const [state, action, pending] = useActionState(cancelOrderAction, INITIAL);
 
   return (
-    <section className="panel stack" aria-label={t.order.cancelSection}>
-      <h2 className="heading-minor" style={{ margin: 0 }}>
+    <section className="border-t border-line-2 pt-8" aria-labelledby="cancel-heading">
+      <h2 id="cancel-heading" className="text-h4">
         {t.order.cancelTitle}
       </h2>
-      <p style={{ margin: 0 }}>
-        {inGracePeriod
-          ? t.order.cancelFree
-          : t.order.cancelRefund}
+      <p className="mt-2 max-w-[60ch] text-secondary text-fg-2">
+        {inGracePeriod ? t.order.cancelFree : t.order.cancelRefund}
       </p>
-      <form action={action} className="stack">
-        <input type="hidden" name="orderId" value={orderId} />
-        <div className="field">
-          <label className="field-label" htmlFor={`cancel-reason-${orderId}`}>
-            {t.order.cancelReason}
+      {/* It cannot be undone, so it takes a second step. Native, to work without JavaScript too. */}
+      <details
+        ref={details}
+        className="group mt-5"
+        onToggle={(event) => {
+          if (event.currentTarget.open) event.currentTarget.querySelector<HTMLInputElement>('input[name=reason]')?.focus();
+        }}
+      >
+        <summary className={button({ variant: 'destructive', className: 'group-open:hidden' })}>{t.order.cancel}</summary>
+        <form action={action} className="grid max-w-md gap-4">
+          <input type="hidden" name="orderId" value={orderId} />
+          <p className="font-medium">{t.order.cancelFinal}</p>
+          <label className="field">
+            <span className="field-label">{t.order.cancelReason}</span>
+            <input
+              name="reason"
+              type="text"
+              maxLength={200}
+              placeholder={t.order.cancelReasonExample}
+              disabled={pending}
+            />
           </label>
-          <input
-            id={`cancel-reason-${orderId}`}
-            name="reason"
-            type="text"
-            maxLength={200}
-            placeholder={t.order.cancelReasonExample}
-            disabled={pending}
-          />
-        </div>
-        {state.message ? (
-          <p className="notice" role="status" style={{ margin: 0 }}>
-            {state.message}
-          </p>
-        ) : null}
-        <div>
-          <button className="btn btn--ghost" type="submit" disabled={pending}>
-            {pending ? t.order.cancelling : t.order.cancel}
-          </button>
-        </div>
-      </form>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="destructive" type="submit" loading={pending}>
+              {pending ? t.order.cancelling : t.order.cancel}
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                if (!details.current) return;
+                details.current.open = false;
+                details.current.querySelector('summary')?.focus();
+              }}
+            >
+              {t.order.keep}
+            </Button>
+          </div>
+        </form>
+      </details>
+      <p className="notice mt-4 empty:hidden" data-tone={state.ok ? 'good' : 'alert'} role="status">
+        {state.message}
+      </p>
     </section>
   );
 }

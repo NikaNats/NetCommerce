@@ -178,6 +178,16 @@ public interface IPaymentSetupService
         Guid customerId,
         string? email,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Succeeds only when this customer saved the card at checkout. An order is charged
+    ///     minutes later, so a card that does not exist, or is someone else's, must be found
+    ///     before the order holds any stock.
+    /// </summary>
+    Task<Result> VerifySavedCardAsync(
+        Guid customerId,
+        string? paymentMethodId,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>A SetupIntent the browser confirms to save the card with 3-D Secure.</summary>

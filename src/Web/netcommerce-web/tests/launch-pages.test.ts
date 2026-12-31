@@ -1,26 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/api/catalog.server', () => ({ searchProducts: vi.fn() }));
+vi.mock('@/lib/api/catalog.server', () => ({ searchProducts: vi.fn(), getCategories: vi.fn() }));
 
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
-import { searchProducts } from '@/lib/api/catalog.server';
+import { getCategories, searchProducts } from '@/lib/api/catalog.server';
 import { firstParam, pageNumber } from '@/lib/navigation/search-params';
 import { shopDetails } from '@/lib/shop/details';
 
 const page = (slug: string, hasNextPage: boolean) =>
   ({ items: [{ id: '1', slug }], pagination: { hasNextPage } }) as never;
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(getCategories).mockResolvedValue([
+    { id: '1', slug: 'home', isActive: true, displayOrder: 1 },
+    { id: '2', slug: 'hidden', isActive: false, displayOrder: 2 },
+  ] as never);
+});
 
 describe('sitemap', () => {
-  it('lists the legal pages and the products of every catalog page', async () => {
+  it('lists the legal pages, the active categories and the products of every catalog page', async () => {
     vi.mocked(searchProducts).mockResolvedValueOnce(page('desk', true)).mockResolvedValueOnce(page('lamp', false));
 
     const paths = (await sitemap()).map((entry) => new URL(entry.url).pathname);
 
     expect(paths).toEqual([
-      '/', '/catalog', '/legal/terms', '/legal/returns', '/legal/privacy', '/products/desk', '/products/lamp',
+      '/', '/catalog', '/legal/terms', '/legal/returns', '/legal/privacy', '/catalog/home', '/products/desk', '/products/lamp',
     ]);
   });
 

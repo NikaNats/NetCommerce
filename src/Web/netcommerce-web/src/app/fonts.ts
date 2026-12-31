@@ -1,116 +1,44 @@
-import {
-  Bodoni_Moda,
-  Archivo,
-  IBM_Plex_Mono,
-  Noto_Sans_Georgian,
-  Noto_Serif_Georgian,
-} from 'next/font/google';
+import { Geist_Mono, Inter, Noto_Sans_Georgian } from 'next/font/google';
+import localFont from 'next/font/local';
 
 /**
- * Self-hosted typography.
- *
- * ## Why not a CSS @import
- *
- * globals.css previously pulled the families from
- * `https://fonts.googleapis.com` with an `@import`, while the Content Security
- * Policy in next.config.ts declared:
- *
- *     style-src 'self' 'unsafe-inline'
- *     font-src 'self' data:
- *
- * Neither origin was allowlisted, so the browser dropped the `@import` under a
- * `style-src` violation and would have dropped the woff2 downloads under
- * `font-src`. The editorial design system — Bodoni Moda, Archivo, tabular IBM
- * Plex Mono — would have collapsed to system serif and sans-serif, silently. The
- * next.config.ts comment even claimed "self-hosted fonts" while the CSS did the
- * opposite, which is why the mismatch survived review.
- *
- * It survived the verification gates too: check-headers.mjs only asserted the
- * CSP directive KEYS are present as strings, and check-render.mjs parsed raw CSS
- * text without a CSP-enforcing engine. Neither could see a blocked request.
- *
- * ## Why next/font is the right fix rather than an allowlist
- *
- * next/font/google DOWNLOADS each family at build time, self-hosts the woff2
- * under /_next/static, and rewrites font-family to the hashed local file. So:
- *
- *   - no third-party origin at runtime, so `default-src 'self'` still holds;
- *   - no extra CSP directives, so the stricter posture is preserved;
- *   - no layout shift and no extra DNS/TLS handshake on first paint;
- *   - `display: swap` is applied automatically.
- *
- * Adding `https://fonts.googleapis.com` and `https://fonts.gstatic.com` to the
- * CSP would also silence the symptom, but it would keep a third-party runtime
- * dependency that `default-src 'self'` was chosen to avoid.
- *
- * ## Weights
- *
- * Only the weights actually used are requested, because next/font emits one
- * @font-face per weight — requesting a full family ships unused files.
+ * next/font/google downloads the families at build time and serves them from this origin, so
+ * the page makes no third-party request and the Content Security Policy stays `font-src 'self'`.
+ * All are variable fonts: one file covers every weight.
  */
-
-/**
- * Display face. Bodoni Moda, not Fraunces: the Impeccable detector flags
- * Fraunces as one of the faces AI-generated UIs converge on. A didone carries
- * more editorial authority and suits the ledger world better — and unlike
- * Fraunces it has real stroke contrast, which survives at the display sizes used
- * here.
- *
- * The optical-size axis is left at its default; pinning it per usage would need
- * separate families, and `adjustFontFallback` keeps the metric-compatible local
- * fallback close enough to avoid a visible swap.
- */
-const display = Bodoni_Moda({
+const latin = Inter({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  style: ['normal', 'italic'],
   display: 'swap',
-  variable: '--loaded-display',
-});
-
-/** Body text. */
-const body = Archivo({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  display: 'swap',
-  variable: '--loaded-body',
+  variable: '--loaded-latin',
 });
 
 /**
- * Tabular data only — prices, SKUs, quantities, correlation ids.
- *
- * `swap` would be wrong here even if it were configurable per family: a
- * monospace face is chosen for its advance width, and swapping it mid-render
- * would make numeric columns visibly jump. It falls back to a local monospace
- * with the same metrics instead.
+ * The lari sign alone, cut out of Inter. Google serves it in a file of 85 KB with hundreds of letters
+ * that no page here uses, and every price needs it.
  */
-const mono = IBM_Plex_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
+const lari = localFont({
+  src: './fonts/inter-lari.woff2',
+  weight: '100 900',
   display: 'swap',
+  adjustFontFallback: false,
+  variable: '--loaded-lari',
+  declarations: [{ prop: 'unicode-range', value: 'U+20BE' }],
+});
+
+/** Inter has no Georgian letters. */
+const georgian = Noto_Sans_Georgian({
+  subsets: ['georgian'],
+  display: 'swap',
+  variable: '--loaded-georgian',
+});
+
+/** Product and order codes only, so it is not worth delaying the first paint for. */
+const mono = Geist_Mono({
+  subsets: ['latin'],
+  display: 'swap',
+  preload: false,
   variable: '--loaded-mono',
 });
 
-/** The faces above have no Georgian letters, so these two supply them. */
-const georgianText = Noto_Sans_Georgian({
-  subsets: ['georgian'],
-  display: 'swap',
-  variable: '--loaded-georgian-text',
-});
-
-const georgianDisplay = Noto_Serif_Georgian({
-  subsets: ['georgian'],
-  display: 'swap',
-  variable: '--loaded-georgian-display',
-});
-
-/**
- * Classes for <html> that publish the loaded families as `--loaded-*`.
- *
- * globals.css builds its own `--font-*` stacks from them. The names differ on
- * purpose: `--font-*` on both sides would collide, and the loaded families would
- * silently never apply.
- */
-export const fontVariablesClassName = [display, body, mono, georgianText, georgianDisplay]
-  .map((font) => font.variable)
-  .join(' ');
+/** Classes for <html> that publish the families as `--loaded-*`, which globals.css uses. */
+export const fontVariablesClassName = [lari, latin, georgian, mono].map((font) => font.variable).join(' ');

@@ -285,7 +285,7 @@ public class ChaosEngineeringTests : IntegrationTestBase
 
         // Configure first order to fail by requesting more than available
         // (This will fail due to insufficient stock)
-        var failingCommand = CreateOrderCommand(productId1, price1, quantity: 100);
+        var failingCommand = CreateOrderCommand(productId1, price1, quantity: 50);
 
         // Second order should succeed
         var successCommand = CreateOrderCommand(productId2, price2, quantity: 5);

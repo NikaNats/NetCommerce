@@ -18,11 +18,11 @@ export default async function AdminCategoriesPage() {
   const categories = await getCategories();
 
   return (
-    <main id="main" className="stack rail">
-      <h1 className="heading-major">{t.admin.categories}</h1>
-      <ul>
+    <main id="main" className="container-page container-account page stack">
+      <h1>{t.admin.categories}</h1>
+      <ul className="divide-y divide-line-2 border-y border-line-2">
         {categories.map((category) => (
-          <li key={category.id}>{category.name}</li>
+          <li key={category.id} className="py-3">{category.name}</li>
         ))}
       </ul>
       <ActionForm action={createCategoryAction} submit={t.admin.addCategory}>

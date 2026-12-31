@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 
+import { getLegalTexts } from '@/lib/i18n/legal.server';
 import { getI18n } from '@/lib/i18n/server';
 import type { Messages } from '@/lib/i18n';
 import { countryNamer } from '@/lib/orders/countries';
@@ -9,13 +10,14 @@ import { getShop } from '@/lib/shop/shop.server';
 /** A legal page: heading, sections, and who the seller is. The texts live in lib/i18n/messages. */
 export async function LegalPage({ page }: { page: 'terms' | 'returns' | 'privacy' }) {
   const { locale, t } = await getI18n();
-  const { title, sections } = t.legal[page];
+  const legal = await getLegalTexts();
+  const { title, sections } = legal[page];
   const settings = await getShop();
 
   if (!settings) {
     return (
-      <main id="main" className="stack rail prose">
-        <h1 className="heading-major">{title}</h1>
+      <main id="main" className="container-page container-text page prose">
+        <h1>{title}</h1>
         <p className="notice" role="alert">
           {t.home.unavailable}
         </p>
@@ -25,8 +27,8 @@ export async function LegalPage({ page }: { page: 'terms' | 'returns' | 'privacy
 
   const shop = shopDetails(settings, countryNamer(locale));
   return (
-    <main id="main" className="stack rail prose">
-      <h1 className="heading-major">{title}</h1>
+    <main id="main" className="container-page container-text page prose">
+      <h1 className="text-fg">{title}</h1>
       {sections(shop).map((section) => (
         <Fragment key={section.heading}>
           <h2>{section.heading}</h2>
@@ -52,11 +54,11 @@ export async function LegalPage({ page }: { page: 'terms' | 'returns' | 'privacy
           ) : null}
         </Fragment>
       ))}
-      <h2>{t.legal.contact}</h2>
+      <h2>{legal.contact}</h2>
       <address>
         {shop.legalName}
         <br />
-        {t.legal.identificationNumber} {shop.identificationNumber}
+        {legal.identificationNumber} {shop.identificationNumber}
         <br />
         {shop.address}
         <br />

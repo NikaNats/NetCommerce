@@ -5,6 +5,7 @@ using NetCommerce.Api.Endpoints.Admin;
 using NetCommerce.Domain.Shared.Events;
 using NetCommerce.Ordering.Application.Sagas;
 using NetCommerce.Ordering.Domain.Orders;
+using NetCommerce.Ordering.Infrastructure.Notifications;
 using NetCommerce.Ordering.Infrastructure.Persistence;
 using Wolverine;
 using Wolverine.Attributes;
@@ -109,6 +110,14 @@ public static class AdminRecoveryCommandHandlers
                  || string.Equals(command.PaymentStatus, "Canceled", StringComparison.OrdinalIgnoreCase)
                  || string.Equals(command.PaymentStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
         {
+            if (order.Status == OrderStatus.Paid)
+            {
+                // The saga of a paid order has ended, so nobody would act on PaymentFailed:
+                // the order was cancelled while the shop kept the money and the stock.
+                throw new InvalidOperationException(
+                    $"Order {command.OrderId} is already paid; cancel it instead, which also returns the money.");
+            }
+
             CancelIfOpen(order, $"Payment overridden to failed by admin: {command.Reason}");
             await bus.PublishAsync(
                 new PaymentFailed(command.OrderId, command.Reason, "ADMIN_OVERRIDE"));
@@ -163,6 +172,10 @@ public static class AdminRecoveryCommandHandlers
                 command.OrderId,
                 $"Admin force cancel: {command.Reason}"));
 
+        // The reason is the shop's own note, so the customer does not see it.
+        if (command.NotifyCustomer && order is not null && previousStatus != OrderStatus.Cancelled)
+            await bus.PublishAsync(new OrderEmailRequested(command.OrderId, OrderEmailKind.Cancelled, null));
+
         // Purged-saga refund (mirrors CancelOrderHandler): if the saga is
         // gone its NotFound path cannot refund a captured payment. The
         // refunded amount is the order's actual total — command.RefundAmount
@@ -171,6 +184,11 @@ public static class AdminRecoveryCommandHandlers
         if (order is not null && previousStatus == OrderStatus.Paid)
         {
             var sagaAlive = await WolverineSagaStateReader.IsSagaAliveAsync(db, command.OrderId, logger, ct);
+
+            // The parcel may be booked already: without this it went out although the money was returned.
+            await bus.PublishAsync(new CancelShipmentCommand(
+                command.OrderId,
+                $"Admin force cancel: {command.Reason}"));
 
             // Paid: stock was already deducted; give it back (idempotent).
             await bus.PublishAsync(new RestockOrderInventoryCommand(

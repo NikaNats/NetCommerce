@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
-using Azure.Storage.Sas;
 using Microsoft.Extensions.Options;
 using NetCommerce.Kernel.Core.Results;
 using NetCommerce.Media.Application.Services;
@@ -50,7 +49,7 @@ public sealed class AzureBlobStorageService : IStorageService
             // 2. Resolve Container Client (Direct access without redundant CreateIfNotExists call on every upload)
             var containerClient = _blobServiceClient.GetBlobContainerClient(_options.ContainerName);
             // SECURITY: sanitize the caller-supplied folder (drops ".."/"." segments),
-            // matching the presigned-URL path; previously "../" reached the blob key.
+            // previously "../" reached the blob key.
             var key = GenerateSafeKey(ImageInspector.SanitizeFolder(folder), validatedImage.SafeFileName);
             var blobClient = containerClient.GetBlobClient(key);
 
@@ -73,58 +72,20 @@ public sealed class AzureBlobStorageService : IStorageService
         }
     }
 
-    public async Task<Result<PresignedUploadUrl>> GetPresignedUploadUrlAsync(
+    /// <summary>
+    ///     Refused on purpose. An Azure upload link cannot fix the type the file is stored with:
+    ///     whoever holds it could store an HTML page and have the photo host serve it.
+    /// </summary>
+    public Task<Result<PresignedUploadUrl>> GetPresignedUploadUrlAsync(
         string fileName,
         string contentType,
         string folder,
         TimeSpan expiry,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            // SECURITY: constrain the declaration to the image allowlist
-            // (mirrors S3 + the direct-upload sniffing). The SAS is minted
-            // without seeing bytes, so caller-supplied names/types are never
-            // trusted verbatim — HTML/SVG presigns are refused outright.
-            var presignValidation = ImageInspector.ValidatePresignedUpload(fileName, contentType);
-            if (!presignValidation.IsSuccess)
-                return Result.Failure<PresignedUploadUrl>(presignValidation.Error);
-
-            var validatedImage = presignValidation.Value;
-
-            // SECURITY: clamp caller-supplied expiry to [1min, 15min] (mirrors the S3
-            // implementation) so vendors cannot mint long-lived upload SAS URLs.
-            var effectiveExpiry = expiry < TimeSpan.FromMinutes(1)
-                ? TimeSpan.FromMinutes(1)
-                : expiry > TimeSpan.FromMinutes(15) ? TimeSpan.FromMinutes(15) : expiry;
-
-            var containerClient = _blobServiceClient.GetBlobContainerClient(_options.ContainerName);
-            var key = GenerateSafeKey(ImageInspector.SanitizeFolder(folder), validatedImage.SafeFileName);
-            var blobClient = containerClient.GetBlobClient(key);
-
-            var sasBuilder = new BlobSasBuilder
-            {
-                BlobContainerName = _options.ContainerName,
-                BlobName = key,
-                Resource = "b",
-                ExpiresOn = DateTimeOffset.UtcNow.Add(effectiveExpiry),
-                // Pin the stored Content-Type to the canonical image MIME.
-                ContentType = validatedImage.MimeType
-            };
-            sasBuilder.SetPermissions(BlobSasPermissions.Write | BlobSasPermissions.Create);
-
-            var sasUri = blobClient.GenerateSasUri(sasBuilder);
-
-            return Result.Success(new PresignedUploadUrl(
-                sasUri.ToString(),
-                key,
-                DateTime.UtcNow.Add(effectiveExpiry)));
-        }
-        catch (Exception ex)
-        {
-            return Result.Failure<PresignedUploadUrl>(Error.Failure("Storage.PresignedUrl.Failed", ex.Message));
-        }
-    }
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<PresignedUploadUrl>(new Error(
+            "Storage.PresignedUrl.NotSupported",
+            "Upload links are not available with Azure storage. Send the file to POST /api/v1/media/upload.",
+            StatusCode: 422)));
 
     public async Task<Result> DeleteAsync(string key, CancellationToken cancellationToken = default)
     {
