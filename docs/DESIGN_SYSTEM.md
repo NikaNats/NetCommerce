@@ -56,7 +56,13 @@ or `container-text` for narrower pages.
 - **The address holds the catalog state.** Filters, sorting and page are query parameters, so Back, reload and a shared link work, and filters work without JavaScript.
 - **The cart of a visitor is a cookie** with ids, quantities and the price seen. The server reads names, prices and stock from the API every time. At sign-in the cart moves into the account.
 - **A price to look at has no ".00"** (`price()`, "420 ₾"). A bill does (`money()`, "420,00 ₾"), so its columns line up: cart, checkout, orders, administration.
-- **A category photo makes the wide part of the home page.** Without one the category is shown with its products only.
+- **Photos of rooms carry the home page, and they are the photos of the categories.** The API gives each category one (`imageUrl`), set in the administration:
+  - The first subcategory with a photo opens the page and the second one makes the collection. Top categories use theirs in their own tile, so no photo appears twice as long as two subcategories have one.
+  - A category without a photo shows its first product. A shop without any has the drawing in the opening, as before.
+  - Best is a wide photo (8:3, 2400 px) for the subcategory in the opening and a square or 4:5 one (1200 px) for the others, with the things in the middle, because every place crops it differently.
+- **Five top categories make a mosaic**, any other number an even row.
+- **One product fills the width of the window.** It is the only section that leaves the grid, so there is one loud moment per page.
+- **No small label above a heading.** The breadcrumb and the photo already say where a product belongs.
 - **Wishlist, comparison, recent products and searches stay in the browser.** The API has no place for them.
 - **No animation, form, query or translation library.** CSS, Server Actions and the typed messages do that work here, and each library would cost JavaScript that the budget below does not have.
 
@@ -85,6 +91,11 @@ Inter and Lucide stay, there are no entrance animations on scroll, no gradients 
 From them: controls give way a little when pressed, photos have a faint edge, the browser bar follows the theme, an order
 is cancelled in two steps, a focused field with an error keeps the colour of the error, and what has the focus is never
 under the header or the bottom menu.
+
+[Impeccable](https://github.com/pbakaus/impeccable) was used in the same way for the composition of the home, category and
+product pages: the opening shows what the shop sells, no small labels above headings, no row of equal cards for the
+promises, and a rhythm of quiet and loud sections. Its detector finds nothing in `src`. Run it with
+`npx impeccable detect src/`.
 
 ## Performance budget
 

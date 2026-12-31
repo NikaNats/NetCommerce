@@ -4,11 +4,16 @@
  */
 const id = (group, n) => `${group}0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
+/** Photos of rooms with the products in them. Textiles has none, as a real shop may miss one. */
+const SCENES = {
+  home: 'scene-home.webp', kitchen: 'scene-kitchen.webp', workspace: 'scene-workspace.webp', audio: 'scene-audio.webp',
+  accessories: 'scene-accessories.webp', furniture: 'scene-furniture.webp', lighting: 'scene-lighting.webp',
+};
+
 const category = (n, slug, name, description, parent = null) => ({
   id: id('c', n), slug, name, description, displayOrder: n, isActive: true,
   parentCategoryId: parent === null ? null : id('c', parent),
-  // One category has a photo of its own, the others have none.
-  imageFile: slug === 'home' ? 'room.webp' : null,
+  imageFile: SCENES[slug] ?? null,
 });
 
 export const categories = [

@@ -212,7 +212,10 @@ function found(value) {
 }
 
 /** Rendered 3D models made for this demo, so nobody else's photos or products are in it. */
-const PHOTOS = new Set([...products.flatMap(({ photo }) => [0, 1, 2].map((view) => `${photo}-${view}.webp`)), 'room.webp']);
+const PHOTOS = new Set([
+  ...products.flatMap(({ photo }) => [0, 1, 2].map((view) => `${photo}-${view}.webp`)),
+  ...categories.flatMap(({ imageFile }) => imageFile ?? []),
+]);
 const picture = (name) => readFile(new URL(`photos/${found(PHOTOS.has(name) ? name : undefined)}`, import.meta.url));
 
 async function readBody(request) {

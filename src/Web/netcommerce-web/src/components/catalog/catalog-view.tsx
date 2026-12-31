@@ -7,6 +7,7 @@ import { Breadcrumbs } from '@/components/breadcrumbs';
 import { CategoryLinks, PriceFields } from '@/components/catalog/filter-fields';
 import { FilterSheet } from '@/components/catalog/filter-sheet';
 import { ProductGrid } from '@/components/catalog/product-card';
+import { ProductImage } from '@/components/catalog/product-image';
 import { SortSelect } from '@/components/catalog/sort-select';
 import { NoResultsDrawing } from '@/components/illustrations';
 import { Pager } from '@/components/pager';
@@ -65,13 +66,29 @@ export async function CatalogView({ category, filters }: { category?: Category; 
   const heading = filters.search ? t.catalog.resultsFor(filters.search) : (category?.name ?? t.catalog.title);
   const basePath = catalogHref(category);
   const applied = appliedFilters(category, filters, i18n);
+  // Somebody who searches, filters or turns the page wants the products, not the opening.
+  const photo = applied.length > 0 || filters.page > 1 ? null : category?.imageUrl;
 
   return (
     <main id="main" className="container-page page">
       {category ? <Breadcrumbs steps={catalogCrumbs(t.catalog.title, path)} /> : null}
-      <header className={clsx('max-w-3xl', category && 'mt-4')}>
-        <h1>{heading}</h1>
-        {category?.description ? <p className="mt-3 text-lead text-fg-2">{category.description}</p> : null}
+      <header
+        className={clsx(
+          category && 'mt-4',
+          photo
+            ? 'grid overflow-hidden bg-muted max-md:-mx-(--page-padding) md:grid-cols-2 md:rounded-2xl'
+            : 'max-w-3xl',
+        )}
+      >
+        <div className={clsx(photo && 'px-(--page-padding) py-6 md:self-center md:px-8 lg:px-10')}>
+          <h1>{heading}</h1>
+          {category?.description ? <p className="mt-3 text-lead text-fg-2">{category.description}</p> : null}
+        </div>
+        {photo ? (
+          <div className="relative aspect-[2/1] max-md:order-first md:aspect-auto md:h-72 lg:h-80">
+            <ProductImage src={photo} alt="" sizes="(min-width: 1440px) 672px, (min-width: 768px) 48vw, 100vw" eager className="object-[50%_65%] outline-none" />
+          </div>
+        ) : null}
       </header>
 
       <div className="mt-8 lg:grid lg:grid-cols-[15.5rem_1fr] lg:gap-8">

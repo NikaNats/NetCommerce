@@ -71,8 +71,8 @@ test('cart: add, change, remove, undo, and keep it through sign-in to checkout',
 
   await drawer.getByRole('link', { name: /შესვლა/ }).click();
   await expect(page).toHaveURL('/checkout');
-  await expect(page.locator('main:not([aria-busy])')).toContainText('კაკლის საწერი მაგიდა');
-  await expect(page.locator('main:not([aria-busy])')).toContainText(/3.878,00/);
+  await expect(page.locator('main:not([aria-busy])').filter({ visible: true })).toContainText('კაკლის საწერი მაგიდა');
+  await expect(page.locator('main:not([aria-busy])').filter({ visible: true })).toContainText(/3.878,00/);
 });
 
 test('checkout: checks fields where they are, formats the phone, survives a reload', async ({ page }) => {

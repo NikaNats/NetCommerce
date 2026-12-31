@@ -69,7 +69,6 @@ export const en: Messages = {
     unavailable: 'The shop is taking a short break. Please try again in a few minutes.',
     categories: 'Categories',
     newArrivals: 'New arrivals',
-    closeUp: 'A closer look',
     details: 'See details',
     benefits: 'Why shop with us',
     delivery: 'Delivered to your address',

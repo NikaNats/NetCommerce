@@ -68,7 +68,6 @@ export const ka = {
     unavailable: 'მაღაზია დროებით მიუწვდომელია. გთხოვთ, რამდენიმე წუთში სცადოთ.',
     categories: 'კატეგორიები',
     newArrivals: 'ახალი დამატებული',
-    closeUp: 'ახლოდან',
     details: 'დეტალურად',
     benefits: 'რატომ ჩვენთან',
     delivery: 'მიწოდება მისამართზე',

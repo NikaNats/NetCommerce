@@ -33,6 +33,8 @@ export { expect };
 
 /** WCAG 2.2 A and AA, as far as a machine can check them. */
 export async function expectAccessible(page: Page): Promise<void> {
+  // While a page refreshes after an action, React swaps its title; axe must not look in between.
+  await expect(page).toHaveTitle(/\S/);
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
     .exclude('nextjs-portal')

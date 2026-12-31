@@ -140,8 +140,7 @@ async function ProductDetail({ product }: { product: Product }) {
         <ProductGallery photos={photos} name={product.name} />
 
         <div className="min-w-0 lg:sticky lg:top-24 lg:row-span-2 lg:self-start">
-          {product.categoryName ? <p className="text-secondary text-fg-3">{product.categoryName}</p> : null}
-          <h1 className="mt-1 text-[clamp(1.625rem,1.4rem+1vw,2.125rem)]!">{product.name}</h1>
+          <h1 className="text-[clamp(1.625rem,1.4rem+1vw,2.125rem)]!">{product.name}</h1>
           <p className="mt-4 text-2xl font-semibold tabular-nums">{price}</p>
           {shop?.vatRegistered ? <p className="text-caption text-fg-3">{t.common.vatIncluded}</p> : null}
           {summary ? <p className={`mt-4 max-w-[60ch] text-fg-2 ${isShort ? 'whitespace-pre-line' : 'line-clamp-3'}`}>{summary}</p> : null}
