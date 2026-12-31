@@ -28,9 +28,9 @@ public class InventoryEndpoints : IEndpointGroup
 
         group.MapGet("/products", GetByProductIds)
             .WithName("GetStockByProductIds")
-            .WithSummary("Get the stock of up to 100 products")
+            .WithSummary("Get the availability of up to 100 products")
             .WithDescription("Repeat `id` for each product. Products without a stock record are left out.")
-            .Produces<IReadOnlyList<StockDto>>()
+            .Produces<IReadOnlyList<ProductAvailabilityDto>>()
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .AllowAnonymous();
 
@@ -89,7 +89,11 @@ public class InventoryEndpoints : IEndpointGroup
 
         var query = new GetStockByProductIdsQuery(id);
         var result = await bus.InvokeAsync<Result<IReadOnlyList<StockDto>>>(query, cancellationToken);
-        return result.ToApiResult();
+        if (!result.IsSuccess) return result.ToApiResult();
+
+        return Results.Ok(result.Value
+            .Select(s => new ProductAvailabilityDto(s.ProductId, s.AvailableQuantity, s.IsLowStock))
+            .ToList());
     }
 
     private static async Task<IResult> GetLowStockItems(

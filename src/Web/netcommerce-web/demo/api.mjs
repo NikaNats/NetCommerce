@@ -144,7 +144,8 @@ const routes = [
   ['GET', '/api/v1/categories/', () => categories.map(({ imageFile, ...category }) => ({
     ...category, imageUrl: imageFile && `${ORIGIN}/images/${imageFile}`,
   }))],
-  ['GET', '/api/v1/inventory/products', ({ query }) => products.filter((p) => query.getAll('id').includes(p.id)).map(stockOf)],
+  ['GET', '/api/v1/inventory/products', ({ query }) => products.filter((p) => query.getAll('id').includes(p.id)).map(stockOf)
+    .map(({ productId, availableQuantity, isLowStock }) => ({ productId, availableQuantity, isLowStock }))],
   ['GET', '/api/v1/inventory/product/:id', ({ id }) => stockOf(found(products.find((p) => p.id === id)))],
   ['GET', '/api/v1/shop', () => ({
     vatRegistered: false, deliveryCountries: ['GE'], retentionYears: 6,

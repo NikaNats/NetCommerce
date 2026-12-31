@@ -10,7 +10,7 @@ import {
 import { cardFromListItem, cardFromProduct, type ProductCardData } from '@/lib/catalog/card';
 import type { Category } from '@/lib/catalog/categories';
 import type { AddBasketItemRequest, Basket } from '@/lib/basket/basket';
-import type { StockDto } from '@/lib/inventory/stock';
+import type { Availability, StockDto } from '@/lib/inventory/stock';
 
 /**
  * Server-side reads for the storefront.
@@ -128,12 +128,12 @@ const MAX_STOCK_IDS = 100;
  * GET /api/v1/inventory/products?id=&id= — AllowAnonymous. The stock of a whole list in one
  * call. A list is still useful without it, so an outage means "unknown", not an error.
  */
-export async function getStockByProductIds(ids: readonly string[]): Promise<Map<string, StockDto>> {
+export async function getStockByProductIds(ids: readonly string[]): Promise<Map<string, Availability>> {
   if (ids.length === 0) return new Map();
   // Sorted, so that the same products in another order are the same cache entry.
   const query = [...new Set(ids)].sort().slice(0, MAX_STOCK_IDS).map((id) => `id=${encodeURIComponent(id)}`);
   try {
-    const stocks = await apiFetch<StockDto[]>(`/api/v1/inventory/products?${query.join('&')}`, {
+    const stocks = await apiFetch<Availability[]>(`/api/v1/inventory/products?${query.join('&')}`, {
       next: { revalidate: 30, tags: ['catalog'] },
     });
     return new Map(stocks.map((stock) => [stock.productId, stock]));

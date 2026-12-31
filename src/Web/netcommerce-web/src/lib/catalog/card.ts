@@ -5,7 +5,7 @@ import {
   type ProductAttribute,
   type ProductListItem,
 } from '@/lib/catalog/products';
-import { stockState, type StockDto, type StockState } from '@/lib/inventory/stock';
+import { stockState, type Availability, type StockState } from '@/lib/inventory/stock';
 
 /** What a product card shows. Plain data, so that it can also be sent to the browser. */
 export interface ProductCardData {
@@ -23,7 +23,7 @@ export interface ProductCardData {
   attributes?: ProductAttribute[];
 }
 
-export function cardFromListItem(product: ProductListItem, stock: StockDto | null): ProductCardData {
+export function cardFromListItem(product: ProductListItem, stock: Availability | null): ProductCardData {
   return {
     id: product.id,
     href: productHref(product) ?? '/catalog',
@@ -38,7 +38,7 @@ export function cardFromListItem(product: ProductListItem, stock: StockDto | nul
   };
 }
 
-export function cardFromProduct(product: Product, stock: StockDto | null): ProductCardData {
+export function cardFromProduct(product: Product, stock: Availability | null): ProductCardData {
   const image = primaryImage(product.images);
   return {
     id: product.id,

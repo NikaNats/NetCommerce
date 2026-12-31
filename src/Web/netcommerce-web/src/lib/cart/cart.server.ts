@@ -21,7 +21,7 @@ import {
 } from '@/lib/cart/guest-cart';
 import { isPublished, primaryImage, productHref, type Product } from '@/lib/catalog/products';
 import { siteOrigin } from '@/lib/config';
-import { stockState, type StockDto } from '@/lib/inventory/stock';
+import { stockState, type Availability } from '@/lib/inventory/stock';
 
 /**
  * One cart for the pages, whoever is shopping. With an account it is the basket in the API.
@@ -74,7 +74,7 @@ async function readGuestCart(): Promise<Cart> {
 }
 
 /** `undefined` means that the catalog could not be asked, which says nothing about the product. */
-async function lookUp(ids: string[]): Promise<[(Product | null | undefined)[], Map<string, StockDto>]> {
+async function lookUp(ids: string[]): Promise<[(Product | null | undefined)[], Map<string, Availability>]> {
   return Promise.all([
     Promise.all(ids.map((id) => getProductById(id).catch(() => undefined))),
     getStockByProductIds(ids),
@@ -90,7 +90,7 @@ function toLine({
   fallback,
 }: GuestLine & {
   product: Product | null | undefined;
-  stock: StockDto | null;
+  stock: Availability | null;
   fallback: Pick<CartLine, 'name' | 'sku' | 'currency' | 'imageUrl'>;
 }): CartLine {
   const gone = product === null || (product && !isPublished(product.status));

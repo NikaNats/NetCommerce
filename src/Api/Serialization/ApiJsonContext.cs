@@ -158,6 +158,7 @@ namespace NetCommerce.Api.Serialization;
 // Inventory
 [JsonSerializable(typeof(CreateStockCommand))]
 [JsonSerializable(typeof(ReserveStockCommand))]
+[JsonSerializable(typeof(List<ProductAvailabilityDto>))]
 [JsonSerializable(typeof(StockDto))]
 [JsonSerializable(typeof(UpdateStockQuantityRequest))]
 

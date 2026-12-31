@@ -476,11 +476,11 @@ Get stock information for a product.
 
 #### GET /api/v1/inventory/products?id={productId}&id={productId}
 
-Get the stock of up to 100 products at once. A product without a stock record is left out.
+Get the availability of up to 100 products at once. A product without a stock record is left out.
 
 **Auth:** AllowAnonymous
 
-**Response:** `200 OK` — `StockDto[]`
+**Response:** `200 OK` — `ProductAvailabilityDto[]`: `productId`, `availableQuantity`, `isLowStock`
 
 ---
 
