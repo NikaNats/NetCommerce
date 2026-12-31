@@ -607,9 +607,9 @@
       },
       "JasperFx": {
         "type": "CentralTransitive",
-        "requested": "[3.40.0, )",
-        "resolved": "3.40.0",
-        "contentHash": "Ehyr/hGiQyBZMZxx/7PlvHN2gTuZX11bRhe5YqVxSu5Tk4gxL4fM/1rI4qEY9Pf1sSgW1T7IIYKUY7RxZjxFMw==",
+        "requested": "[3.43.1, )",
+        "resolved": "3.43.1",
+        "contentHash": "lnLvbSyBhX5C/m8oe5q96UxD6F/XMwFy8f8E1u4mTvlaxWmbiOTyBrKy8um+DBW4Lkj7wst/h6F5TkL/bYUl+A==",
         "dependencies": {
           "FastExpressionCompiler": "6.0.0",
           "ImTools": "4.0.0",

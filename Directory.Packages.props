@@ -15,7 +15,7 @@
          ('codegen write', see docs/DEPLOYMENT.md): production runs TypeLoadMode.Static.
          The saga codegen failure that ruled out 7.0.0-rc.10 (DatabaseSagaSchema missing at
          runtime) does not occur on 7.2.0. -->
-    <PackageVersion Include="JasperFx" Version="3.40.0" />
+    <PackageVersion Include="JasperFx" Version="3.43.1" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Process" Version="1.22.0-rc.1" />
     <PackageVersion Include="OpenTelemetry.Resources.Process" Version="1.22.0-rc.1" />
     <PackageVersion Include="WolverineFx" Version="7.4.3" />
