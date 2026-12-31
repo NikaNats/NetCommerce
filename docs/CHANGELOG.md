@@ -2,6 +2,14 @@
 
 All notable changes to NetCommerce, organized by development phase.
 
+## Tests for the Critical Paths
+
+**Status:** Complete
+
+### Fixed
+- **"Payment failed" pressed on a paid order cancelled it and kept the customer's money.** The recovery endpoint now refuses; cancel the order instead, which also returns the money.
+- **A force-cancelled paid order did not stop the courier**, so the parcel could go out after the refund. `notifyCustomer` was also ignored; the customer now gets the usual cancellation email.
+
 ## Security Audit Fixes
 
 **Status:** Complete
